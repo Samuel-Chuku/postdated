@@ -1,0 +1,18 @@
+[package]
+name = "postdated-acceptance"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Approved acceptance tests. Change the contracts to pass them, never these files.
+# Each contract crate needs crate-type = ["cdylib", "rlib"] and a "testutils" feature.
+
+[lib]
+path = "src/lib.rs"
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+postdated-cheque = { path = "../../contracts/cheque", features = ["testutils"] }
+postdated-pool = { path = "../../contracts/pool", features = ["testutils"] }
+postdated-tap = { path = "../../contracts/tap", features = ["testutils"] }
+postdated-mock-venue = { path = "../../contracts/mock-venue", features = ["testutils"] }

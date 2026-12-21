@@ -1,0 +1,21 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "passphrase": "Test SDF Network ; September 2015",
+  "day_seconds": 4,
+  "usdc": {
+    "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "contract": ""
+  },
+  "anchor": {
+    "home_domain": "testanchor.stellar.org",
+    "sep24": "https://testanchor.stellar.org/sep24"
+  },
+  "contracts": {
+    "cheque": { "id": "", "wasm_hash": "", "deploy_tx": "", "day_seconds": 4 },
+    "pool": { "id": "", "wasm_hash": "", "deploy_tx": "", "day_seconds": 4 },
+    "tap": { "id": "", "wasm_hash": "", "deploy_tx": "" },
+    "venue": { "kind": "blend", "id": "", "wasm_hash": "", "deploy_tx": "" }
+  },
+  "updated": ""
+}

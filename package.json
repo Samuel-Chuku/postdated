@@ -1,0 +1,9 @@
+{
+  "name": "postdated",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "check": "bash scripts/check.sh --fast",
+    "gen": "node scripts/gen.mjs"
+  }
+}

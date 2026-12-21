@@ -1,0 +1,31 @@
+name: judge-watch
+# Opens the live try page every 30 minutes, runs the whole judge flow in a real browser,
+# and alerts Discord if anything on the first screen is loading, empty, stale or erroring.
+# Disable the schedule once judging results are out.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm --filter @postdated/e2e test:judge
+        env:
+          TRY_URL: ${{ vars.TRY_URL }}
+          SERVICES_URL: ${{ vars.SERVICES_URL }}
+      - if: failure()
+        run: |
+          curl -sS -m 10 -H 'content-type: application/json' \
+            -d "{\"content\":\"judge-watch failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+            "${{ secrets.DISCORD_ALERT_WEBHOOK }}"
