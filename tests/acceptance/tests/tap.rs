@@ -17,7 +17,11 @@ fn each_account_claims_once() {
 #[test]
 fn the_daily_cap_resets_the_next_day() {
     let w = world();
-    let (a, b, c) = (Address::generate(&w.env), Address::generate(&w.env), Address::generate(&w.env));
+    let (a, b, c) = (
+        Address::generate(&w.env),
+        Address::generate(&w.env),
+        Address::generate(&w.env),
+    );
     w.tap().claim(&a);
     w.tap().claim(&b);
     assert_err!(w.tap().try_claim(&c), TapError::DailyCapReached);

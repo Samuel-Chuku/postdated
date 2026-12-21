@@ -63,7 +63,9 @@ pub fn world() -> World {
     let late = Address::generate(&env);
     let stranger = Address::generate(&env);
 
-    let usdc = env.register_stellar_asset_contract_v2(admin.clone()).address();
+    let usdc = env
+        .register_stellar_asset_contract_v2(admin.clone())
+        .address();
     let cheque_id = env.register(Cheques, (usdc.clone(), DAY, 1u32, 180u32));
     let venue_id = env.register(MockVenue, (admin.clone(), usdc.clone()));
     let pool_id = env.register(
@@ -93,7 +95,22 @@ pub fn world() -> World {
     }
     mint.mint(&tap_id, &(100_000 * U));
 
-    World { env, usdc, cheque_id, pool_id, venue_id, tap_id, admin, treasury, guardian, payer, ada, saver, late, stranger }
+    World {
+        env,
+        usdc,
+        cheque_id,
+        pool_id,
+        venue_id,
+        tap_id,
+        admin,
+        treasury,
+        guardian,
+        payer,
+        ada,
+        saver,
+        late,
+        stranger,
+    }
 }
 
 impl World {
@@ -123,6 +140,12 @@ impl World {
     }
     /// Payer writes a cheque to Ada, due `days` after T0.
     pub fn write(&self, amount: i128, days: u64) -> u64 {
-        self.cheque().write(&self.payer, &self.ada, &amount, &(T0 + days * DAY), &self.memo())
+        self.cheque().write(
+            &self.payer,
+            &self.ada,
+            &amount,
+            &(T0 + days * DAY),
+            &self.memo(),
+        )
     }
 }

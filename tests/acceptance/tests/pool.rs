@@ -36,8 +36,14 @@ fn only_the_holder_can_cash_a_cheque() {
     let w = world();
     funded(&w, 10_000 * U);
     let id = w.write(FACE, 30);
-    assert_err!(w.pool().try_cash_now(&w.stranger, &id, &0), PoolError::NotHolder);
-    assert_err!(w.pool().try_cash_now(&w.payer, &id, &0), PoolError::NotHolder);
+    assert_err!(
+        w.pool().try_cash_now(&w.stranger, &id, &0),
+        PoolError::NotHolder
+    );
+    assert_err!(
+        w.pool().try_cash_now(&w.payer, &id, &0),
+        PoolError::NotHolder
+    );
     assert_eq!(w.cheque().get(&id).holder, w.ada);
     assert_eq!(w.bal(&w.pool_id), 10_000 * U);
 }
@@ -47,7 +53,10 @@ fn cash_now_respects_min_out() {
     let w = world();
     funded(&w, 10_000 * U);
     let id = w.write(FACE, 30);
-    assert_err!(w.pool().try_cash_now(&w.ada, &id, &(PRICE + 1)), PoolError::BelowMinOut);
+    assert_err!(
+        w.pool().try_cash_now(&w.ada, &id, &(PRICE + 1)),
+        PoolError::BelowMinOut
+    );
 }
 
 #[test]
@@ -56,7 +65,10 @@ fn cash_now_refuses_a_cheque_too_close_to_its_date() {
     funded(&w, 10_000 * U);
     let id = w.write(FACE, 30);
     w.at(T0 + 30 * DAY - DAY / 2);
-    assert_err!(w.pool().try_cash_now(&w.ada, &id, &0), PoolError::TooCloseToDue);
+    assert_err!(
+        w.pool().try_cash_now(&w.ada, &id, &0),
+        PoolError::TooCloseToDue
+    );
 }
 
 #[test]
@@ -64,7 +76,10 @@ fn cash_now_refuses_when_the_pool_cannot_pay() {
     let w = world();
     funded(&w, 1_000 * U);
     let id = w.write(FACE, 30);
-    assert_err!(w.pool().try_cash_now(&w.ada, &id, &0), PoolError::InsufficientLiquidity);
+    assert_err!(
+        w.pool().try_cash_now(&w.ada, &id, &0),
+        PoolError::InsufficientLiquidity
+    );
     assert_eq!(w.cheque().get(&id).holder, w.ada);
 }
 
@@ -73,7 +88,10 @@ fn cash_now_refuses_a_cheque_above_the_size_limit() {
     let w = world();
     funded(&w, 50_000 * U);
     let id = w.write(10_000 * U + 1, 30);
-    assert_err!(w.pool().try_cash_now(&w.ada, &id, &0), PoolError::ChequeTooLarge);
+    assert_err!(
+        w.pool().try_cash_now(&w.ada, &id, &0),
+        PoolError::ChequeTooLarge
+    );
 }
 
 #[test]
@@ -102,8 +120,14 @@ fn late_depositor_does_not_capture_earlier_accrual() {
     w.pool().settle_due(&5);
     let late_gain = w.pool().withdraw(&w.late, &late_shares) - 10_000 * U;
     let saver_gain = w.pool().withdraw(&w.saver, &(10_000 * U)) - 10_000 * U;
-    assert!(late_gain < 30_000_000, "late saver took {late_gain}, more than its share of the second half");
-    assert!(saver_gain > 75_000_000, "early saver kept only {saver_gain}");
+    assert!(
+        late_gain < 30_000_000,
+        "late saver took {late_gain}, more than its share of the second half"
+    );
+    assert!(
+        saver_gain > 75_000_000,
+        "early saver kept only {saver_gain}"
+    );
     assert!(late_gain + saver_gain <= SAVER_GAIN);
 }
 
@@ -112,7 +136,10 @@ fn deposit_then_withdraw_with_no_activity_returns_the_same_amount() {
     let w = world();
     let shares = w.pool().deposit(&w.saver, &(1_234 * U));
     assert_eq!(w.pool().withdraw(&w.saver, &shares), 1_234 * U);
-    assert_err!(w.pool().try_withdraw(&w.saver, &1), PoolError::InsufficientShares);
+    assert_err!(
+        w.pool().try_withdraw(&w.saver, &1),
+        PoolError::InsufficientShares
+    );
 }
 
 /// The try page's second refusal: the guardian can't park cash in a venue that is on ice.
@@ -122,7 +149,10 @@ fn parking_in_a_venue_that_is_on_ice_is_refused() {
     funded(&w, 10_000 * U);
     w.pool().park(&w.guardian, &(4_000 * U));
     w.venue().set_status(&3);
-    assert_err!(w.pool().try_park(&w.guardian, &U), PoolError::VenueNotActive);
+    assert_err!(
+        w.pool().try_park(&w.guardian, &U),
+        PoolError::VenueNotActive
+    );
 }
 
 #[test]
@@ -138,7 +168,10 @@ fn parking_is_capped_at_the_venue_share() {
     let w = world();
     funded(&w, 10_000 * U);
     w.pool().park(&w.guardian, &(5_000 * U));
-    assert_err!(w.pool().try_park(&w.guardian, &1), PoolError::VenueCapExceeded);
+    assert_err!(
+        w.pool().try_park(&w.guardian, &1),
+        PoolError::VenueCapExceeded
+    );
 }
 
 #[test]
@@ -146,7 +179,10 @@ fn anyone_can_pull_cash_out_of_an_unhealthy_venue_but_not_a_healthy_one() {
     let w = world();
     funded(&w, 10_000 * U);
     w.pool().park(&w.guardian, &(4_000 * U));
-    assert_err!(w.pool().try_unpark(&w.stranger, &U), PoolError::VenueHealthy);
+    assert_err!(
+        w.pool().try_unpark(&w.stranger, &U),
+        PoolError::VenueHealthy
+    );
     w.venue().set_status(&3);
     w.pool().unpark(&w.stranger, &(4_000 * U));
     assert_eq!(w.bal(&w.pool_id), 10_000 * U);
@@ -180,7 +216,10 @@ fn a_rate_change_does_not_touch_cheques_already_bought() {
     w.pool().set_rate(&1400);
     w.at(T0 + 30 * DAY);
     w.pool().settle_due(&5);
-    assert_eq!(w.pool().withdraw(&w.saver, &(10_000 * U)), 10_000 * U + SAVER_GAIN);
+    assert_eq!(
+        w.pool().withdraw(&w.saver, &(10_000 * U)),
+        10_000 * U + SAVER_GAIN
+    );
 }
 
 #[test]
