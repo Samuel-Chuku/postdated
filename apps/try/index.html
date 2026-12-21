@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Postdated · try a cheque that can't bounce</title>
+    <meta name="description" content="Write a cheque on Stellar testnet, watch the payer's cancel get refused, and cash it early. No wallet needed." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#D5DDD3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121A20" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // Apply the saved theme before first paint.
+      try { const t = localStorage.getItem("postdated.theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
