@@ -1,0 +1,301 @@
+// The Postdated client: reads and writes against the deployed contracts.
+// Signing happens here with keypairs the caller holds; nothing is sent anywhere else.
+import {
+  Account,
+  Address,
+  Asset,
+  BASE_FEE,
+  Contract,
+  Keypair,
+  Operation,
+  TransactionBuilder,
+  contract as sc,
+  rpc,
+  scValToNative,
+  type Transaction,
+} from "@stellar/stellar-sdk";
+import { Client as ChequeClient, Status, type Cheque } from "../../bindings/cheque/src/index.ts";
+import { Client as PoolClient, type PoolState } from "../../bindings/pool/src/index.ts";
+import { Client as TapClient } from "../../bindings/tap/src/index.ts";
+import { PostdatedError, errorFromName, toPostdatedError, type ContractName } from "./errors.ts";
+import type { Network } from "./network.ts";
+
+export { Status, type Cheque, type PoolState };
+
+/** Timeouts from the spec: RPC 10 s; a transaction is watched for up to 30 s. */
+export const RPC_TIMEOUT_MS = 10_000;
+export const TX_TIMEOUT_S = 30;
+const NULL_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+/** One ledger of slack, so "due in N days" counts from when the cheque lands. */
+const LEDGER_SLACK_S = 5;
+
+export interface Sent<T> {
+  value: T;
+  hash: string;
+}
+
+type Unwrapped<T> = T extends sc.Result<infer V> ? V : T;
+
+export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new PostdatedError(`${what} timed out after ${ms / 1000} s`, "network")), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export class Postdated {
+  readonly server: rpc.Server;
+
+  constructor(readonly net: Network) {
+    this.server = new rpc.Server(net.rpcUrl, { allowHttp: net.rpcUrl.startsWith("http://") });
+  }
+
+  // ---- contract clients -------------------------------------------------
+
+  private options(contractId: string, signer?: Keypair) {
+    return {
+      contractId,
+      networkPassphrase: this.net.passphrase,
+      rpcUrl: this.net.rpcUrl,
+      allowHttp: this.net.rpcUrl.startsWith("http://"),
+      publicKey: signer?.publicKey(),
+      ...(signer ? sc.basicNodeSigner(signer, this.net.passphrase) : {}),
+    };
+  }
+  cheque = (signer?: Keypair) => new ChequeClient(this.options(this.net.contracts.cheque, signer));
+  pool = (signer?: Keypair) => new PoolClient(this.options(this.net.contracts.pool, signer));
+  tap = (signer?: Keypair) => new TapClient(this.options(this.net.contracts.tap, signer));
+
+  /** Simulate, refuse early on a contract error, sign, send and wait for the result. */
+  private async invoke<T>(contract: ContractName, build: () => Promise<sc.AssembledTransaction<T>>): Promise<Sent<Unwrapped<T>>> {
+    let tx: sc.AssembledTransaction<T>;
+    try {
+      tx = await withTimeout(build(), RPC_TIMEOUT_MS, `${contract} simulation`);
+    } catch (e) {
+      throw toPostdatedError(contract, e);
+    }
+    const sim = tx.simulation;
+    if (sim && rpc.Api.isSimulationError(sim)) throw toPostdatedError(contract, sim.error);
+    let sent: sc.SentTransaction<T>;
+    try {
+      sent = await tx.signAndSend();
+    } catch (e) {
+      throw toPostdatedError(contract, e);
+    }
+    const hash = sent.sendTransactionResponse?.hash ?? "";
+    const status = sent.getTransactionResponse?.status;
+    if (status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+      throw new PostdatedError(`Transaction ${hash.slice(0, 8)} ${status === "FAILED" ? "failed on chain" : "was not confirmed in time"}`, "network", contract);
+    }
+    return { value: this.unwrap(contract, sent.result), hash };
+  }
+
+  /** Simulation only: the error the contract would return, or undefined if it would succeed. */
+  private async refusal<T>(contract: ContractName, build: () => Promise<sc.AssembledTransaction<T>>): Promise<PostdatedError | undefined> {
+    try {
+      const tx = await withTimeout(build(), RPC_TIMEOUT_MS, `${contract} simulation`);
+      const sim = tx.simulation;
+      if (sim && rpc.Api.isSimulationError(sim)) return toPostdatedError(contract, sim.error);
+      const r = tx.result as unknown as { isErr?: () => boolean; unwrapErr?: () => { message: string } };
+      if (r && typeof r.isErr === "function" && r.isErr()) return errorFromName(contract, r.unwrapErr!().message);
+      return undefined;
+    } catch (e) {
+      const err = toPostdatedError(contract, e);
+      if (err.kind === "contract") return err;
+      throw err;
+    }
+  }
+
+  private unwrap<T>(contract: ContractName, result: T): Unwrapped<T> {
+    const r = result as unknown as { isErr?: () => boolean; unwrapErr: () => { message: string }; unwrap: () => unknown };
+    if (r && typeof r.isErr === "function") {
+      if (r.isErr()) throw errorFromName(contract, r.unwrapErr().message);
+      return r.unwrap() as Unwrapped<T>;
+    }
+    return result as Unwrapped<T>;
+  }
+
+  private async read<T>(contract: ContractName, build: () => Promise<sc.AssembledTransaction<T>>): Promise<Unwrapped<T>> {
+    let tx: sc.AssembledTransaction<T>;
+    try {
+      tx = await withTimeout(build(), RPC_TIMEOUT_MS, `${contract} read`);
+    } catch (e) {
+      throw toPostdatedError(contract, e);
+    }
+    const sim = tx.simulation;
+    if (sim && rpc.Api.isSimulationError(sim)) throw toPostdatedError(contract, sim.error);
+    return this.unwrap(contract, tx.result);
+  }
+
+  // ---- chain reads ------------------------------------------------------
+
+  /** The latest ledger's close time, in unix seconds. Cheque due dates are measured against it. */
+  async chainTime(): Promise<number> {
+    try {
+      const l = await withTimeout(this.server.getLatestLedger(), RPC_TIMEOUT_MS, "ledger read");
+      const t = Number(l.closeTime);
+      if (!Number.isFinite(t) || t <= 0) throw new Error("RPC did not return a close time");
+      return t;
+    } catch (e) {
+      throw toPostdatedError(undefined, e);
+    }
+  }
+
+  /** USDC held by an account or contract. 0 for an account with no trustline. */
+  async usdcBalance(address: string): Promise<bigint> {
+    const tx = new TransactionBuilder(new Account(NULL_ACCOUNT, "0"), { fee: BASE_FEE, networkPassphrase: this.net.passphrase })
+      .addOperation(new Contract(this.net.usdc.contract).call("balance", new Address(address).toScVal()))
+      .setTimeout(TX_TIMEOUT_S)
+      .build();
+    let sim: rpc.Api.SimulateTransactionResponse;
+    try {
+      sim = await withTimeout(this.server.simulateTransaction(tx), RPC_TIMEOUT_MS, "balance read");
+    } catch (e) {
+      throw toPostdatedError(undefined, e);
+    }
+    if (rpc.Api.isSimulationError(sim)) {
+      if (/trustline|Error\(Contract, #13\)/i.test(sim.error)) return 0n;
+      throw toPostdatedError(undefined, sim.error);
+    }
+    return BigInt(scValToNative(sim.result!.retval) as bigint);
+  }
+
+  async tapStash(): Promise<bigint> {
+    return this.usdcBalance(this.net.contracts.tap);
+  }
+
+  async tapGrant(): Promise<bigint> {
+    return BigInt(await this.read("tap", () => this.tap().grant()));
+  }
+
+  async poolState(): Promise<PoolState> {
+    return this.read("pool", () => this.pool().state());
+  }
+
+  async getCheque(id: bigint): Promise<Cheque> {
+    return this.read("cheque", () => this.cheque().get({ id }));
+  }
+
+  async accountExists(address: string): Promise<boolean> {
+    try {
+      await withTimeout(this.server.getAccount(address), RPC_TIMEOUT_MS, "account read");
+      return true;
+    } catch (e) {
+      if (/not found/i.test(String((e as Error)?.message ?? e))) return false;
+      throw toPostdatedError(undefined, e);
+    }
+  }
+
+  // ---- classic setup ----------------------------------------------------
+
+  /** Fund a new account from Friendbot: 15 s timeout, two retries 2 s apart. Returns the tx hash. */
+  async friendbot(address: string): Promise<string> {
+    const url = this.net.friendbotUrl;
+    if (!url) throw new PostdatedError(`No Friendbot on ${this.net.name}`, "funding");
+    let last: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await sleep(2000);
+      try {
+        const res = await fetch(`${url}/?addr=${encodeURIComponent(address)}`, { signal: AbortSignal.timeout(15_000) });
+        const body = (await res.json().catch(() => ({}))) as { hash?: string; id?: string; detail?: string };
+        if (res.ok) return body.hash ?? body.id ?? "";
+        if (/already funded|createAccountAlreadyExist/i.test(JSON.stringify(body))) return "";
+        last = new Error(`Friendbot answered ${res.status}`);
+      } catch (e) {
+        last = e;
+      }
+    }
+    throw new PostdatedError(`Friendbot is slow (${toPostdatedError(undefined, last).message}). Try again.`, "funding");
+  }
+
+  /** Sign and send a classic transaction through RPC and wait for it. Returns the hash. */
+  async submitClassic(tx: Transaction): Promise<string> {
+    let sent: rpc.Api.SendTransactionResponse;
+    try {
+      sent = await withTimeout(this.server.sendTransaction(tx), RPC_TIMEOUT_MS, "send");
+    } catch (e) {
+      throw toPostdatedError(undefined, e);
+    }
+    if (sent.status === "ERROR") {
+      throw new PostdatedError(`Transaction refused: ${sent.errorResult?.result().switch().name ?? "error"}`, "network");
+    }
+    if (sent.status === "TRY_AGAIN_LATER") throw new PostdatedError("The network is busy. Try again.", "network");
+    const deadline = Date.now() + TX_TIMEOUT_S * 1000;
+    while (Date.now() < deadline) {
+      await sleep(1000);
+      const got = await withTimeout(this.server.getTransaction(sent.hash), RPC_TIMEOUT_MS, "transaction read").catch(() => undefined);
+      if (!got || got.status === rpc.Api.GetTransactionStatus.NOT_FOUND) continue;
+      if (got.status === rpc.Api.GetTransactionStatus.SUCCESS) return sent.hash;
+      throw new PostdatedError(`Transaction ${sent.hash.slice(0, 8)} failed on chain`, "network");
+    }
+    throw new PostdatedError(`Transaction ${sent.hash.slice(0, 8)} was not confirmed in ${TX_TIMEOUT_S} s`, "network");
+  }
+
+  /**
+   * One transaction from a funded account: create each new account with `startingXlm`,
+   * and add a USDC trustline to every listed account (funder included).
+   */
+  async openWithTrustlines(funder: Keypair, others: Keypair[], startingXlm = "50"): Promise<string> {
+    const account = await withTimeout(this.server.getAccount(funder.publicKey()), RPC_TIMEOUT_MS, "account read").catch((e) => {
+      throw toPostdatedError(undefined, e);
+    });
+    const usdc = new Asset(this.net.usdc.code, this.net.usdc.issuer);
+    const builder = new TransactionBuilder(account, {
+      fee: String(Number(BASE_FEE) * (others.length * 2 + 1) * 10),
+      networkPassphrase: this.net.passphrase,
+    });
+    for (const k of others) builder.addOperation(Operation.createAccount({ destination: k.publicKey(), startingBalance: startingXlm }));
+    for (const k of [funder, ...others]) builder.addOperation(Operation.changeTrust({ asset: usdc, source: k.publicKey() }));
+    const tx = builder.setTimeout(TX_TIMEOUT_S).build();
+    tx.sign(funder, ...others);
+    return this.submitClassic(tx);
+  }
+
+  // ---- tap --------------------------------------------------------------
+
+  /** Take this account's one grant of test USDC from the tap. */
+  async claim(who: Keypair): Promise<Sent<bigint>> {
+    const r = await this.invoke("tap", () => this.tap(who).claim({ to: who.publicKey() }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  async hasClaimed(address: string): Promise<boolean> {
+    return this.read("tap", () => this.tap().has_claimed({ who: address }));
+  }
+
+  // ---- cheques ----------------------------------------------------------
+
+  /** The due timestamp for a cheque written now that falls due in `days` protocol days. */
+  async dueIn(days: number): Promise<bigint> {
+    return BigInt((await this.chainTime()) + Math.round(days * this.net.daySeconds) + LEDGER_SLACK_S);
+  }
+
+  /** Write a cheque: locks `amount` from the payer until `due`. Returns the cheque id. */
+  async write(payer: Keypair, p: { to: string; amount: bigint; due: bigint; memo: string }): Promise<Sent<bigint>> {
+    const r = await this.invoke("cheque", () =>
+      this.cheque(payer).write({ payer: payer.publicKey(), to: p.to, amount: p.amount, due: p.due, memo: p.memo }),
+    );
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /** Release a cheque back to its payer. Only the holder can; anyone else gets NotHolder. */
+  async release(holder: Keypair, id: bigint): Promise<Sent<void>> {
+    return this.invoke("cheque", () => this.cheque(holder).release({ id, holder: holder.publicKey() }));
+  }
+
+  /**
+   * Ask the live contract whether `signer` may release cheque `id`, without sending anything.
+   * Returns the refusal (for a payer: NotHolder), or undefined if the contract would allow it.
+   */
+  async releaseRefusal(signer: Keypair, id: bigint): Promise<PostdatedError | undefined> {
+    return this.refusal("cheque", () => this.cheque(signer).release({ id, holder: signer.publicKey() }));
+  }
+
+  /** Settle a due cheque: pays the face amount to the current holder. Anyone can call it. */
+  async settle(caller: Keypair, id: bigint): Promise<Sent<void>> {
+    return this.invoke("cheque", () => this.cheque(caller).settle({ id }));
+  }
+}

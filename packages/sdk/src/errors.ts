@@ -1,0 +1,89 @@
+// Contract errors, decoded from simulation and transaction failures into the
+// names in spec/postdated.md, with a plain-language reason for people.
+
+import { ChequeError } from "../../bindings/cheque/src/index.ts";
+import { PoolError } from "../../bindings/pool/src/index.ts";
+import { TapError } from "../../bindings/tap/src/index.ts";
+
+export type ContractName = "cheque" | "pool" | "tap";
+
+// Generated from the contracts' wasm, so the names can't drift from the spec.
+const fromBinding = (table: Record<number, { message: string }>) =>
+  Object.fromEntries(Object.entries(table).map(([code, e]) => [Number(code), e.message])) as Record<number, string>;
+
+const NAMES: Record<ContractName, Record<number, string>> = {
+  cheque: fromBinding(ChequeError),
+  pool: fromBinding(PoolError),
+  tap: fromBinding(TapError),
+};
+
+const REASONS: Record<string, string> = {
+  "cheque.InvalidAmount": "A cheque must be for more than zero.",
+  "cheque.DueTooSoon": "The due date is too close. A cheque must be due at least one day out.",
+  "cheque.DueTooFar": "The due date is too far out for this contract.",
+  "cheque.NotFound": "There is no cheque with that number.",
+  "cheque.NotHolder": "Only the cheque's holder can release it. The payer can't cancel, so the money stays locked for the holder.",
+  "cheque.NotOpen": "This cheque is already settled or released.",
+  "cheque.NotDue": "This cheque isn't due yet.",
+  "cheque.PastDue": "This cheque is past due, so it can only be settled now.",
+  "cheque.InvalidRecipient": "A cheque can't be made out to the cheque contract itself.",
+  "tap.AlreadyClaimed": "This account already took its test USDC from the tap.",
+  "tap.Empty": "The tap's test USDC has run out. It's restocked by hand; try again later.",
+  "tap.DailyCapReached": "The tap has given out today's test USDC. It resets at midnight UTC.",
+  "pool.TooCloseToDue": "The cheque is too close to its due date to cash early.",
+  "pool.ChequeTooLarge": "The cheque is larger than the pool buys.",
+  "pool.BelowMinOut": "The price moved below what you accepted. Get a fresh quote.",
+  "pool.InsufficientLiquidity": "The pool doesn't have enough cash for this right now.",
+  "pool.VenueNotActive": "The Blend pool isn't active, so the pool refuses to put money into it.",
+  "pool.Paused": "The pool is paused. Withdrawals still work.",
+};
+
+export class PostdatedError extends Error {
+  constructor(
+    message: string,
+    readonly kind: "contract" | "network" | "funding",
+    readonly contract?: ContractName,
+    readonly code?: number,
+    readonly errorName?: string,
+  ) {
+    super(message);
+    this.name = "PostdatedError";
+  }
+  /** "NotHolder (cheque error 5)" for contract errors. */
+  get label(): string | undefined {
+    return this.errorName ? `${this.errorName} (${this.contract} error ${this.code})` : undefined;
+  }
+}
+
+const CONTRACT_ERROR = /Error\(Contract, #(\d+)\)/;
+
+/** Decode a contract error from any thrown value or message. Undefined if it isn't one. */
+export function contractError(contract: ContractName, from: unknown): PostdatedError | undefined {
+  const text = typeof from === "string" ? from : from instanceof Error ? from.message : String(from);
+  const m = CONTRACT_ERROR.exec(text);
+  if (!m) return undefined;
+  const code = Number(m[1]);
+  const name = NAMES[contract][code] ?? `Error${code}`;
+  return new PostdatedError(REASONS[`${contract}.${name}`] ?? `The ${contract} contract refused: ${name}.`, "contract", contract, code, name);
+}
+
+/** Any failure as a PostdatedError with a short, secret-free message. */
+export function toPostdatedError(contract: ContractName | undefined, from: unknown): PostdatedError {
+  if (from instanceof PostdatedError) return from;
+  if (contract) {
+    const decoded = contractError(contract, from);
+    if (decoded) return decoded;
+  }
+  const raw = from instanceof Error ? from.message : String(from);
+  // Library errors can carry URLs and whole envelopes; keep the first line, without URLs.
+  const line = raw.split("\n")[0].replace(/https?:\/\/\S+/g, "<url>").slice(0, 200);
+  return new PostdatedError(line || "Network request failed", "network", contract);
+}
+
+/** A contract error by name, as returned in a binding's Err result. */
+export function errorFromName(contract: ContractName, name: string): PostdatedError {
+  const code = Number(Object.entries(NAMES[contract]).find(([, n]) => n === name)?.[0] ?? 0);
+  return contractError(contract, `Error(Contract, #${code})`) ?? new PostdatedError(name, "contract", contract, code, name);
+}
+
+export const errorNames = NAMES;

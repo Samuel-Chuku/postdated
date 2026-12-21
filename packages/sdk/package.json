@@ -1,0 +1,22 @@
+{
+  "name": "@postdated/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Postdated protocol client: accounts, the tap, cheques and the pool on Stellar",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "tsc --noEmit && vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^16.4.1",
+    "buffer": "6.0.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}
