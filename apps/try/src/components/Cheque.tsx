@@ -1,7 +1,8 @@
-import { useMemo } from "react";
-import { amountInWords, formatUsdc } from "@postdated/sdk";
+import { useCallback, useMemo, useRef } from "react";
 import { rosette, waveBand } from "./guilloche.ts";
 import { short } from "../lib/format.ts";
+import { useI18n } from "../i18n/index.tsx";
+import { amountWords } from "../i18n/words.ts";
 
 /** pencil: a draft from the form, nothing on chain yet. ink: written on chain. */
 export type ChequeInk = "blank" | "pencil" | "ink";
@@ -23,10 +24,7 @@ export interface ChequeProps {
 
 function Background() {
   const art = useMemo(() => {
-    const bands = [
-      ...waveBand(1000, 62, 9, 140, 7, 2.4),
-      ...waveBand(1000, 372, 11, 170, 9, 2.2),
-    ];
+    const bands = [...waveBand(1000, 62, 9, 140, 7, 2.4), ...waveBand(1000, 372, 11, 170, 9, 2.2)];
     const rosettes = [
       // d well below R - r keeps each rosette's centre open, like an engraved ring.
       rosette(150, 236, 96, 37, 46, 1.25, 1600),
@@ -96,42 +94,81 @@ function Hand({ ink, children, delay = 0, className = "" }: { ink: ChequeInk; ch
   );
 }
 
+/** A windowed security thread: holographic foil that shifts colour as the cheque tilts. */
+function Thread() {
+  return (
+    <span className="thread" aria-hidden="true">
+      {Array.from({ length: 6 }, (_, i) => (
+        <span key={i} className="thread__window" />
+      ))}
+    </span>
+  );
+}
+
+const canTilt = () =>
+  typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export function Cheque(p: ChequeProps) {
+  const { t, lang, money, days } = useI18n();
+  const paper = useRef<HTMLDivElement>(null);
   const amountUnits = p.amount ?? 0n;
   const hasAmount = p.ink !== "blank" && p.amount !== undefined && p.amount > 0n;
   const micrAmount = amountUnits.toString().padStart(13, "0");
   const status = p.refused ? "refused" : p.ink === "ink" ? "written" : p.ink === "pencil" ? "draft" : "blank";
+  const dueText = p.dueDays !== undefined ? days(p.dueDays, 1) : "";
   const label =
     status === "blank"
-      ? "A blank cheque. It fills in as you write one below."
-      : `Cheque${p.number ? ` number ${Number(p.number)}` : " draft"}: pay ${p.payee ?? "the receiver"} ${hasAmount ? formatUsdc(amountUnits) : ""} USDC in ${p.dueDays ?? "?"} days${p.memo ? `, memo ${p.memo}` : ""}. ${
-          status === "written" ? "Written on chain; the money is locked." : status === "refused" ? `The payer's cancel was refused: ${p.refused!.label}.` : "Draft, not written yet."
-        }`;
+      ? t("cheque.ariaBlank")
+      : status === "refused"
+        ? t("cheque.ariaRefused", { id: p.number ?? "" })
+        : t(status === "written" ? "cheque.ariaWritten" : "cheque.ariaDraft", { id: p.number ?? "", amount: money(amountUnits), days: dueText });
+
+  const onMove = useCallback((e: React.PointerEvent) => {
+    const el = paper.current;
+    if (!el || !canTilt()) return;
+    const r = el.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    el.style.setProperty("--mx", x.toFixed(3));
+    el.style.setProperty("--my", y.toFixed(3));
+    el.style.setProperty("--ry", `${((x - 0.5) * 6).toFixed(2)}deg`);
+    el.style.setProperty("--rx", `${((0.5 - y) * 5).toFixed(2)}deg`);
+    el.dataset.tilt = "on";
+  }, []);
+  const onLeave = useCallback(() => {
+    const el = paper.current;
+    if (!el) return;
+    for (const v of ["--ry", "--rx", "--mx", "--my"]) el.style.removeProperty(v);
+    delete el.dataset.tilt;
+  }, []);
 
   return (
-    <figure className={`cheque cheque--${status}`} aria-label={label} role="img">
-      <div className="cheque__paper">
+    <figure className={`cheque cheque--${status}`} aria-label={label} role="img" onPointerMove={onMove} onPointerLeave={onLeave}>
+      <div className="cheque__paper" ref={paper}>
         <Background />
-        {p.ink !== "ink" && <span className="cheque__specimen" aria-hidden="true">{p.ink === "blank" ? "Specimen" : "Draft"}</span>}
+        <Thread />
+        {p.ink !== "ink" && (
+          <span className="cheque__specimen" aria-hidden="true">
+            {p.ink === "blank" ? t("cheque.specimen") : t("cheque.draft")}
+          </span>
+        )}
 
         <div className="cheque__face" aria-hidden="true">
           <header className="cheque__head">
             <div className="cheque__issuer">
               <span className="cheque__brand">Postdated</span>
-              <span className="cheque__drawn">
-                Drawn on the cheque contract <span className="mono">{short(p.contractId, 4)}</span> · Stellar testnet
-              </span>
+              <span className="cheque__drawn">{t("cheque.drawn", { id: short(p.contractId, 4) })}</span>
             </div>
             <div className="cheque__meta">
               <div className="cheque__no">
-                <span className="cheque__label">No.</span>
+                <span className="cheque__label">{t("cheque.no")}</span>
                 <span className="mono cheque__number">{p.number ? p.number.padStart(6, "0") : "––––––"}</span>
               </div>
               <div className="cheque__date">
-                <span className="cheque__label">Due</span>
+                <span className="cheque__label">{t("cheque.due")}</span>
                 <span className="cheque__line cheque__line--date">
                   <Hand ink={p.ink} delay={80}>
-                    {p.dueDays !== undefined ? `in ${p.dueDays} day${p.dueDays === 1 ? "" : "s"}` : ""}
+                    {dueText ? t("cheque.dueIn", { days: dueText }) : ""}
                   </Hand>
                 </span>
               </div>
@@ -141,33 +178,33 @@ export function Cheque(p: ChequeProps) {
 
           <div className="cheque__pay">
             <span className="cheque__label cheque__label--stack">
-              Pay to the
+              {t("cheque.payTo1")}
               <br />
-              order of
+              {t("cheque.payTo2")}
             </span>
             <span className="cheque__line cheque__line--payee">
               <Hand ink={p.ink} delay={220}>
-                {p.payee ? `Receiver · ${short(p.payee, 4)}` : "Receiver"}
+                {p.payee ? `${t("cheque.payee")} · ${short(p.payee, 4)}` : t("cheque.payee")}
               </Hand>
             </span>
             <span className="cheque__box">
-              <span className="cheque__ccy">USDC</span>
-              <span className="mono cheque__figure">{hasAmount ? formatUsdc(amountUnits) : "        "}</span>
+              <span className="cheque__ccy">{t("cheque.ccy")}</span>
+              <span className="mono cheque__figure">{hasAmount ? money(amountUnits) : "        "}</span>
             </span>
           </div>
 
           <div className="cheque__words">
             <span className="cheque__line cheque__line--words">
               <Hand ink={p.ink} delay={360}>
-                {hasAmount ? amountInWords(amountUnits) : ""}
+                {hasAmount ? amountWords(amountUnits, lang) : ""}
               </Hand>
             </span>
-            <span className="cheque__label">USDC</span>
+            <span className="cheque__label">{t("cheque.ccy")}</span>
           </div>
 
           <div className="cheque__foot">
             <div className="cheque__memo">
-              <span className="cheque__label">Memo</span>
+              <span className="cheque__label">{t("cheque.memo")}</span>
               <span className="cheque__line cheque__line--memo">
                 <Hand ink={p.ink} delay={520}>
                   {p.memo ?? ""}
@@ -177,10 +214,10 @@ export function Cheque(p: ChequeProps) {
             <div className="cheque__sign">
               <span className="cheque__line cheque__line--sign">
                 <Hand ink={p.ink} delay={660} className="hand--sign">
-                  {p.payer ? short(p.payer, 4) : "Payer"}
+                  {p.payer ? short(p.payer, 4) : t("cheque.payer")}
                 </Hand>
               </span>
-              <span className="cheque__label">Signed with the payer's key</span>
+              <span className="cheque__label">{t("cheque.signed")}</span>
             </div>
           </div>
 
@@ -207,8 +244,8 @@ export function Cheque(p: ChequeProps) {
               <circle cx="60" cy="60" r="56" className="seal__rim" />
               <circle cx="60" cy="60" r="34" className="seal__rim seal__rim--inner" />
               <text className="seal__ring">
-                <textPath href="#seal-ring" startOffset="0">
-                  LOCKED ON CHAIN · TX {p.writtenHash.slice(0, 8).toUpperCase()} ·
+                <textPath href="#seal-ring" startOffset="0" textLength="272" lengthAdjust="spacingAndGlyphs">
+                  {t("cheque.seal", { tx: p.writtenHash.slice(0, 6).toUpperCase() })}
                 </textPath>
               </text>
               <path d="M44 61 l11 11 l22 -25" className="seal__tick" />
@@ -232,7 +269,7 @@ export function Cheque(p: ChequeProps) {
                 <rect x="6" y="6" width="348" height="138" rx="10" className="stamp__frame" />
                 <rect x="15" y="15" width="330" height="120" rx="6" className="stamp__frame stamp__frame--thin" />
                 <text x="180" y="86" textAnchor="middle" textLength="300" lengthAdjust="spacingAndGlyphs" className="stamp__word">
-                  REFUSED
+                  {t("cheque.stamp")}
                 </text>
                 <text x="180" y="118" textAnchor="middle" className="stamp__why">
                   {p.refused.label.toUpperCase()}
@@ -241,6 +278,7 @@ export function Cheque(p: ChequeProps) {
             </svg>
           </span>
         )}
+        <span className="cheque__sheen" aria-hidden="true" />
       </div>
     </figure>
   );

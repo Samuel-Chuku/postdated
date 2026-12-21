@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { formatUsdc } from "@postdated/sdk";
 import { pd } from "./net.ts";
 
 /**
@@ -35,10 +34,10 @@ export function useChainNow(): { now: number; synced: boolean } {
 }
 
 export interface LiveFigures {
-  tapStash?: string;
-  poolValue?: string;
+  tapStash?: bigint;
+  poolValue?: bigint;
   poolHeld?: number;
-  error?: string;
+  error?: boolean;
 }
 
 /** Public figures read straight from testnet, refreshed every 15 s. */
@@ -50,10 +49,10 @@ export function useLiveFigures(refreshKey: unknown): LiveFigures {
       const [stash, pool] = await Promise.allSettled([pd.tapStash(), pd.poolState()]);
       if (!live) return;
       setFigures({
-        tapStash: stash.status === "fulfilled" ? formatUsdc(stash.value) : undefined,
-        poolValue: pool.status === "fulfilled" ? formatUsdc(BigInt(pool.value.value)) : undefined,
+        tapStash: stash.status === "fulfilled" ? stash.value : undefined,
+        poolValue: pool.status === "fulfilled" ? BigInt(pool.value.value) : undefined,
         poolHeld: pool.status === "fulfilled" ? pool.value.held : undefined,
-        error: stash.status === "rejected" && pool.status === "rejected" ? "Testnet RPC didn't answer. Retrying." : undefined,
+        error: stash.status === "rejected" && pool.status === "rejected",
       });
     };
     load();
@@ -66,13 +65,51 @@ export function useLiveFigures(refreshKey: unknown): LiveFigures {
   return figures;
 }
 
-export function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+/**
+ * A number that eases to its new value instead of jumping, for balances.
+ * Works on bigint units; returns the value to show this frame.
+ */
+export function useTween(target: bigint | undefined, ms = 900): bigint | undefined {
+  const [shown, setShown] = useState(target);
+  const from = useRef(target);
   useEffect(() => {
-    const m = matchMedia("(prefers-reduced-motion: reduce)");
-    const on = () => setReduced(m.matches);
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return reduced;
+    if (target === undefined || from.current === undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      from.current = target;
+      setShown(target);
+      return;
+    }
+    const start = from.current;
+    if (start === target) return;
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / ms);
+      const e = 1 - Math.pow(1 - k, 3);
+      const v = start + ((target - start) * BigInt(Math.round(e * 1000))) / 1000n;
+      from.current = v;
+      setShown(k >= 1 ? target : v);
+      if (k < 1) raf = requestAnimationFrame(step);
+      else from.current = target;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return shown;
+}
+
+type Theme = "light" | "dark";
+
+/** Light by default; dark only when the visitor picks it. Saved across visits. */
+export function useTheme(): [Theme, (t: Theme) => void] {
+  const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", theme === "dark" ? "#0E161C" : "#E4EBE3"));
+    try {
+      localStorage.setItem("postdated.theme", theme);
+    } catch {
+      /* ignore */
+    }
+  }, [theme]);
+  return [theme, setTheme];
 }

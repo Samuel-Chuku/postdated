@@ -1,44 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  DemoAccounts,
-  PostdatedError,
-  ROLES,
-  SETUP_STEPS,
-  Status,
-  formatUsdc,
-  newDemoSecrets,
-  toPostdatedError,
-  txUrl,
-  usdc,
-  type Role,
-  type SetupEvent,
-  type SetupStep,
-} from "@postdated/sdk";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DemoAccounts, PostdatedError, ROLES, SETUP_STEPS, Status, newDemoSecrets, toPostdatedError, type Role, type SetupEvent, type SetupStep } from "@postdated/sdk";
 import { Cheque } from "./components/Cheque.tsx";
-import { Chapter, type ChapterState } from "./components/Chapter.tsx";
 import { Masthead } from "./components/Masthead.tsx";
-import { Receipts, type Receipt } from "./components/Receipts.tsx";
-import { Accounts } from "./components/Accounts.tsx";
-import { WriteForm, type Draft } from "./components/WriteForm.tsx";
-import { CancelAttempt } from "./components/CancelAttempt.tsx";
-import { Upcoming } from "./components/Upcoming.tsx";
+import { Rail, STOPS, type Stop } from "./components/Rail.tsx";
+import { Wallets } from "./components/Wallets.tsx";
+import { Toasts, type Toast } from "./components/Toasts.tsx";
+import { ReceiptsDrawer, type Receipt } from "./components/ReceiptsDrawer.tsx";
+import { AccountsStep } from "./components/steps/Accounts.tsx";
+import { WriteStep, type Draft } from "./components/steps/Write.tsx";
+import { CancelStep } from "./components/steps/Cancel.tsx";
+import { TxLink } from "./components/TxLink.tsx";
 import { useChainNow, useLiveFigures } from "./lib/hooks.ts";
-import { demoDays, realDuration, utcTime } from "./lib/format.ts";
 import { deployments, net, pd } from "./lib/net.ts";
-import { clearSession, loadSession, saveSession, type Session } from "./lib/session.ts";
+import { clearSession, loadSession, saveSession, type SessionReceipt, type Session } from "./lib/session.ts";
+import { I18nProvider, useI18n, type Key } from "./i18n/index.tsx";
 
 export type StepState = { state: "idle" | "running" | "done" | "failed"; hash?: string; error?: string };
 
-const STEP_RECEIPT: Record<SetupStep, string> = {
-  fund: "Friendbot funded the payer with test XLM",
-  open: "Payer opened the receiver and saver; all three trust USDC",
-  "claim-payer": "Payer took 2,500 test USDC from the tap",
-  "claim-saver": "Saver took 2,500 test USDC from the tap",
-};
-
-const DEFAULT_DRAFT: Draft = { amount: "2,000", days: 30, memo: "Invoice 0412 · brand refresh" };
+const DEFAULT_DRAFT = { amount: "2000", days: 30 };
+const PANEL_TITLE: Partial<Record<Stop, Key>> = { accounts: "accounts.title", write: "write.title", cancel: "cancel.title" };
 
 export function App() {
+  return (
+    <I18nProvider>
+      <Try />
+    </I18nProvider>
+  );
+}
+
+function Try() {
+  const { t, money, parseMoney, days, duration, utc } = useI18n();
   const [session, setSession] = useState<Session>(loadSession);
   const update = useCallback((fn: (s: Session) => Session) => {
     setSession((s) => {
@@ -51,16 +42,34 @@ export function App() {
   const demo = useMemo(() => (session.secrets ? new DemoAccounts(pd, session.secrets) : undefined), [session.secrets]);
   const { now, synced } = useChainNow();
 
-  // ---- live reads ----------------------------------------------------------
+  // ---- confirmations -------------------------------------------------------------
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(0);
+  const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((x) => x.id !== id)), []);
+  const receiptText = useCallback(
+    (r: SessionReceipt) =>
+      r.kind === "write" ? t("receipts.write", { id: r.id ?? "", amount: money(BigInt(r.amount ?? "0")) }) : t(`receipts.${r.kind}` as Key),
+    [t, money],
+  );
+  const confirm = useCallback(
+    (r: SessionReceipt) => {
+      const id = ++toastId.current;
+      setToasts((ts) => [...ts.slice(-2), { id, text: receiptText(r), hash: r.hash }]);
+      setTimeout(() => dismiss(id), 6000);
+    },
+    [receiptText, dismiss],
+  );
+
+  // ---- live reads -------------------------------------------------------------------
   const [balances, setBalances] = useState<Partial<Record<Role, bigint>>>({});
   const [balanceTick, setBalanceTick] = useState(0);
-  const refreshBalances = useCallback(() => setBalanceTick((t) => t + 1), []);
+  const refreshBalances = useCallback(() => setBalanceTick((n) => n + 1), []);
   useEffect(() => {
     if (!demo) return;
     let live = true;
     Promise.allSettled(ROLES.map((r) => pd.usdcBalance(demo.address(r)))).then((rs) => {
       if (!live) return;
-      setBalances(Object.fromEntries(rs.flatMap((r, i) => (r.status === "fulfilled" ? [[ROLES[i], r.value]] : []))));
+      setBalances((prev) => ({ ...prev, ...Object.fromEntries(rs.flatMap((r, i) => (r.status === "fulfilled" ? [[ROLES[i], r.value]] : []))) }));
     });
     return () => {
       live = false;
@@ -68,12 +77,13 @@ export function App() {
   }, [demo, balanceTick]);
   const figures = useLiveFigures(balanceTick);
 
-  // ---- chapter 1: accounts ---------------------------------------------------
-  const [steps, setSteps] = useState<Record<SetupStep, StepState>>(() =>
-    Object.fromEntries(SETUP_STEPS.map((s) => [s, session.progress[s] ? { state: "done", hash: session.progress[s]!.hash } : { state: "idle" }])) as Record<
-      SetupStep,
-      StepState
-    >,
+  // ---- step 1: accounts ---------------------------------------------------------------
+  const [steps, setSteps] = useState<Record<SetupStep, StepState>>(
+    () =>
+      Object.fromEntries(SETUP_STEPS.map((s) => [s, session.progress[s] ? { state: "done", hash: session.progress[s]!.hash } : { state: "idle" }])) as Record<
+        SetupStep,
+        StepState
+      >,
   );
   const setupDone = SETUP_STEPS.every((s) => session.progress[s]);
   const setupRunning = SETUP_STEPS.some((s) => steps[s].state === "running");
@@ -86,12 +96,14 @@ export function App() {
     const onEvent = (e: SetupEvent) => {
       setSteps((prev) => ({ ...prev, [e.step]: { state: e.state, hash: e.hash, error: e.error?.message } }));
       if (e.state === "done") {
+        const receipt: SessionReceipt | undefined = e.hash ? { kind: e.step, hash: e.hash, at: Date.now() } : undefined;
         update((s) => ({
           ...s,
           secrets,
           progress: { ...s.progress, [e.step]: { hash: e.hash ?? "", amount: e.amount?.toString() } },
-          receipts: e.hash ? [...(s.receipts ?? []), { label: STEP_RECEIPT[e.step], hash: e.hash, at: Date.now() }] : s.receipts,
+          receipts: receipt ? [...(s.receipts ?? []), receipt] : s.receipts,
         }));
+        if (receipt) confirm(receipt);
         refreshBalances();
       }
     };
@@ -100,18 +112,14 @@ export function App() {
     } catch {
       /* reported through onEvent */
     }
-  }, [session.secrets, update, refreshBalances]);
+  }, [session.secrets, update, refreshBalances, confirm]);
 
-  // ---- chapter 2: write ----------------------------------------------------
-  const [draft, setDraft] = useState<Draft>(DEFAULT_DRAFT);
+  // ---- step 2: write --------------------------------------------------------------------
+  // The memo follows the page language until the visitor types their own.
+  const [draftState, setDraftState] = useState<{ amount: string; days: number; memo?: string }>(DEFAULT_DRAFT);
+  const draft: Draft = { amount: draftState.amount, days: draftState.days, memo: draftState.memo ?? t("write.defaultMemo") };
   const [writing, setWriting] = useState<StepState>({ state: session.cheque ? "done" : "idle" });
-  const draftUnits = useMemo(() => {
-    try {
-      return usdc(draft.amount);
-    } catch {
-      return undefined;
-    }
-  }, [draft.amount]);
+  const draftUnits = useMemo(() => parseMoney(draft.amount), [draft.amount, parseMoney]);
 
   const writeCheque = useCallback(async () => {
     if (!demo || !draftUnits) return;
@@ -120,19 +128,21 @@ export function App() {
       const due = await pd.dueIn(draft.days);
       const memo = draft.memo.trim();
       const r = await pd.write(demo.keys.payer, { to: demo.address("receiver"), amount: draftUnits, due, memo });
+      const receipt: SessionReceipt = { kind: "write", hash: r.hash, at: Date.now(), id: r.value.toString(), amount: draftUnits.toString() };
       update((s) => ({
         ...s,
         cheque: { id: r.value.toString(), amount: draftUnits.toString(), due: Number(due), days: draft.days, memo, hash: r.hash, writtenAt: Date.now() },
-        receipts: [...(s.receipts ?? []), { label: `Payer wrote cheque No. ${r.value} and locked ${formatUsdc(draftUnits)} USDC`, hash: r.hash, at: Date.now() }],
+        receipts: [...(s.receipts ?? []), receipt],
       }));
       setWriting({ state: "done", hash: r.hash });
+      confirm(receipt);
       refreshBalances();
     } catch (e) {
       setWriting({ state: "failed", error: toPostdatedError("cheque", e).message });
     }
-  }, [demo, draft, draftUnits, update, refreshBalances]);
+  }, [demo, draft.days, draft.memo, draftUnits, update, refreshBalances, confirm]);
 
-  // ---- chapter 3: the cancel attempt ----------------------------------------
+  // ---- step 3: the cancel attempt -----------------------------------------------------------
   const [cancelling, setCancelling] = useState<StepState>({ state: session.refusal ? "done" : "idle" });
   const [stillOpen, setStillOpen] = useState<{ open: boolean; holderIsReceiver: boolean } | undefined>();
   const attemptCancel = useCallback(async () => {
@@ -141,18 +151,21 @@ export function App() {
     try {
       const id = BigInt(session.cheque.id);
       const refusal = await pd.releaseRefusal(demo.keys.payer, id);
-      if (!refusal) throw new PostdatedError("The contract would have allowed the payer to cancel. That breaks the core rule; please report it.", "contract");
+      if (!refusal) throw new PostdatedError(t("cancel.broken"), "contract");
       const c = await pd.getCheque(id);
       setStillOpen({ open: c.status === Status.Open, holderIsReceiver: c.holder === demo.address("receiver") });
-      update((s) => ({ ...s, refusal: { label: refusal.label ?? refusal.errorName ?? "refused", message: refusal.message, at: Date.now() } }));
+      update((s) => ({
+        ...s,
+        refusal: { label: refusal.label ?? refusal.errorName ?? "refused", name: refusal.errorName, message: refusal.message, at: Date.now() },
+      }));
       setCancelling({ state: "done" });
     } catch (e) {
       setCancelling({ state: "failed", error: toPostdatedError("cheque", e).message });
     }
-  }, [demo, session.cheque, update]);
+  }, [demo, session.cheque, update, t]);
 
   useEffect(() => {
-    // After a reload, re-read the cheque so the refusal panel states the live status.
+    // After a reload, re-read the cheque so the refusal states the live status.
     if (!demo || !session.cheque || !session.refusal || stillOpen) return;
     pd.getCheque(BigInt(session.cheque.id))
       .then((c) => setStillOpen({ open: c.status === Status.Open, holderIsReceiver: c.holder === demo.address("receiver") }))
@@ -167,148 +180,198 @@ export function App() {
     setCancelling({ state: "idle" });
     setStillOpen(undefined);
     setBalances({});
-    setDraft(DEFAULT_DRAFT);
+    setDraftState(DEFAULT_DRAFT);
+    setToasts([]);
   }, []);
 
-  // ---- the cheque on the stage -------------------------------------------------
+  // ---- where the visitor is -------------------------------------------------------------------
   const cheque = session.cheque;
+  const current: Stop = !setupDone ? "accounts" : !cheque ? "write" : !session.refusal ? "cancel" : "cash";
+  // After the refusal the panel keeps showing it, with the next stop previewed underneath.
+  const panelStop: Stop = session.refusal ? "cancel" : current;
+  const done = new Set<Stop>();
+  if (setupDone) done.add("accounts");
+  if (cheque) done.add("write");
+  if (session.refusal) done.add("cancel");
+
   const dueLeft = cheque ? cheque.due - now : undefined;
-  const clockNote = `demo clock · 1 day = ${net.daySeconds} s`;
-  const dueClock = cheque ? `due ${utcTime(cheque.due)} · ${clockNote}` : clockNote;
+  const clockNote = t("cheque.clock", { s: net.daySeconds });
+  const dueClock = cheque ? `${t("cheque.dueAt", { time: utc(cheque.due) })} · ${clockNote}` : clockNote;
 
-  const chapterState = (n: 1 | 2 | 3): ChapterState => {
-    if (n === 1) return setupDone ? "done" : "active";
-    if (n === 2) return cheque ? "done" : setupDone ? "active" : "locked";
-    return session.refusal ? "done" : cheque ? "active" : "locked";
-  };
+  const mine: Receipt[] = (session.receipts ?? [])
+    .filter((r) => r.kind)
+    .slice()
+    .reverse()
+    .map((r) => ({ text: receiptText(r), hash: r.hash, at: r.at }));
+  const deploys: Receipt[] = (["cheque", "pool", "tap"] as const).flatMap((name) => {
+    const c = deployments.contracts[name];
+    return c.deploy_tx ? [{ text: t("receipts.deployed", { name }), hash: c.deploy_tx }] : [];
+  });
+  const [drawer, setDrawer] = useState(false);
 
-  const receipts: Receipt[] = [
-    ...(session.receipts ?? []).slice().reverse().map((r) => ({ ...r, url: txUrl(net, r.hash) })),
-    ...(["cheque", "pool", "tap"] as const).flatMap((name) => {
-      const c = deployments.contracts[name];
-      return c.deploy_tx ? [{ label: `The ${name} contract was deployed`, hash: c.deploy_tx, url: txUrl(net, c.deploy_tx), deploy: true }] : [];
-    }),
-  ];
+  // The receiver and saver exist once the payer has opened them.
+  const addresses: Partial<Record<Role, string>> = !demo
+    ? {}
+    : session.progress.open
+      ? { payer: demo.address("payer"), receiver: demo.address("receiver"), saver: demo.address("saver") }
+      : { payer: demo.address("payer") };
 
   return (
-    <div className="page">
+    <div className="app">
       <Masthead now={now} synced={synced} daySeconds={net.daySeconds} />
 
-      <main className="layout">
-        <section className="story" aria-label="Try Postdated">
-          <header className="hero">
-            <p className="eyebrow">Postdated · live on Stellar testnet</p>
-            <h1 className="hero__title">A cheque that can't bounce.</h1>
-            <p className="hero__lede">
-              The payer locks the USDC on chain the moment they write the cheque. The receiver can wait for the due date or cash it
-              early, in seconds. Try one with three throwaway accounts. No wallet, about three minutes.
-            </p>
-            <dl className="figures" aria-live="polite">
-              <div>
-                <dt>Tap stash</dt>
-                <dd className="mono">{figures.tapStash ?? "reading…"} <span>USDC</span></dd>
-              </div>
-              <div>
-                <dt>Pool value</dt>
-                <dd className="mono">{figures.poolValue ?? "reading…"} <span>USDC</span></dd>
-              </div>
-              <div>
-                <dt>Ledger time</dt>
-                <dd className="mono">{synced ? utcTime(now) : "syncing…"}</dd>
-              </div>
-            </dl>
-            {figures.error && <p className="note note--warn">{figures.error}</p>}
-          </header>
-
-          <Chapter n={1} title="Open three accounts" state={chapterState(1)} summary={setupDone ? "Three accounts, funded and holding test USDC." : undefined}>
-            <Accounts
-              demo={demo}
-              balances={balances}
-              steps={steps}
-              running={setupRunning}
-              failed={setupFailed ? steps[setupFailed].error : undefined}
-              done={setupDone}
-              onOpen={openAccounts}
-            />
-          </Chapter>
-
-          <Chapter n={2} title="Write the cheque" state={chapterState(2)}>
-            <WriteForm
-              draft={draft}
-              onDraft={setDraft}
-              units={draftUnits}
-              payerBalance={balances.payer}
-              receiver={demo?.address("receiver")}
-              daySeconds={net.daySeconds}
-              state={writing}
-              cheque={cheque}
-              dueLeft={dueLeft}
-              onWrite={writeCheque}
-              disabled={chapterState(2) === "locked"}
-            />
-          </Chapter>
-
-          <Chapter n={3} title="Try to cancel it" state={chapterState(3)}>
-            <CancelAttempt
-              chequeId={cheque?.id}
-              state={cancelling}
-              refusal={session.refusal}
-              stillOpen={stillOpen}
-              onAttempt={attemptCancel}
-              disabled={chapterState(3) === "locked"}
-            />
-          </Chapter>
-
-          <Upcoming from={4} daySeconds={net.daySeconds} venueKind={net.venueKind} />
+      <main className={`main${session.secrets ? " is-focus" : ""}`}>
+        <section className="intro">
+          <div className="intro__head">
+          <p className="kicker">
+            <span className="kicker__dot" aria-hidden="true" />
+            {t("hero.kicker")}
+          </p>
+          <h1 className="title">
+            <span className="title__line">{t("hero.title1")}</span>{" "}
+            <span className="title__line title__line--u">
+              {t("hero.title2")}
+              <svg className="title__swash" viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M3 12.5C48 6.5 93 4.8 140 6.2c40 1.2 82 4.4 157-1.6" />
+              </svg>
+            </span>
+          </h1>
+          </div>
+          <p className="lede">{t("hero.lede")}</p>
         </section>
 
-        <aside className="stage" aria-label="The cheque and its receipts">
-          <div className="stage__sticky">
-            <Cheque
-              ink={cheque ? "ink" : "pencil"}
-              number={cheque?.id}
-              payee={demo?.address("receiver")}
-              payer={demo?.address("payer")}
-              amount={cheque ? BigInt(cheque.amount) : draftUnits}
-              memo={cheque?.memo ?? draft.memo}
-              dueDays={cheque?.days ?? draft.days}
-              dueClock={dueClock}
-              contractId={net.contracts.cheque}
-              writtenHash={cheque?.hash}
-              refused={session.refusal ? { label: session.refusal.label } : undefined}
-            />
-            <p className="stage__caption">
-              {cheque ? (
-                <>
-                  Cheque No. {cheque.id} · {dueLeft !== undefined && dueLeft > 0 ? `due in ${demoDays(dueLeft, net.daySeconds)} (${realDuration(dueLeft)} real time)` : "due now"} ·{" "}
-                  <span className="muted">{clockNote}</span>
-                </>
-              ) : setupDone ? (
-                "Pencil until it's written. Change the form and the draft follows."
-              ) : (
-                "This cheque fills in as you go."
-              )}
-            </p>
-            <Receipts items={receipts} />
+        <Rail current={current} done={done} />
+
+        <section className="stage" aria-label={t("rail.label")}>
+          <Cheque
+            ink={cheque ? "ink" : "pencil"}
+            number={cheque?.id}
+            payee={addresses.receiver}
+            payer={addresses.payer}
+            amount={cheque ? BigInt(cheque.amount) : draftUnits}
+            memo={cheque?.memo ?? draft.memo}
+            dueDays={cheque?.days ?? draft.days}
+            dueClock={dueClock}
+            contractId={net.contracts.cheque}
+            writtenHash={cheque?.hash}
+            refused={session.refusal ? { label: session.refusal.label } : undefined}
+          />
+          <p className="caption">
+            <span className="caption__dot" aria-hidden="true" />
+            {cheque
+              ? dueLeft !== undefined && dueLeft > 0
+                ? t("caption.written", { id: cheque.id, days: days(dueLeft, net.daySeconds), real: duration(dueLeft) })
+                : t("caption.dueNow", { id: cheque.id })
+              : setupDone
+                ? t("caption.draft")
+                : t("caption.blank")}
+          </p>
+          <Wallets addresses={addresses} balances={balances} locked={cheque ? BigInt(cheque.amount) : undefined} />
+        </section>
+
+        <section className={`panel panel--${panelStop}`} aria-labelledby="panel-title">
+          <header className="panel__head">
+            <span className="panel__step">{t("step.of", { n: STOPS.indexOf(panelStop) + 1, total: STOPS.length })}</span>
+            <h2 id="panel-title" className="panel__title">
+              {t(PANEL_TITLE[panelStop]!)}
+            </h2>
+          </header>
+
+          <div className="panel__body" key={panelStop}>
+            {panelStop === "accounts" && (
+              <AccountsStep steps={steps} running={setupRunning} failed={setupFailed ? steps[setupFailed].error : undefined} onOpen={openAccounts} />
+            )}
+            {panelStop === "write" && (
+              <WriteStep
+                draft={draft}
+                onDraft={(d) => setDraftState({ amount: d.amount, days: d.days, memo: d.memo === t("write.defaultMemo") ? undefined : d.memo })}
+                units={draftUnits}
+                payerBalance={balances.payer}
+                daySeconds={net.daySeconds}
+                state={writing}
+                onWrite={writeCheque}
+              />
+            )}
+            {panelStop === "cancel" && (
+              <CancelStep chequeId={cheque?.id} state={cancelling} refusal={session.refusal} stillOpen={stillOpen} onAttempt={attemptCancel} />
+            )}
           </div>
-        </aside>
+
+          {session.refusal && (
+            <div className="upnext">
+              <span className="upnext__label">
+                {t("step.next")} · {t("step.of", { n: STOPS.indexOf("cash") + 1, total: STOPS.length })}
+              </span>
+              <p className="upnext__title">{t("next.cash.title")}</p>
+              <p className="upnext__text">{t("next.cash.lede")}</p>
+              <span className="upnext__badge">{t("next.soon")}</span>
+            </div>
+          )}
+
+          <div className="panel__foot">
+            <div className="latest">
+              <span className="latest__head">{mine.length ? t("receipts.yours") : t("receipts.deploys")}</span>
+              <ol className="latest__list">
+                {(mine.length ? mine : deploys).slice(0, 3).map((r) => (
+                  <li key={r.hash} className="latest__row">
+                    <span className="latest__text">{r.text}</span>
+                    <TxLink hash={r.hash} />
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <button type="button" className="btn btn--ghost" onClick={() => setDrawer(true)}>
+              <svg viewBox="0 0 20 20" aria-hidden="true" className="btn__icon">
+                <path d="M5 2.5h10v15l-2.5-1.6L10 17.5l-2.5-1.6L5 17.5z" />
+                <path d="M7.5 7h5M7.5 10h5" />
+              </svg>
+              {t("receipts.button")}
+              <span className="count mono">{mine.length + deploys.length}</span>
+            </button>
+          </div>
+        </section>
+
+        <footer className="ticker">
+          <dl className="ticker__stats" aria-live="polite">
+            <div>
+              <dt>{t("stats.stash")}</dt>
+              <dd className="mono">
+                {figures.tapStash !== undefined ? money(figures.tapStash) : t("stats.reading")} <span>USDC</span>
+              </dd>
+            </div>
+            <div>
+              <dt>{t("stats.pool")}</dt>
+              <dd className="mono">
+                {figures.poolValue !== undefined ? money(figures.poolValue) : t("stats.reading")} <span>USDC</span>
+              </dd>
+            </div>
+            <div>
+              <dt>{t("stats.ledger")}</dt>
+              <dd className="mono">{synced ? utc(now) : t("stats.syncing")}</dd>
+            </div>
+          </dl>
+          {figures.error && <p className="note note--warn">{t("stats.rpc")}</p>}
+          <p className="ticker__keys">
+            {t("foot.keys")}{" "}
+            {session.secrets && (
+              <button type="button" className="link" onClick={startOver}>
+                {t("foot.restart")}
+              </button>
+            )}
+          </p>
+        </footer>
       </main>
 
       <footer className="foot">
-        <p>
-          Testnet only. The three accounts' keys live in this tab and are gone when you close it.{" "}
-          {session.secrets && (
-            <button type="button" className="link" onClick={startOver}>
-              Start over with new accounts
-            </button>
-          )}
-        </p>
-        <p className="muted">
-          Contracts: cheque <a href={`${net.explorer}/contract/${net.contracts.cheque}`}>{net.contracts.cheque.slice(0, 6)}…</a> · pool{" "}
+        <p className="foot__contracts">
+          {t("foot.contracts")}: cheque <a href={`${net.explorer}/contract/${net.contracts.cheque}`}>{net.contracts.cheque.slice(0, 6)}…</a> · pool{" "}
           <a href={`${net.explorer}/contract/${net.contracts.pool}`}>{net.contracts.pool.slice(0, 6)}…</a> · tap{" "}
           <a href={`${net.explorer}/contract/${net.contracts.tap}`}>{net.contracts.tap.slice(0, 6)}…</a>
         </p>
       </footer>
+
+      <Toasts items={toasts} onDismiss={dismiss} />
+      <ReceiptsDrawer open={drawer} onClose={() => setDrawer(false)} mine={mine} deploys={deploys} />
     </div>
   );
 }

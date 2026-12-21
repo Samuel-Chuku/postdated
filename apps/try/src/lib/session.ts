@@ -16,14 +16,21 @@ export interface WrittenCheque {
 
 export interface Refusal {
   label: string;
+  /** The contract error's name, e.g. NotHolder; the page words it in the visitor's language. */
+  name?: string;
   message: string;
   at: number;
 }
 
+export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write";
+
 export interface SessionReceipt {
-  label: string;
+  kind: ReceiptKind;
   hash: string;
   at: number;
+  /** For "write": the cheque number and amount in units. */
+  id?: string;
+  amount?: string;
 }
 
 export interface Session {
@@ -34,7 +41,7 @@ export interface Session {
   receipts?: SessionReceipt[];
 }
 
-const KEY = "postdated.try.v1";
+const KEY = "postdated.try.v2";
 
 export function loadSession(): Session {
   try {
