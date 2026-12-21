@@ -5,17 +5,40 @@
   "day_seconds": 4,
   "usdc": {
     "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-    "contract": ""
+    "contract": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
   },
   "anchor": {
     "home_domain": "testanchor.stellar.org",
     "sep24": "https://testanchor.stellar.org/sep24"
   },
   "contracts": {
-    "cheque": { "id": "", "wasm_hash": "", "deploy_tx": "", "day_seconds": 4 },
-    "pool": { "id": "", "wasm_hash": "", "deploy_tx": "", "day_seconds": 4 },
-    "tap": { "id": "", "wasm_hash": "", "deploy_tx": "" },
-    "venue": { "kind": "blend", "id": "", "wasm_hash": "", "deploy_tx": "" }
+    "cheque": {
+      "id": "CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ",
+      "wasm_hash": "a1dfbbcaf7a23a69687d6570783d862a5ce193b2691d9bccffa541ddf2cff97f",
+      "deploy_tx": "9beaaf1029948df255f0941e9e1b886266505d0550ec6c7b63e8d7b0cecb678a",
+      "day_seconds": 4,
+      "args": "{\"asset\":\"CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA\",\"day_seconds\":4,\"min_lead_days\":1,\"max_term_days\":180}"
+    },
+    "pool": {
+      "id": "CBXZ4CWW5PRHNRYKBNBLNCAGCWIOFQXFS5VGJBYRAUKLPJWWZYJBORLL",
+      "wasm_hash": "6cda1106f9779f68815428fbe5734f203e338891769d5325ffa8275d76767f85",
+      "deploy_tx": "c5191aa8f669d4346eec5676cc9698cbb922a9011914b3dd00a46890773756e8",
+      "day_seconds": 4,
+      "args": "{\"admin\":\"GCFKS3ALFR3ZSZ2O2GHIJV6N2F2FWBNC2FBZ6NFUVLKZB73KJYQD3MFL\",\"init\":{\"asset\":\"CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA\",\"cheque\":\"CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ\",\"venue\":\"CCJUEVTLOK2ORGIHOH5ILA46CZVX37JJQ2W55GD6F35Q54A5NY3YBY4X\",\"treasury\":\"GC6QBBHVFJO6OMFU7MZRPN6AGYFQAX7TFAXKEAIBIQGNY6POCSE5HPOV\",\"guardian\":\"GDSXPLWM5VSKM74JBW2UX6BLCEVNQTZVJCQFP5H5YBIS4MIR4DEYSCCW\",\"day_seconds\":4,\"rate_bps\":700,\"fee_bps\":1000,\"min_lead_days\":1,\"max_cheque\":\"100000000000\",\"max_venue_bps\":5000}}"
+    },
+    "tap": {
+      "id": "CB7XU3HYL44JYXAE3R7NJ76X3SIE3NG7VX45NUBZIDXJ5UMWBIK26K3L",
+      "wasm_hash": "1f1cb6c07afc1c0ab90f9ddd7849c66b4fe7ac649b3ce0c4ae31e301870087a0",
+      "deploy_tx": "743881b96bfe6f696b04dd108000245e9874084106f8bb862df9bfc31c50b475",
+      "args": "{\"admin\":\"GCFKS3ALFR3ZSZ2O2GHIJV6N2F2FWBNC2FBZ6NFUVLKZB73KJYQD3MFL\",\"asset\":\"CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA\",\"grant\":\"25000000000\",\"daily_cap\":\"250000000000\"}"
+    },
+    "venue": {
+      "kind": "mock",
+      "id": "CCJUEVTLOK2ORGIHOH5ILA46CZVX37JJQ2W55GD6F35Q54A5NY3YBY4X",
+      "wasm_hash": "cbe0c3a1936a6f2416066fae0680749f00270fe35d119695a17c4f121368d886",
+      "deploy_tx": "3a411ee3f47384393a7b0fa0c06056998b4e7d3f57a49b401a882f5a037c353f",
+      "args": "{\"admin\":\"GCFKS3ALFR3ZSZ2O2GHIJV6N2F2FWBNC2FBZ6NFUVLKZB73KJYQD3MFL\",\"asset\":\"CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA\"}"
+    }
   },
-  "updated": ""
+  "updated": "2026-12-21T10:42:14Z"
 }
