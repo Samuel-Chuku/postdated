@@ -180,6 +180,11 @@ impl Cheques {
         Ok(id)
     }
 
+    /// The asset every cheque is written in, fixed at deploy. The pool checks it matches its own.
+    pub fn asset(env: Env) -> Address {
+        env.storage().instance().get(&Key::Asset).unwrap()
+    }
+
     pub fn get(env: Env, id: u64) -> Result<Cheque, ChequeError> {
         let c = load(&env, id)?;
         bump(&env, &c);

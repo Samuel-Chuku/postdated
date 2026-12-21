@@ -13,6 +13,8 @@ soroban-sdk = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+postdated-cheque = { path = "../cheque", features = ["testutils"] }
+postdated-mock-venue = { path = "../mock-venue", features = ["testutils"] }
 
 [features]
 testutils = ["soroban-sdk/testutils"]

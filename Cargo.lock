@@ -1335,6 +1335,8 @@ dependencies = [
 name = "postdated-pool"
 version = "0.1.0"
 dependencies = [
+ "postdated-cheque",
+ "postdated-mock-venue",
  "soroban-sdk",
 ]
 
