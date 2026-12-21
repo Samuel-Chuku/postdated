@@ -22,6 +22,10 @@ deploy network="testnet":
     node scripts/deploy.mjs {{network}}
     node scripts/gen.mjs
 
+# Swap Friendbot XLM into Circle testnet USDC and send it to the tap (default 20,000 USDC)
+stock-tap amount="20000":
+    node scripts/stock-tap.mjs {{amount}}
+
 # Run the try page against deployments/testnet.json
 try:
     pnpm --filter @postdated/try dev
