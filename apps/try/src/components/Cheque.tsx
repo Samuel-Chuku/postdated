@@ -1,0 +1,247 @@
+import { useMemo } from "react";
+import { amountInWords, formatUsdc } from "@postdated/sdk";
+import { rosette, waveBand } from "./guilloche.ts";
+import { short } from "../lib/format.ts";
+
+/** pencil: a draft from the form, nothing on chain yet. ink: written on chain. */
+export type ChequeInk = "blank" | "pencil" | "ink";
+
+export interface ChequeProps {
+  ink: ChequeInk;
+  number?: string;
+  payee?: string;
+  payer?: string;
+  amount?: bigint;
+  memo?: string;
+  dueDays?: number;
+  /** Small print under the due line: the demo clock label, and the real due time once written. */
+  dueClock: string;
+  contractId: string;
+  writtenHash?: string;
+  refused?: { label: string };
+}
+
+function Background() {
+  const art = useMemo(() => {
+    const bands = [
+      ...waveBand(1000, 62, 9, 140, 7, 2.4),
+      ...waveBand(1000, 372, 11, 170, 9, 2.2),
+    ];
+    const rosettes = [
+      // d well below R - r keeps each rosette's centre open, like an engraved ring.
+      rosette(150, 236, 96, 37, 46, 1.25, 1600),
+      rosette(150, 236, 84, 23, 50, 1.25, 1400),
+      rosette(846, 210, 70, 31, 31, 1.35, 1400),
+    ];
+    return { bands, rosettes };
+  }, []);
+  return (
+    <svg className="cheque__art" viewBox="0 0 1000 430" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <pattern id="microline" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+          <line x1="0" y1="0" x2="0" y2="6" className="cheque__micro" />
+        </pattern>
+      </defs>
+      <rect width="1000" height="430" fill="url(#microline)" />
+      {art.bands.map((d, i) => (
+        <path key={`b${i}`} d={d} className="cheque__band" />
+      ))}
+      {art.rosettes.map((d, i) => (
+        <path key={`r${i}`} d={d} className={`cheque__rosette cheque__rosette--${i}`} />
+      ))}
+    </svg>
+  );
+}
+
+/** The three E-13B control symbols, drawn, since no web font carries them. */
+function Micr({ kind }: { kind: "transit" | "onus" | "amount" }) {
+  return (
+    <svg className="micr" viewBox="0 0 10 12" aria-hidden="true">
+      {kind === "transit" && (
+        <>
+          <rect x="0" y="0" width="2.4" height="12" />
+          <rect x="5" y="0" width="4.6" height="4.6" />
+          <rect x="5" y="7.4" width="4.6" height="4.6" />
+        </>
+      )}
+      {kind === "onus" && (
+        <>
+          <rect x="0" y="0" width="4" height="8" />
+          <rect x="6" y="0" width="1.8" height="8" />
+          <rect x="0" y="10" width="2.2" height="2" />
+          <rect x="4" y="10" width="2.2" height="2" />
+          <rect x="8" y="10" width="2" height="2" />
+        </>
+      )}
+      {kind === "amount" && (
+        <>
+          <rect x="0" y="0" width="2.4" height="4.6" />
+          <rect x="3.8" y="3.6" width="2.4" height="4.8" />
+          <rect x="7.6" y="7.4" width="2.4" height="4.6" />
+          <rect x="0" y="7.4" width="2.4" height="4.6" />
+          <rect x="7.6" y="0" width="2.4" height="4.6" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function Hand({ ink, children, delay = 0, className = "" }: { ink: ChequeInk; children: React.ReactNode; delay?: number; className?: string }) {
+  if (ink === "blank") return <span className={`hand hand--blank ${className}`} aria-hidden="true" />;
+  // Keyed on ink, so the writing animation replays when pencil turns to ink.
+  return (
+    <span key={ink} className={`hand hand--${ink} ${className}`} style={{ "--write-delay": `${delay}ms` } as React.CSSProperties}>
+      {children}
+    </span>
+  );
+}
+
+export function Cheque(p: ChequeProps) {
+  const amountUnits = p.amount ?? 0n;
+  const hasAmount = p.ink !== "blank" && p.amount !== undefined && p.amount > 0n;
+  const micrAmount = amountUnits.toString().padStart(13, "0");
+  const status = p.refused ? "refused" : p.ink === "ink" ? "written" : p.ink === "pencil" ? "draft" : "blank";
+  const label =
+    status === "blank"
+      ? "A blank cheque. It fills in as you write one below."
+      : `Cheque${p.number ? ` number ${Number(p.number)}` : " draft"}: pay ${p.payee ?? "the receiver"} ${hasAmount ? formatUsdc(amountUnits) : ""} USDC in ${p.dueDays ?? "?"} days${p.memo ? `, memo ${p.memo}` : ""}. ${
+          status === "written" ? "Written on chain; the money is locked." : status === "refused" ? `The payer's cancel was refused: ${p.refused!.label}.` : "Draft, not written yet."
+        }`;
+
+  return (
+    <figure className={`cheque cheque--${status}`} aria-label={label} role="img">
+      <div className="cheque__paper">
+        <Background />
+        {p.ink !== "ink" && <span className="cheque__specimen" aria-hidden="true">{p.ink === "blank" ? "Specimen" : "Draft"}</span>}
+
+        <div className="cheque__face" aria-hidden="true">
+          <header className="cheque__head">
+            <div className="cheque__issuer">
+              <span className="cheque__brand">Postdated</span>
+              <span className="cheque__drawn">
+                Drawn on the cheque contract <span className="mono">{short(p.contractId, 4)}</span> · Stellar testnet
+              </span>
+            </div>
+            <div className="cheque__meta">
+              <div className="cheque__no">
+                <span className="cheque__label">No.</span>
+                <span className="mono cheque__number">{p.number ? p.number.padStart(6, "0") : "––––––"}</span>
+              </div>
+              <div className="cheque__date">
+                <span className="cheque__label">Due</span>
+                <span className="cheque__line cheque__line--date">
+                  <Hand ink={p.ink} delay={80}>
+                    {p.dueDays !== undefined ? `in ${p.dueDays} day${p.dueDays === 1 ? "" : "s"}` : ""}
+                  </Hand>
+                </span>
+              </div>
+              <span className="cheque__clock">{p.dueClock}</span>
+            </div>
+          </header>
+
+          <div className="cheque__pay">
+            <span className="cheque__label cheque__label--stack">
+              Pay to the
+              <br />
+              order of
+            </span>
+            <span className="cheque__line cheque__line--payee">
+              <Hand ink={p.ink} delay={220}>
+                {p.payee ? `Receiver · ${short(p.payee, 4)}` : "Receiver"}
+              </Hand>
+            </span>
+            <span className="cheque__box">
+              <span className="cheque__ccy">USDC</span>
+              <span className="mono cheque__figure">{hasAmount ? formatUsdc(amountUnits) : "        "}</span>
+            </span>
+          </div>
+
+          <div className="cheque__words">
+            <span className="cheque__line cheque__line--words">
+              <Hand ink={p.ink} delay={360}>
+                {hasAmount ? amountInWords(amountUnits) : ""}
+              </Hand>
+            </span>
+            <span className="cheque__label">USDC</span>
+          </div>
+
+          <div className="cheque__foot">
+            <div className="cheque__memo">
+              <span className="cheque__label">Memo</span>
+              <span className="cheque__line cheque__line--memo">
+                <Hand ink={p.ink} delay={520}>
+                  {p.memo ?? ""}
+                </Hand>
+              </span>
+            </div>
+            <div className="cheque__sign">
+              <span className="cheque__line cheque__line--sign">
+                <Hand ink={p.ink} delay={660} className="hand--sign">
+                  {p.payer ? short(p.payer, 4) : "Payer"}
+                </Hand>
+              </span>
+              <span className="cheque__label">Signed with the payer's key</span>
+            </div>
+          </div>
+
+          <div className="cheque__micr mono">
+            <Micr kind="transit" />
+            <span>{p.contractId.slice(0, 9)}</span>
+            <Micr kind="transit" />
+            <span className="cheque__micr-gap" />
+            <span>{p.number ? p.number.padStart(6, "0") : "000000"}</span>
+            <Micr kind="onus" />
+            <span className="cheque__micr-gap" />
+            <Micr kind="amount" />
+            <span>{micrAmount}</span>
+            <Micr kind="amount" />
+          </div>
+        </div>
+
+        {p.ink === "ink" && p.writtenHash && (
+          <span className="seal" aria-hidden="true">
+            <svg viewBox="0 0 120 120">
+              <defs>
+                <path id="seal-ring" d="M60 60 m-44 0 a44 44 0 1 1 88 0 a44 44 0 1 1 -88 0" />
+              </defs>
+              <circle cx="60" cy="60" r="56" className="seal__rim" />
+              <circle cx="60" cy="60" r="34" className="seal__rim seal__rim--inner" />
+              <text className="seal__ring">
+                <textPath href="#seal-ring" startOffset="0">
+                  LOCKED ON CHAIN · TX {p.writtenHash.slice(0, 8).toUpperCase()} ·
+                </textPath>
+              </text>
+              <path d="M44 61 l11 11 l22 -25" className="seal__tick" />
+            </svg>
+          </span>
+        )}
+
+        {p.refused && (
+          <span className="stamp" aria-hidden="true">
+            <svg viewBox="0 0 360 150">
+              <defs>
+                <filter id="stamp-ink" x="-5%" y="-5%" width="110%" height="110%">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="noise" />
+                  <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.5 1.45" result="speckle" />
+                  <feComposite in="SourceGraphic" in2="speckle" operator="in" result="inked" />
+                  <feTurbulence type="turbulence" baseFrequency="0.035" numOctaves="2" seed="3" result="warp" />
+                  <feDisplacementMap in="inked" in2="warp" scale="3.2" />
+                </filter>
+              </defs>
+              <g filter="url(#stamp-ink)" className="stamp__ink">
+                <rect x="6" y="6" width="348" height="138" rx="10" className="stamp__frame" />
+                <rect x="15" y="15" width="330" height="120" rx="6" className="stamp__frame stamp__frame--thin" />
+                <text x="180" y="86" textAnchor="middle" textLength="300" lengthAdjust="spacingAndGlyphs" className="stamp__word">
+                  REFUSED
+                </text>
+                <text x="180" y="118" textAnchor="middle" className="stamp__why">
+                  {p.refused.label.toUpperCase()}
+                </text>
+              </g>
+            </svg>
+          </span>
+        )}
+      </div>
+    </figure>
+  );
+}
