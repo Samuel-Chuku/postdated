@@ -135,13 +135,16 @@ export class Postdated {
 
   /** The latest ledger's close time, in unix seconds. Cheque due dates are measured against it. */
   async chainTime(): Promise<number> {
-    try {
-      const l = await withTimeout(this.server.getLatestLedger(), RPC_TIMEOUT_MS, "ledger read");
-      const t = Number(l.closeTime);
-      if (!Number.isFinite(t) || t <= 0) throw new Error("RPC did not return a close time");
-      return t;
-    } catch (e) {
-      throw toPostdatedError(undefined, e);
+    // One retry: a single slow read from the public RPC shouldn't fail a whole step.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const l = await withTimeout(this.server.getLatestLedger(), RPC_TIMEOUT_MS, "ledger read");
+        const t = Number(l.closeTime);
+        if (!Number.isFinite(t) || t <= 0) throw new Error("RPC did not return a close time");
+        return t;
+      } catch (e) {
+        if (attempt >= 2) throw toPostdatedError(undefined, e);
+      }
     }
   }
 
@@ -174,6 +177,12 @@ export class Postdated {
 
   async poolState(): Promise<PoolState> {
     return this.read("pool", () => this.pool().state());
+  }
+
+  /** The pool's yearly rate on new cheques, in basis points (700 = 7.00%). Changes only for new cash-outs. */
+  async poolRateBps(): Promise<number> {
+    const c = await this.read("pool", () => this.pool().config());
+    return Number(c.rate_bps);
   }
 
   async getCheque(id: bigint): Promise<Cheque> {

@@ -15,6 +15,12 @@ import { PostdatedError, toPostdatedError } from "./errors.ts";
 export type Role = "payer" | "receiver" | "saver";
 export const ROLES: Role[] = ["payer", "receiver", "saver"];
 export type SetupStep = "fund" | "open" | "claim-payer" | "claim-saver";
+/**
+ * XLM each of the holder and saver starts with, out of the payer's 10,000 from Friendbot. Pool calls that
+ * create a storage entry pay rent up front, and testnet rent can reach about 60 XLM for one deposit.
+ */
+export const DEMO_ACCOUNT_XLM = "1000";
+
 export const SETUP_STEPS: SetupStep[] = ["fund", "open", "claim-payer", "claim-saver"];
 
 /** Secret keys of the three accounts. Testnet only; keep them in the visitor's tab. */
@@ -138,7 +144,7 @@ export class DemoAccounts {
     });
     await step("open", async () => {
       if (await this.pd.accountExists(receiver.publicKey())) return { hash: "" };
-      return { hash: await this.pd.openWithTrustlines(payer, [receiver, saver]) };
+      return { hash: await this.pd.openWithTrustlines(payer, [receiver, saver], DEMO_ACCOUNT_XLM) };
     });
     const claim = (who: Keypair) => async () => {
       try {
