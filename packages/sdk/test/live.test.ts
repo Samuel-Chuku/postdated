@@ -6,7 +6,7 @@ import dep from "../../../deployments/testnet.json" with { type: "json" };
 import { DemoAccounts, Postdated, Status, networkFrom, newDemoSecrets, usdc } from "../src/index.ts";
 
 describe.skipIf(!process.env.POSTDATED_LIVE)("first screen on testnet", () => {
-  it("opens three accounts, writes a cheque and refuses the payer's cancel", { timeout: 180_000 }, async () => {
+  it("opens three accounts, writes a cheque, refuses the payer's cancel and cashes it early", { timeout: 180_000 }, async () => {
     const pd = new Postdated(networkFrom(dep));
     const demo = new DemoAccounts(pd, newDemoSecrets());
     const events: string[] = [];
@@ -25,5 +25,24 @@ describe.skipIf(!process.env.POSTDATED_LIVE)("first screen on testnet", () => {
     const c = await pd.getCheque(w.value);
     expect(c.status).toBe(Status.Open);
     expect(c.holder).toBe(demo.address("receiver"));
+
+    // Cash now: the saver funds the pool, then the receiver sells the cheque at a fresh quote.
+    const quote = await pd.quote(w.value);
+    expect(quote.face).toBe(usdc(2000));
+    expect(quote.price).toBeLessThan(quote.face);
+    const received = await pd.usdcBalance(demo.address("receiver"));
+    const cash: string[] = [];
+    const cp = await demo.cashNow(w.value, (e) => cash.push(`${e.step}:${e.state}:${e.hash ?? ""}:${e.amount ?? ""}`));
+    console.log(cash.join("\n"));
+    const paid = BigInt(cp.cash!.amount!);
+    expect(paid).toBeGreaterThanOrEqual(quote.price);
+    expect(await pd.usdcBalance(demo.address("receiver"))).toBe(received + paid);
+    expect((await pd.getCheque(w.value)).holder).toBe(pd.net.contracts.pool);
+    expect(await pd.sharesOf(demo.address("saver"))).toBeGreaterThan(0n);
+
+    // A retry after it landed sends nothing and reports both steps as already done.
+    const again: string[] = [];
+    await demo.cashNow(w.value, (e) => again.push(`${e.step}:${e.state}:${e.hash ?? ""}`));
+    expect(again).toEqual(["deposit:running", "deposit:done:", "cash:running", "cash:done:"].map((x) => (x.endsWith(":running") ? `${x}:` : x)));
   });
 });

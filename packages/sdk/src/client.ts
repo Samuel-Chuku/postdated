@@ -298,4 +298,51 @@ export class Postdated {
   async settle(caller: Keypair, id: bigint): Promise<Sent<void>> {
     return this.invoke("cheque", () => this.cheque(caller).settle({ id }));
   }
+
+  // ---- pool -------------------------------------------------------------
+
+  /**
+   * What the pool would pay for cheque `id` right now. Never cache it: the price rises
+   * every ledger as the due date nears, so a quote is a floor for `min_out`, not a promise.
+   */
+  async quote(id: bigint): Promise<Quote> {
+    const q = await this.read("pool", () => this.pool().quote({ id }));
+    return { price: BigInt(q.price), fee: BigInt(q.fee), face: BigInt(q.face), due: BigInt(q.due) };
+  }
+
+  /** Pool shares held by a saver. */
+  async sharesOf(saver: string): Promise<bigint> {
+    return BigInt(await this.read("pool", () => this.pool().shares({ saver })));
+  }
+
+  /** Put `amount` into the pool for shares at the current share price. Returns the shares minted. */
+  async deposit(saver: Keypair, amount: bigint): Promise<Sent<bigint>> {
+    const r = await this.invoke("pool", () => this.pool(saver).deposit({ saver: saver.publicKey(), amount }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /** Burn `shares` for their value now. Returns the USDC paid out. */
+  async withdraw(saver: Keypair, shares: bigint): Promise<Sent<bigint>> {
+    const r = await this.invoke("pool", () => this.pool(saver).withdraw({ saver: saver.publicKey(), shares }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /**
+   * Sell cheque `id` to the pool now. The contract refuses with BelowMinOut if it would pay less
+   * than `minOut`; pass a fresh quote's price. Returns the USDC paid to the holder.
+   */
+  async cashNow(holder: Keypair, id: bigint, minOut: bigint): Promise<Sent<bigint>> {
+    const r = await this.invoke("pool", () => this.pool(holder).cash_now({ holder: holder.publicKey(), id, min_out: minOut }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+}
+
+export interface Quote {
+  /** Paid to the holder. */
+  price: bigint;
+  /** Paid to the treasury; comes out of the savers' discount, not the holder's payout. */
+  fee: bigint;
+  /** What the cheque pays at its due date. */
+  face: bigint;
+  due: bigint;
 }

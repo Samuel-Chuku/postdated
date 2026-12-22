@@ -36,6 +36,24 @@ export function newDemoSecrets(): DemoSecrets {
   return { payer: Keypair.random().secret(), receiver: Keypair.random().secret(), saver: Keypair.random().secret() };
 }
 
+// ---- Cash now -----------------------------------------------------------
+// Two steps, resumable like setup:
+//   deposit  the saver puts its whole USDC balance into the pool (skipped once it holds shares)
+//   cash     the receiver sells the cheque to the pool at a fresh quote
+export type CashStep = "deposit" | "cash";
+export const CASH_STEPS: CashStep[] = ["deposit", "cash"];
+
+export interface CashEvent {
+  step: CashStep;
+  state: "running" | "done" | "failed";
+  hash?: string;
+  /** deposit: USDC put in; cash: USDC paid to the receiver. */
+  amount?: bigint;
+  error?: PostdatedError;
+}
+
+export type CashProgress = Partial<Record<CashStep, { hash: string; amount?: string }>>;
+
 export class DemoAccounts {
   readonly keys: Record<Role, Keypair>;
 
@@ -98,6 +116,44 @@ export class DemoAccounts {
     const claims = await Promise.allSettled([step("claim-payer", claim(payer)), step("claim-saver", claim(saver))]);
     const failed = claims.find((c): c is PromiseRejectedResult => c.status === "rejected");
     if (failed) throw failed.reason;
+    return out;
+  }
+
+  /**
+   * Cash cheque `id` early for the receiver: the saver funds the pool first if it hasn't yet.
+   * Reports each step as it starts and lands; throws the first failure after reporting it.
+   */
+  async cashNow(id: bigint, onEvent: (e: CashEvent) => void, progress: CashProgress = {}): Promise<CashProgress> {
+    const out: CashProgress = { ...progress };
+    const { receiver, saver } = this.keys;
+    const step = async (s: CashStep, run: () => Promise<{ hash: string; amount?: bigint }>) => {
+      if (out[s]) return;
+      onEvent({ step: s, state: "running" });
+      try {
+        const r = await run();
+        out[s] = { hash: r.hash, amount: r.amount?.toString() };
+        onEvent({ step: s, state: "done", hash: r.hash, amount: r.amount });
+      } catch (e) {
+        const error = toPostdatedError("pool", e);
+        onEvent({ step: s, state: "failed", error });
+        throw error;
+      }
+    };
+
+    await step("deposit", async () => {
+      if ((await this.pd.sharesOf(saver.publicKey())) > 0n) return { hash: "" };
+      const amount = await this.pd.usdcBalance(saver.publicKey());
+      if (amount <= 0n) throw new PostdatedError("The saver has no USDC to put in the pool.", "funding");
+      return { hash: (await this.pd.deposit(saver, amount)).hash, amount };
+    });
+    await step("cash", async () => {
+      // Already sold (a send that landed but timed out here): the pool is the holder now.
+      const c = await this.pd.getCheque(id);
+      if (c.holder === this.pd.net.contracts.pool) return { hash: "" };
+      const q = await this.pd.quote(id);
+      const r = await this.pd.cashNow(receiver, id, q.price);
+      return { hash: r.hash, amount: r.value };
+    });
     return out;
   }
 }
