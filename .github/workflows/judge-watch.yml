@@ -9,8 +9,12 @@ on:
 
 jobs:
   watch:
+    # Skipped until the try page is live and TRY_URL is set in the repo variables.
+    if: vars.TRY_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -24,8 +28,8 @@ jobs:
         env:
           TRY_URL: ${{ vars.TRY_URL }}
           SERVICES_URL: ${{ vars.SERVICES_URL }}
-      - if: failure()
+      - if: failure() && env.DISCORD_ALERT_WEBHOOK != ''
         run: |
           curl -sS -m 10 -H 'content-type: application/json' \
             -d "{\"content\":\"judge-watch failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
-            "${{ secrets.DISCORD_ALERT_WEBHOOK }}"
+            "$DISCORD_ALERT_WEBHOOK"

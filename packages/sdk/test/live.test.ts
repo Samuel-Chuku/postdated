@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // The try page's first screen against testnet: three accounts, a cheque, the refused cancel.
 // Spends two tap grants, so it only runs when asked: POSTDATED_LIVE=1 pnpm --filter @postdated/sdk test
 import { describe, expect, it } from "vitest";
