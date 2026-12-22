@@ -74,4 +74,15 @@ describe.skipIf(!process.env.POSTDATED_LIVE)("first screen on testnet", () => {
     expect(await pd.sharesOf(demo.address("saver"))).toBe(0n);
     expect((await demo.withdrawAll(() => {})).hash).toBe("");
   });
+
+  it("reads recent cheques newest first, filtered by state, with the tx that wrote each", { timeout: 60_000 }, async () => {
+    const pd = new Postdated(networkFrom(dep));
+    const all = await pd.cheques.recent({ limit: 5 });
+    expect(all.length).toBeGreaterThan(0);
+    const ids = all.map((r) => r.cheque.id);
+    expect([...ids].sort((a, b) => Number(b - a))).toEqual(ids);
+    for (const r of all) expect(r.writeTx).toMatch(/^[0-9a-f]{64}$/);
+    const settled = await pd.cheques.recent({ state: "settled", limit: 3 });
+    expect(settled.every((r) => r.cheque.status === Status.Settled)).toBe(true);
+  });
 });

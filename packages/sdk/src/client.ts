@@ -10,6 +10,7 @@ import {
   Operation,
   TransactionBuilder,
   contract as sc,
+  nativeToScVal,
   rpc,
   scValToNative,
   type Transaction,
@@ -361,6 +362,75 @@ export class Postdated {
     const r = await this.invoke("pool", () => this.pool(holder).cash_now({ holder: holder.publicKey(), id, min_out: minOut }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
+
+  // ---- recent cheques ---------------------------------------------------
+
+  /** Recent cheques, newest first, as `pd.cheques.recent({ state: "open" })`. */
+  readonly cheques = { recent: (o: RecentOptions = {}) => this.recentCheques(o) };
+
+  /**
+   * The newest cheques written on the cheque contract, read from its `written` events and then `get(id)`.
+   * Bounded: at most RECENT_PAGES event pages and `limit × 3` cheque reads, so a busy contract can't stall it.
+   */
+  async recentCheques({ state = "any", limit = 6, sinceLedgers = RECENT_WINDOW_LEDGERS }: RecentOptions = {}): Promise<RecentCheque[]> {
+    try {
+      const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
+      const startLedger = Math.max(health.oldestLedger, health.latestLedger - sinceLedgers);
+      const filters = [{ type: "contract" as const, contractIds: [this.net.contracts.cheque], topics: [[WRITTEN_TOPIC, "*"]] }];
+      const written = new Map<bigint, { writeTx: string; ledger: number }>();
+      let page = await withTimeout(this.server.getEvents({ startLedger, filters, limit: 200 }), RPC_TIMEOUT_MS, "cheque events read");
+      for (let n = 1; ; n++) {
+        for (const e of page.events) {
+          const id = BigInt(scValToNative(e.topic[1]!) as bigint);
+          written.set(id, { writeTx: e.txHash, ledger: e.ledger });
+        }
+        // The RPC scans a limited ledger range per call, so a short page isn't the end: follow the
+        // cursor (its high 32 bits are the ledger) until it reaches the latest ledger.
+        const at = Number(BigInt(page.cursor.split("-")[0] ?? "0") >> 32n);
+        if (!page.cursor || at >= page.latestLedger || n >= RECENT_PAGES) break;
+        page = await withTimeout(this.server.getEvents({ cursor: page.cursor, filters, limit: 200 }), RPC_TIMEOUT_MS, "cheque events read");
+      }
+      const newest = [...written.entries()].sort(([a], [b]) => (a > b ? -1 : a < b ? 1 : 0)).slice(0, limit * 3);
+      const out: RecentCheque[] = [];
+      for (let i = 0; i < newest.length && out.length < limit; i += limit) {
+        const batch = newest.slice(i, i + limit);
+        const cheques = await Promise.all(batch.map(([id]) => this.getCheque(id)));
+        cheques.forEach((cheque, j) => {
+          if (out.length < limit && matches(cheque.status, state)) out.push({ cheque, ...batch[j]![1] });
+        });
+      }
+      return out;
+    } catch (e) {
+      throw toPostdatedError("cheque", e);
+    }
+  }
+}
+
+/** The `written` event's first topic, as the RPC filter wants it. */
+const WRITTEN_TOPIC = nativeToScVal("written", { type: "symbol" }).toXDR("base64");
+/** About a day of testnet ledgers (5 s each), clamped to the RPC's retention window. */
+const RECENT_WINDOW_LEDGERS = 17_280;
+const RECENT_PAGES = 12;
+
+export type ChequeState = "open" | "settled" | "released" | "any";
+
+export interface RecentOptions {
+  state?: ChequeState;
+  limit?: number;
+  /** How far back to look, in ledgers. */
+  sinceLedgers?: number;
+}
+
+export interface RecentCheque {
+  cheque: Cheque;
+  /** The transaction that wrote it: what the Cheque's MICR line links to. */
+  writeTx: string;
+  ledger: number;
+}
+
+function matches(status: Status, state: ChequeState): boolean {
+  if (state === "any") return true;
+  return status === { open: Status.Open, settled: Status.Settled, released: Status.Released }[state];
 }
 
 export interface Quote {
