@@ -30,6 +30,8 @@ export const pt: Messages = {
     due: "Chegou o vencimento. Quem detém o cheque já pode receber.",
     settled: "O cheque pagou os {face} USDC inteiros no vencimento. Os poupadores ficam com a diferença, e Ada recebeu semanas antes.",
     settledReceiver: "O cheque pagou a Ada os {face} USDC inteiros no vencimento, como prometido.",
+    saver: "O fundo foi pago integralmente. Agora o poupador que financiou o pagamento antecipado de Ada recebe o dinheiro de volta, com o ganho.",
+    withdrawn: "O poupador colocou {in} USDC e sacou {out}. Ada recebeu antes, o cliente pagou em dia, e o poupador ganhou por esperar.",
   },
   rail: {
     label: "A vida de um cheque",
@@ -152,6 +154,28 @@ export const pt: Messages = {
     go: "Deixe vencer",
     notYet: "O relógio da rede ainda não chegou ao vencimento. Tente de novo em alguns segundos.",
   },
+  saver: {
+    title: "O poupador leva o ganho",
+    lede: "O dinheiro do poupador pagou Ada antes. Agora o cheque já pagou o fundo, então o poupador recebe o dinheiro de volta, mais sua parte do ganho.",
+    putIn: "Colocou",
+    worth: "Vale agora",
+    gain: "Ganho",
+    slice: "{pct}% do fundo",
+    live: "Lido ao vivo do contrato do fundo. Sobe conforme os outros cheques do fundo se aproximam do vencimento.",
+    reading: "Lendo o fundo…",
+    cta: "Sacar · receber cerca de {amount} USDC",
+    ctaPlain: "Sacar",
+    running: "Sacando…",
+    retry: "Tentar de novo",
+    hint: "Uma transação, assinada com a chave do poupador. Saques funcionam mesmo com o fundo pausado.",
+    step: "O poupador saca do fundo",
+    paid: "Pago ao poupador",
+    back: "Colocou {in} USDC, sacou {out} USDC.",
+    why: "O fundo divide o ganho de cada cheque entre todos os poupadores, por cota. Este poupador tinha {pct}% do fundo.",
+    already: "Já estava sacado na rede, então nada foi enviado.",
+    none: "O poupador não colocou dinheiro desta vez, então não há nada para sacar.",
+    go: "Levar o ganho",
+  },
   next: {
     badge: "Próxima versão",
     soon: "Chega na próxima versão",
@@ -166,6 +190,10 @@ export const pt: Messages = {
     saver: {
       title: "O poupador leva o ganho",
       lede: "O poupador saca do fundo e recebe mais do que colocou.",
+    },
+    guardian: {
+      title: "O guardião diz não",
+      lede: "O guardião do fundo tenta aplicar o caixa livre num pool da Blend congelado. O fundo verifica a Blend na rede e recusa.",
     },
   },
   cheque: {
@@ -229,6 +257,7 @@ export const pt: Messages = {
     cash: "O fundo comprou o cheque nº {id} e pagou {amount} USDC a Ada",
     settle: "O cheque nº {id} foi liquidado e pagou {amount} USDC",
     deployed: "O contrato {name} foi implantado",
+    withdraw: "O poupador sacou {amount} USDC do fundo",
   },
   toast: {
     confirmed: "Confirmado na testnet",

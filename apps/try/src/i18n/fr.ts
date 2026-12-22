@@ -30,6 +30,8 @@ export const fr: Messages = {
     due: "L'échéance est arrivée. Le détenteur du chèque peut être payé.",
     settled: "Le chèque a versé les {face} USDC en entier à l'échéance. Les épargnants gardent l'écart, et Ada a été payée des semaines plus tôt.",
     settledReceiver: "Le chèque a versé à Ada les {face} USDC en entier à l'échéance, comme promis.",
+    saver: "Le fonds a été payé en entier. L'épargnant qui a financé le paiement anticipé d'Ada récupère maintenant sa mise, avec le gain.",
+    withdrawn: "L'épargnant a versé {in} USDC et retiré {out}. Ada a été payée en avance, le client a payé à l'heure, et l'épargnant a gagné pour avoir attendu.",
   },
   rail: {
     label: "La vie d'un chèque",
@@ -152,6 +154,28 @@ export const fr: Messages = {
     go: "Laissez-le arriver à échéance",
     notYet: "L'horloge de la chaîne n'a pas encore atteint l'échéance. Réessayez dans quelques secondes.",
   },
+  saver: {
+    title: "L'épargnant récupère son gain",
+    lede: "L'argent de l'épargnant a payé Ada en avance. Le chèque a maintenant payé le fonds, donc l'épargnant récupère sa mise, plus sa part du gain.",
+    putIn: "Versé",
+    worth: "Vaut maintenant",
+    gain: "Gain",
+    slice: "{pct} % du fonds",
+    live: "Lu en direct sur le contrat du fonds. Il monte à mesure que les autres chèques du fonds approchent de leur échéance.",
+    reading: "Lecture du fonds…",
+    cta: "Retirer · recevoir environ {amount} USDC",
+    ctaPlain: "Retirer",
+    running: "Retrait…",
+    retry: "Réessayer",
+    hint: "Une transaction, signée avec la clé de l'épargnant. Les retraits fonctionnent même si le fonds est en pause.",
+    step: "L'épargnant retire du fonds",
+    paid: "Versé à l'épargnant",
+    back: "Versé {in} USDC, retiré {out} USDC.",
+    why: "Le fonds partage le gain de chaque chèque entre tous ses épargnants, au prorata des parts. Cet épargnant détenait {pct} % du fonds.",
+    already: "Déjà retiré sur la chaîne, donc rien n'a été envoyé.",
+    none: "L'épargnant n'a rien versé cette fois, il n'y a donc rien à retirer.",
+    go: "Récupérer le gain",
+  },
   next: {
     badge: "Prochaine version",
     soon: "Arrive dans la prochaine version",
@@ -166,6 +190,10 @@ export const fr: Messages = {
     saver: {
       title: "L'épargnant récupère son gain",
       lede: "L'épargnant retire du fonds et récupère plus qu'il n'a versé.",
+    },
+    guardian: {
+      title: "Le gardien dit non",
+      lede: "Le gardien du fonds tente de placer la trésorerie disponible dans un pool Blend gelé. Le fonds vérifie Blend sur la chaîne et refuse.",
     },
   },
   cheque: {
@@ -229,6 +257,7 @@ export const fr: Messages = {
     cash: "Le fonds a racheté le chèque n° {id} et versé {amount} USDC à Ada",
     settle: "Le chèque n° {id} a été réglé et a versé {amount} USDC",
     deployed: "Le contrat {name} a été déployé",
+    withdraw: "L'épargnant a retiré {amount} USDC du fonds",
   },
   toast: {
     confirmed: "Confirmé sur testnet",

@@ -13,6 +13,7 @@ import {
   type Quote,
   type Role,
   type SettleEvent,
+  type WithdrawEvent,
   type SetupEvent,
   type SetupStep,
 } from "@postdated/sdk";
@@ -27,6 +28,7 @@ import { WriteStep, type Draft } from "./components/steps/Write.tsx";
 import { CancelStep } from "./components/steps/Cancel.tsx";
 import { CashStep, type CashFailure } from "./components/steps/Cash.tsx";
 import { ClockStep } from "./components/steps/Clock.tsx";
+import { SaverStep, slicePct, type Position } from "./components/steps/Saver.tsx";
 import { Arrow } from "./components/steps/Accounts.tsx";
 import { TxLink } from "./components/TxLink.tsx";
 import { useChainNow, useLiveFigures } from "./lib/hooks.ts";
@@ -37,7 +39,7 @@ import { I18nProvider, useI18n, type Key } from "./i18n/index.tsx";
 export type StepState = { state: "idle" | "running" | "done" | "failed"; hash?: string; error?: string };
 
 const DEFAULT_DRAFT = { amount: "2000", days: 30 };
-const PANEL_TITLE: Partial<Record<Stop, Key>> = { accounts: "accounts.title", write: "write.title", cancel: "cancel.title", cash: "cash.title", clock: "clock.title" };
+const PANEL_TITLE: Partial<Record<Stop, Key>> = { accounts: "accounts.title", write: "write.title", cancel: "cancel.title", cash: "cash.title", clock: "clock.title", saver: "saver.title" };
 /** Settle tries again this often while the chain's clock catches up with the page's estimate. */
 const NOT_DUE_RETRY_MS = 2500;
 const NOT_DUE_TRIES = 6;
@@ -72,8 +74,8 @@ function Try() {
   const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((x) => x.id !== id)), []);
   const receiptText = useCallback(
     (r: SessionReceipt) =>
-      r.kind === "write" || r.kind === "deposit" || r.kind === "cash" || r.kind === "settle"
-        ? t(`receipts.${r.kind}`, { id: r.id ?? "", amount: money(BigInt(r.amount ?? "0")) })
+      r.kind === "write" || r.kind === "deposit" || r.kind === "cash" || r.kind === "settle" || r.kind === "withdraw"
+        ? t(`receipts.${r.kind}`, { id: r.id ?? "", amount: money(BigInt(r.amount ?? "0"), 2, 2) })
         : t(`receipts.${r.kind}` as Key),
     [t, money],
   );
@@ -269,6 +271,41 @@ function Try() {
     }
   }, [demo, session.cheque, update, confirm, refreshBalances, t]);
 
+  // ---- step 6: the saver withdraws ----------------------------------------------------------------
+  const [withdrawing, setWithdrawing] = useState<StepState>({ state: session.withdrawn ? "done" : "idle" });
+  const withdrawn = !!session.withdrawn;
+  const deposited = session.cash?.deposit?.amount ? BigInt(session.cash.deposit.amount) : undefined;
+  const [position, setPosition] = useState<Position | undefined>();
+  const [positionFailed, setPositionFailed] = useState(false);
+
+  const withdraw = useCallback(async () => {
+    if (!demo) return;
+    // The slice is read before the shares burn; afterwards the saver holds none.
+    const before = await pd.saverPosition(demo.address("saver")).catch(() => undefined);
+    const onEvent = (e: WithdrawEvent) => {
+      if (e.state === "running") setWithdrawing({ state: "running" });
+      if (e.state === "failed") setWithdrawing({ state: "failed", error: e.error?.message });
+      if (e.state === "done" && e.result) {
+        const r = e.result;
+        const w = {
+          ...r,
+          deposited: session.cash?.deposit?.amount,
+          pct: before && before.shares > 0n ? slicePct(before.shares, before.totalShares) : undefined,
+        };
+        const receipt: SessionReceipt | undefined = r.hash ? { kind: "withdraw", hash: r.hash, at: Date.now(), amount: r.amount } : undefined;
+        update((s) => ({ ...s, withdrawn: w, receipts: receipt ? [...(s.receipts ?? []), receipt] : s.receipts }));
+        setWithdrawing({ state: "done", hash: r.hash });
+        if (receipt) confirm(receipt);
+        refreshBalances();
+      }
+    };
+    try {
+      await demo.withdrawAll(onEvent);
+    } catch {
+      /* reported through onEvent */
+    }
+  }, [demo, session.cash, update, confirm, refreshBalances]);
+
   const startOver = useCallback(() => {
     clearSession();
     setSession({ progress: {} });
@@ -279,6 +316,8 @@ function Try() {
     setCashSteps(Object.fromEntries(CASH_STEPS.map((s) => [s, { state: "idle" }])) as Record<CashStepId, StepState>);
     setCashFailed(undefined);
     setSettling({ state: "idle" });
+    setWithdrawing({ state: "idle" });
+    setPosition(undefined);
     setBalances({});
     setDraftState(DEFAULT_DRAFT);
     setToasts([]);
@@ -296,16 +335,25 @@ function Try() {
           ? "cash"
           : !settled
             ? "clock"
-            : "saver";
+            : !withdrawn
+              ? "saver"
+              : "guardian";
   // Each result stays on screen until the visitor moves on; the settle result stays until the saver stop is built.
   const panelStop: Stop =
-    current === "cash" && !session.atCash ? "cancel" : current === "clock" && !session.atClock ? "cash" : current === "saver" ? "clock" : current;
+    current === "cash" && !session.atCash ? "cancel" : current === "clock" && !session.atClock
+        ? "cash"
+        : current === "saver" && !session.atSaver
+          ? "clock"
+          : current === "guardian"
+            ? "saver"
+            : current;
   const done = new Set<Stop>();
   if (setupDone) done.add("accounts");
   if (cheque) done.add("write");
   if (session.refusal) done.add("cancel");
   if (cashed) done.add("cash");
   if (settled) done.add("clock");
+  if (withdrawn) done.add("saver");
 
   const dueLeft = cheque ? cheque.due - now : undefined;
 
@@ -315,7 +363,17 @@ function Try() {
     ? { key: "story.blank" }
     : !cheque
       ? { key: "story.draft" }
-      : session.settled
+      : session.withdrawn
+        ? {
+            key: "story.withdrawn",
+            vars: {
+              in: deposited !== undefined ? money(deposited, 2, 2) : "—",
+              out: session.withdrawn.amount ? money(BigInt(session.withdrawn.amount), 2, 2) : "—",
+            },
+          }
+        : session.settled && session.atSaver
+        ? { key: "story.saver" }
+        : session.settled
         ? {
             key: session.settled.holder === "pool" ? "story.settled" : "story.settledReceiver",
             vars: { face: money(BigInt(session.settled.amount), 2, 2) },
@@ -345,6 +403,23 @@ function Try() {
       clearInterval(timer);
     };
   }, [quoting, cheque]);
+  // The saver's position, read live while step 6 is on screen.
+  const watching = panelStop === "saver" && !withdrawn && !!demo && deposited !== undefined;
+  useEffect(() => {
+    if (!watching || !demo) return;
+    let live = true;
+    const read = () =>
+      pd
+        .saverPosition(demo.address("saver"))
+        .then((p) => live && (setPosition(p), setPositionFailed(false)))
+        .catch(() => live && setPositionFailed(true));
+    read();
+    const timer = setInterval(read, QUOTE_EVERY_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [watching, demo]);
   const clockNote = t("cheque.clock", { s: net.daySeconds });
   const dueClock = cheque ? `${t("cheque.dueAt", { time: utc(cheque.due) })} · ${clockNote}` : clockNote;
 
@@ -481,6 +556,16 @@ function Try() {
                 onSettle={settle}
               />
             )}
+            {panelStop === "saver" && (
+              <SaverStep
+                deposited={deposited}
+                position={position}
+                positionFailed={positionFailed}
+                state={withdrawing}
+                result={session.withdrawn}
+                onWithdraw={withdraw}
+              />
+            )}
           </div>
 
           {panelStop === "cancel" && session.refusal && (
@@ -510,12 +595,25 @@ function Try() {
             </button>
           )}
           {panelStop === "clock" && settled && (
-            <div className="upnext">
+            <button type="button" className="upnext" onClick={() => update((s) => ({ ...s, atSaver: true }))}>
               <span className="upnext__label">
                 {t("step.next")} · {t("step.of", { n: STOPS.indexOf("saver") + 1, total: STOPS.length })}
               </span>
-              <p className="upnext__title">{t("next.saver.title")}</p>
-              <p className="upnext__text">{t("next.saver.lede")}</p>
+              <span className="upnext__title">{t("next.saver.title")}</span>
+              <span className="upnext__text">{t("next.saver.lede")}</span>
+              <span className="upnext__go">
+                {t("saver.go")}
+                <Arrow />
+              </span>
+            </button>
+          )}
+          {panelStop === "saver" && (withdrawn || deposited === undefined) && (
+            <div className="upnext">
+              <span className="upnext__label">
+                {t("step.next")} · {t("step.of", { n: STOPS.indexOf("guardian") + 1, total: STOPS.length })}
+              </span>
+              <p className="upnext__title">{t("next.guardian.title")}</p>
+              <p className="upnext__text">{t("next.guardian.lede")}</p>
               <span className="upnext__badge">{t("next.soon")}</span>
             </div>
           )}

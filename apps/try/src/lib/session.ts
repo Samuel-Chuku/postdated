@@ -1,6 +1,6 @@
 // This tab's demo state. Keys are throwaway testnet keys and stay in sessionStorage:
 // they survive a reload of this tab and disappear when it closes.
-import type { CashProgress, DemoSecrets, SettleResult, SetupProgress } from "@postdated/sdk";
+import type { CashProgress, DemoSecrets, SettleResult, SetupProgress, WithdrawResult } from "@postdated/sdk";
 
 export interface WrittenCheque {
   id: string;
@@ -22,7 +22,7 @@ export interface Refusal {
   at: number;
 }
 
-export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "deposit" | "cash" | "settle";
+export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "deposit" | "cash" | "settle" | "withdraw";
 
 export interface SessionReceipt {
   kind: ReceiptKind;
@@ -47,6 +47,17 @@ export interface Session {
   atClock?: boolean;
   /** The settle, once it landed (or was found already settled). */
   settled?: SettleResult;
+  /** The visitor moved on from the due date to the saver. */
+  atSaver?: boolean;
+  /** The saver's withdrawal, with what it put in and its slice of the pool at the time. */
+  withdrawn?: Withdrawal;
+}
+
+export interface Withdrawal extends WithdrawResult {
+  /** USDC units the saver put in at Cash now. */
+  deposited?: string;
+  /** The saver's share of the pool when it withdrew, in percent. */
+  pct?: number;
 }
 
 const KEY = "postdated.try.v2";

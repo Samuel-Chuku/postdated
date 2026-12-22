@@ -30,6 +30,8 @@ export const de: Messages = {
     due: "Der Scheck ist fällig. Wer ihn hält, kann jetzt bezahlt werden.",
     settled: "Der Scheck hat bei Fälligkeit die vollen {face} USDC gezahlt. Die Sparer behalten die Differenz, und Ada wurde Wochen früher bezahlt.",
     settledReceiver: "Der Scheck hat Ada bei Fälligkeit die vollen {face} USDC gezahlt, wie versprochen.",
+    saver: "Der Pool wurde voll bezahlt. Jetzt holt sich der Sparer, der Adas vorzeitige Auszahlung finanziert hat, sein Geld zurück, mit Gewinn.",
+    withdrawn: "Der Sparer hat {in} USDC eingezahlt und {out} abgehoben. Ada wurde früh bezahlt, der Kunde hat pünktlich gezahlt, und der Sparer hat fürs Warten verdient.",
   },
   rail: {
     label: "Das Leben eines Schecks",
@@ -152,6 +154,28 @@ export const de: Messages = {
     go: "Fällig werden lassen",
     notYet: "Die Uhr der Chain hat das Fälligkeitsdatum noch nicht erreicht. In ein paar Sekunden erneut versuchen.",
   },
+  saver: {
+    title: "Der Sparer nimmt den Gewinn mit",
+    lede: "Das Geld des Sparers hat Ada vorzeitig bezahlt. Jetzt hat der Scheck den Pool bezahlt, also holt sich der Sparer sein Geld zurück, plus seinen Anteil am Gewinn.",
+    putIn: "Eingezahlt",
+    worth: "Jetzt wert",
+    gain: "Gewinn",
+    slice: "{pct} % des Pools",
+    live: "Live aus dem Pool-Vertrag gelesen. Der Wert steigt, während die anderen Schecks des Pools ihrer Fälligkeit näherkommen.",
+    reading: "Pool wird gelesen…",
+    cta: "Abheben · etwa {amount} USDC erhalten",
+    ctaPlain: "Abheben",
+    running: "Wird abgehoben…",
+    retry: "Erneut versuchen",
+    hint: "Eine Transaktion, mit dem Schlüssel des Sparers signiert. Abhebungen funktionieren auch, wenn der Pool pausiert ist.",
+    step: "Der Sparer hebt aus dem Pool ab",
+    paid: "An den Sparer gezahlt",
+    back: "{in} USDC eingezahlt, {out} USDC abgehoben.",
+    why: "Der Pool verteilt den Gewinn jedes Schecks nach Anteilen auf alle Sparer. Dieser Sparer hielt {pct} % des Pools.",
+    already: "Auf der Chain schon abgehoben, also wurde nichts gesendet.",
+    none: "Der Sparer hat diesmal nichts eingezahlt, also gibt es nichts abzuheben.",
+    go: "Gewinn mitnehmen",
+  },
   next: {
     badge: "Nächste Version",
     soon: "Kommt in der nächsten Version",
@@ -166,6 +190,10 @@ export const de: Messages = {
     saver: {
       title: "Der Sparer nimmt den Gewinn mit",
       lede: "Der Sparer hebt aus dem Pool ab und bekommt mehr zurück, als er eingezahlt hat.",
+    },
+    guardian: {
+      title: "Der Wächter sagt nein",
+      lede: "Der Wächter des Pools versucht, freies Geld in einen eingefrorenen Blend-Pool zu legen. Der Pool prüft Blend auf der Chain und lehnt ab.",
     },
   },
   cheque: {
@@ -229,6 +257,7 @@ export const de: Messages = {
     cash: "Der Pool kaufte Scheck Nr. {id} und zahlte Ada {amount} USDC",
     settle: "Scheck Nr. {id} wurde ausgezahlt: {amount} USDC",
     deployed: "Der {name}-Vertrag wurde bereitgestellt",
+    withdraw: "Der Sparer hob {amount} USDC aus dem Pool ab",
   },
   toast: {
     confirmed: "Im Testnet bestätigt",

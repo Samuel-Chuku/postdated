@@ -2804,3 +2804,56 @@ button.upnext:focus-visible {
   opacity: 0.4;
   transition: opacity 600ms ease;
 }
+
+/* ---- Saver: put in, worth now, gain ---- */
+.stake {
+  display: grid;
+  gap: 4px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  border: 1px solid var(--line-2);
+}
+.stake.is-loading .stake__num {
+  color: var(--ink-3);
+}
+.stake__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+}
+.stake__row + .stake__row {
+  border-top: 1px dashed var(--line-2);
+}
+.stake__label {
+  font-size: 15.5px;
+  color: var(--ink-2);
+}
+.stake__num {
+  font-size: 22px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+.stake__row--total {
+  border-top: 1.5px solid var(--ink) !important;
+}
+.stake__row--total .stake__label {
+  font-weight: 600;
+  color: var(--ink);
+}
+.stake__row--total .stake__num {
+  font-size: 28px;
+  color: var(--seal);
+}
+.stake__row--total .stake__num.is-down {
+  color: var(--danger, #b3261e);
+}
+.stake .quote__live {
+  margin-top: 8px;
+}
+.paid__gain {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--seal);
+}

@@ -29,6 +29,8 @@ export const en = {
     due: "The due date has come. Whoever holds the cheque can be paid now.",
     settled: "The cheque paid the full {face} USDC on its due date. The savers keep the gap, and Ada was paid weeks early.",
     settledReceiver: "The cheque paid Ada the full {face} USDC on its due date, exactly as promised.",
+    saver: "The pool has been paid in full. Now the saver who funded Ada's early payout takes their money back, with the gain.",
+    withdrawn: "The saver put in {in} USDC and took out {out}. Ada was paid early, the client paid on time, and the saver earned for waiting.",
   },
   rail: {
     label: "The life of a cheque",
@@ -151,6 +153,28 @@ export const en = {
     go: "Let it fall due",
     notYet: "The chain's clock hasn't reached the due date yet. Try again in a few seconds.",
   },
+  saver: {
+    title: "The saver takes the gain",
+    lede: "The saver's money paid Ada early. Now the cheque has paid the pool, so the saver takes their money back, plus their share of the gain.",
+    putIn: "Put in",
+    worth: "Worth now",
+    gain: "Gain",
+    slice: "{pct}% of the pool",
+    live: "Read live from the pool contract. It rises as the pool's other cheques near their due dates.",
+    reading: "Reading the pool…",
+    cta: "Withdraw · get about {amount} USDC",
+    ctaPlain: "Withdraw",
+    running: "Withdrawing…",
+    retry: "Try again",
+    hint: "One transaction, signed with the saver's key. Withdrawals work even if the pool is paused.",
+    step: "The saver withdraws from the pool",
+    paid: "Paid to the saver",
+    back: "Put in {in} USDC, took out {out} USDC.",
+    why: "The pool shares each cheque's gain across all its savers, by share. This saver held {pct}% of the pool.",
+    already: "Already withdrawn on chain, so nothing was sent.",
+    none: "The saver didn't put money in this time, so there is nothing to withdraw.",
+    go: "Take the gain",
+  },
   next: {
     badge: "Next build",
     soon: "Coming in the next build",
@@ -165,6 +189,10 @@ export const en = {
     saver: {
       title: "The saver takes the gain",
       lede: "The saver withdraws from the pool and gets back more than they put in.",
+    },
+    guardian: {
+      title: "The guardian says no",
+      lede: "The pool's guardian tries to park spare cash in a Blend pool that's on ice. The pool checks Blend on chain and refuses.",
     },
   },
   cheque: {
@@ -228,6 +256,7 @@ export const en = {
     cash: "The pool bought cheque No. {id} and paid Ada {amount} USDC",
     settle: "Cheque No. {id} settled and paid {amount} USDC",
     deployed: "The {name} contract was deployed",
+    withdraw: "The saver withdrew {amount} USDC from the pool",
   },
   toast: {
     confirmed: "Confirmed on testnet",

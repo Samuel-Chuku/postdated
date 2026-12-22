@@ -30,6 +30,8 @@ export const es: Messages = {
     due: "Llegó el vencimiento. Quien tenga el cheque ya puede cobrarlo.",
     settled: "El cheque pagó los {face} USDC completos al vencer. Los ahorradores se quedan la diferencia y Ada cobró semanas antes.",
     settledReceiver: "El cheque pagó a Ada los {face} USDC completos al vencer, tal como se prometió.",
+    saver: "El fondo ya cobró el importe completo. Ahora el ahorrador que financió el pago adelantado de Ada recupera su dinero, con la ganancia.",
+    withdrawn: "El ahorrador puso {in} USDC y retiró {out}. Ada cobró antes, el cliente pagó a tiempo y el ahorrador ganó por esperar.",
   },
   rail: {
     label: "La vida de un cheque",
@@ -152,6 +154,28 @@ export const es: Messages = {
     go: "Deja que venza",
     notYet: "El reloj de la cadena aún no llega al vencimiento. Reintenta en unos segundos.",
   },
+  saver: {
+    title: "El ahorrador cobra su ganancia",
+    lede: "El dinero del ahorrador pagó a Ada por adelantado. Ahora el cheque ya pagó al fondo, así que el ahorrador recupera su dinero, más su parte de la ganancia.",
+    putIn: "Puso",
+    worth: "Vale ahora",
+    gain: "Ganancia",
+    slice: "{pct} % del fondo",
+    live: "Leído en vivo del contrato del fondo. Sube a medida que los demás cheques del fondo se acercan al vencimiento.",
+    reading: "Leyendo el fondo…",
+    cta: "Retirar · recibir unos {amount} USDC",
+    ctaPlain: "Retirar",
+    running: "Retirando…",
+    retry: "Reintentar",
+    hint: "Una transacción, firmada con la clave del ahorrador. Los retiros funcionan aunque el fondo esté en pausa.",
+    step: "El ahorrador retira del fondo",
+    paid: "Pagado al ahorrador",
+    back: "Puso {in} USDC y retiró {out} USDC.",
+    why: "El fondo reparte la ganancia de cada cheque entre todos sus ahorradores, según sus participaciones. Este ahorrador tenía el {pct} % del fondo.",
+    already: "Ya estaba retirado en la cadena, así que no se envió nada.",
+    none: "El ahorrador no puso dinero esta vez, así que no hay nada que retirar.",
+    go: "Cobrar la ganancia",
+  },
   next: {
     badge: "Próxima versión",
     soon: "Llega en la próxima versión",
@@ -166,6 +190,10 @@ export const es: Messages = {
     saver: {
       title: "El ahorrador cobra su ganancia",
       lede: "El ahorrador retira del fondo y recibe más de lo que puso.",
+    },
+    guardian: {
+      title: "El guardián dice que no",
+      lede: "El guardián del fondo intenta llevar el efectivo sobrante a un pool de Blend congelado. El fondo comprueba Blend en la cadena y se niega.",
     },
   },
   cheque: {
@@ -229,6 +257,7 @@ export const es: Messages = {
     cash: "El fondo compró el cheque n.º {id} y pagó {amount} USDC a Ada",
     settle: "El cheque n.º {id} se liquidó y pagó {amount} USDC",
     deployed: "Se desplegó el contrato {name}",
+    withdraw: "El ahorrador retiró {amount} USDC del fondo",
   },
   toast: {
     confirmed: "Confirmado en testnet",
