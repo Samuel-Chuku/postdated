@@ -1,12 +1,12 @@
 /// <reference types="node" />
-// The try page's first screen against testnet: three accounts, a cheque, the refused cancel.
+// The try page against testnet: three accounts, a cheque, the refused cancel, Cash now and settle.
 // Spends two tap grants, so it only runs when asked: POSTDATED_LIVE=1 pnpm --filter @postdated/sdk test
 import { describe, expect, it } from "vitest";
 import dep from "../../../deployments/testnet.json" with { type: "json" };
 import { DemoAccounts, Postdated, Status, networkFrom, newDemoSecrets, usdc } from "../src/index.ts";
 
 describe.skipIf(!process.env.POSTDATED_LIVE)("first screen on testnet", () => {
-  it("opens three accounts, writes a cheque, refuses the payer's cancel and cashes it early", { timeout: 180_000 }, async () => {
+  it("opens three accounts, writes a cheque, refuses the payer's cancel and cashes it early, then settles it to the pool", { timeout: 360_000 }, async () => {
     const pd = new Postdated(networkFrom(dep));
     const demo = new DemoAccounts(pd, newDemoSecrets());
     const events: string[] = [];
@@ -44,5 +44,22 @@ describe.skipIf(!process.env.POSTDATED_LIVE)("first screen on testnet", () => {
     const again: string[] = [];
     await demo.cashNow(w.value, (e) => again.push(`${e.step}:${e.state}:${e.hash ?? ""}`));
     expect(again).toEqual(["deposit:running", "deposit:done:", "cash:running", "cash:done:"].map((x) => (x.endsWith(":running") ? `${x}:` : x)));
+
+    // Settle: wait for the demo clock to reach the due date, then the pool collects the face.
+    const settling: string[] = [];
+    await expect(demo.settle(w.value, (e) => settling.push(e.state))).rejects.toMatchObject({ errorName: "NotDue" });
+    while ((await pd.chainTime()) < Number(due)) await new Promise((r) => setTimeout(r, 3000));
+    const s = await demo.settle(w.value, (e) => settling.push(e.state));
+    console.log(`settled in ${s.hash}, savers gain ${s.gain}`);
+    expect(s.holder).toBe("pool");
+    expect(s.amount).toBe(usdc(2000).toString());
+    expect(BigInt(s.gain!)).toBeGreaterThan(0n);
+    expect(BigInt(s.gain!)).toBeLessThan(usdc(2000) - paid);
+    expect((await pd.getCheque(w.value)).status).toBe(Status.Settled);
+    expect(await pd.held(w.value)).toBeNull();
+
+    // Settling again sends nothing.
+    const twice = await demo.settle(w.value, () => {});
+    expect(twice.hash).toBe("");
   });
 });

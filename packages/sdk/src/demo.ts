@@ -9,7 +9,7 @@
 //   claim-payer  the payer takes its test USDC from the tap
 //   claim-saver  the saver takes its test USDC from the tap
 import { Keypair } from "@stellar/stellar-sdk";
-import type { Postdated } from "./client.ts";
+import { Status, type Postdated } from "./client.ts";
 import { PostdatedError, toPostdatedError } from "./errors.ts";
 
 export type Role = "payer" | "receiver" | "saver";
@@ -53,6 +53,29 @@ export interface CashEvent {
 }
 
 export type CashProgress = Partial<Record<CashStep, { hash: string; amount?: string }>>;
+
+// ---- Settle -------------------------------------------------------------
+// One step once the cheque is due. Anyone may settle; it always pays the current holder.
+// A pool-held cheque settles through the pool so its books move with it.
+export interface SettleEvent {
+  state: "running" | "done" | "failed";
+  result?: SettleResult;
+  error?: PostdatedError;
+}
+
+export interface SettleResult {
+  /** "" when it was already settled on chain (by the keeper or the pool's own sweep). */
+  hash: string;
+  /** Who the face amount went to. */
+  holder: "pool" | "receiver";
+  /** USDC units paid. */
+  amount: string;
+  /** Pool-held only: face minus what the pool paid for it, when still known. */
+  gain?: string;
+}
+
+/** Pool sweeps tried before giving up; each settles up to 20 overdue cheques, oldest first. */
+const SETTLE_SWEEPS = 5;
 
 export class DemoAccounts {
   readonly keys: Record<Role, Keypair>;
@@ -155,5 +178,48 @@ export class DemoAccounts {
       return { hash: r.hash, amount: r.value };
     });
     return out;
+  }
+
+  /**
+   * Settle cheque `id` once it is due. Skips the send if it is already settled.
+   * Reports the step as it starts and lands; throws after reporting a failure.
+   */
+  async settle(id: bigint, onEvent: (e: SettleEvent) => void): Promise<SettleResult> {
+    onEvent({ state: "running" });
+    try {
+      const result = await this.settleOnce(id);
+      onEvent({ state: "done", result });
+      return result;
+    } catch (e) {
+      const error = toPostdatedError("cheque", e);
+      onEvent({ state: "failed", error });
+      throw error;
+    }
+  }
+
+  private async settleOnce(id: bigint): Promise<SettleResult> {
+    const pool = this.pd.net.contracts.pool;
+    const c = await this.pd.getCheque(id);
+    const holder = c.holder === pool ? "pool" : "receiver";
+    const amount = BigInt(c.amount).toString();
+    if (c.status === Status.Settled) return { hash: "", holder, amount };
+    if (c.status !== Status.Open) throw new PostdatedError("This cheque was released, so there is nothing to settle.", "contract", "cheque", undefined, "NotOpen");
+
+    if ((await this.pd.chainTime()) < Number(c.due)) {
+      throw new PostdatedError("This cheque isn't due yet.", "contract", "cheque", undefined, "NotDue");
+    }
+
+    if (holder === "receiver") {
+      const r = await this.pd.settle(this.keys.receiver, id);
+      return { hash: r.hash, holder, amount };
+    }
+    const h = await this.pd.held(id);
+    const gain = h ? (h.face - h.cost).toString() : undefined;
+    for (let i = 0; i < SETTLE_SWEEPS; i++) {
+      const r = await this.pd.settleDue(this.keys.saver, 20);
+      if ((await this.pd.getCheque(id)).status === Status.Settled) return { hash: r.hash, holder, amount, gain };
+      if (r.value === 0) break;
+    }
+    throw new PostdatedError("The pool hasn't settled this cheque yet. Try again in a few seconds.", "network");
   }
 }

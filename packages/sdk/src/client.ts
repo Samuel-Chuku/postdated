@@ -321,6 +321,22 @@ export class Postdated {
     return { hash: r.hash, value: BigInt(r.value) };
   }
 
+  /**
+   * Settle up to `max` overdue cheques the pool holds, oldest due first. Anyone can call it.
+   * Returns how many it settled.
+   */
+  async settleDue(caller: Keypair, max: number): Promise<Sent<number>> {
+    const r = await this.invoke("pool", () => this.pool(caller).settle_due({ max }));
+    return { hash: r.hash, value: Number(r.value) };
+  }
+
+  /** The pool's record of a cheque it holds and hasn't settled yet, or null. */
+  async held(id: bigint): Promise<{ cost: bigint; face: bigint; due: bigint } | null> {
+    const h = await this.read("pool", () => this.pool().held({ id }));
+    if (!h) return null;
+    return { cost: BigInt(h.cost), face: BigInt(h.face), due: BigInt(h.due) };
+  }
+
   /** Burn `shares` for their value now. Returns the USDC paid out. */
   async withdraw(saver: Keypair, shares: bigint): Promise<Sent<bigint>> {
     const r = await this.invoke("pool", () => this.pool(saver).withdraw({ saver: saver.publicKey(), shares }));
