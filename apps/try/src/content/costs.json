@@ -6,21 +6,30 @@
       "name": "Invoice factoring",
       "cost": "1% to 5% per 30 days, about 38% a year at 3%",
       "yearlyPct": 38,
-      "source": { "label": "NerdWallet", "url": null }
+      "source": {
+        "label": "NerdWallet",
+        "url": "https://www.nerdwallet.com/business/loans/learn/invoice-factoring"
+      }
     },
     {
       "id": "fiverr-early-payout",
       "name": "Fiverr Early Payout, 14-day hold",
       "cost": "1% of the amount, about 26% a year",
       "yearlyPct": 26,
-      "source": { "label": "Lilach Bullock", "url": null }
+      "source": {
+        "label": "Lilach Bullock",
+        "url": "https://www.lilachbullock.com/how-much-does-fiverr-take-fees-and-payouts/"
+      }
     },
     {
       "id": "earned-wage-advance",
       "name": "Employer-partnered wage advance",
       "cost": "3.18 dollar average fee",
       "yearlyPct": 109.5,
-      "source": { "label": "CFPB", "url": null }
+      "source": {
+        "label": "CFPB",
+        "url": "https://www.consumerfinance.gov/data-research/research-reports/data-spotlight-developments-in-the-paycheck-advance-market/"
+      }
     },
     {
       "id": "postdated",
@@ -28,7 +37,10 @@
       "cost": "11.44 on 2,000 for 30 days",
       "yearlyPct": 7,
       "ours": true,
-      "source": { "label": "our pricing", "url": "https://github.com/Samuel-Chuku/postdated/blob/main/spec/postdated.md" }
+      "source": {
+        "label": "our pricing",
+        "url": "https://github.com/Samuel-Chuku/postdated/blob/main/spec/postdated.md"
+      }
     }
   ]
 }

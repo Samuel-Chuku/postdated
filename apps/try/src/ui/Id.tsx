@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { net } from "../lib/net.ts";
+import { useUiText } from "./text.tsx";
 import "./id.css";
 
 export type IdKind = "account" | "contract" | "tx";
@@ -17,7 +18,7 @@ export function explorerUrl(kind: IdKind, value: string): string {
  */
 export function Id({ value, kind, copy = true, className = "" }: { value: string; kind: IdKind; copy?: boolean; className?: string }) {
   const [copied, setCopied] = useState(false);
-  const name = kind === "tx" ? "transaction" : kind;
+  const text = useUiText().id;
   const doCopy = async () => {
     try {
       await navigator.clipboard.writeText(value);
@@ -29,13 +30,13 @@ export function Id({ value, kind, copy = true, className = "" }: { value: string
   };
   return (
     <span className={`pd-id ${className}`}>
-      <a className="pd-id__link" href={explorerUrl(kind, value)} target="_blank" rel="noreferrer" title={value} aria-label={`${name} ${value}, opens the explorer`}>
+      <a className="pd-id__link" href={explorerUrl(kind, value)} target="_blank" rel="noreferrer" title={value} aria-label={text.opens(kind, value)}>
         {shortId(value)}
         <span className="pd-id__out pd-out" aria-hidden="true">{"↗\uFE0E"}</span>
       </a>
       {copy && (
-        <button type="button" className="pd-id__copy" onClick={doCopy} aria-label={copied ? "Copied" : `Copy ${name} ${value}`}>
-          {copied ? "Copied" : "Copy"}
+        <button type="button" className="pd-id__copy" onClick={doCopy} aria-label={copied ? text.copied : `${text.copy} ${value}`}>
+          {copied ? text.copied : text.copy}
         </button>
       )}
     </span>

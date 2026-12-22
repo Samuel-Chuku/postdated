@@ -1,14 +1,13 @@
 // The amount line on the cheque, written out in words in each language.
 // "Two thousand and 00/100". Whole units in words, cents as a fraction, as cheques do.
-import { DECIMALS, amountInWords } from "@postdated/sdk";
+import { amountInWords } from "../ui/words.ts";
+import { toCents } from "../ui/money.ts";
 import type { Lang } from "./index.tsx";
 
-const SCALE = 10n ** BigInt(DECIMALS);
-
+/** Rounded half up, exactly as the Figure beside the words shows it. */
 function split(units: bigint): { whole: number; cents: string } {
-  const whole = Number(units / SCALE);
-  const cents = String(Number((units % SCALE) / 10n ** BigInt(DECIMALS - 2))).padStart(2, "0");
-  return { whole, cents };
+  const { whole, cents } = toCents(units);
+  return { whole: Number(whole), cents: cents.toString().padStart(2, "0") };
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -136,12 +135,12 @@ export function amountWords(units: bigint, lang: Lang): string {
   const { whole, cents } = split(units);
   switch (lang) {
     case "es":
-      return `${cap(esWords(whole))} con ${cents}/100`;
+      return `${cap(esWords(whole))} con ${cents}/100 USDC`;
     case "fr":
-      return `${cap(frWords(whole))} et ${cents}/100`;
+      return `${cap(frWords(whole))} et ${cents}/100 USDC`;
     case "pt":
-      return `${cap(ptWords(whole))} e ${cents}/100`;
+      return `${cap(ptWords(whole))} e ${cents}/100 USDC`;
     case "de":
-      return `${cap(deWords(whole))} und ${cents}/100`;
+      return `${cap(deWords(whole))} und ${cents}/100 USDC`;
   }
 }

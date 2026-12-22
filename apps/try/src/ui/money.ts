@@ -12,19 +12,19 @@ export function toCents(units: bigint): { negative: boolean; whole: bigint; cent
 }
 
 /** 1234567 -> "1,234,567" */
-export function groupThousands(n: bigint): string {
-  return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+export function groupThousands(n: bigint, group = ","): string {
+  return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, group);
 }
 
 /** "1,988.56", or "−11.44" with the true minus sign. */
-export function formatUsdc(units: bigint): string {
+export function formatUsdc(units: bigint, group = ",", decimal = "."): string {
   const { negative, whole, cents } = toCents(units);
-  return `${negative ? "\u2212" : ""}${groupThousands(whole)}.${cents.toString().padStart(2, "0")}`;
+  return `${negative ? "\u2212" : ""}${groupThousands(whole, group)}${decimal}${cents.toString().padStart(2, "0")}`;
 }
 
 /** The full 7-decimal value, for a Ledger row's title. */
-export function formatExact(units: bigint): string {
+export function formatExact(units: bigint, group = ",", decimal = "."): string {
   const negative = units < 0n;
   const abs = negative ? -units : units;
-  return `${negative ? "\u2212" : ""}${groupThousands(abs / 10_000_000n)}.${(abs % 10_000_000n).toString().padStart(7, "0")}`;
+  return `${negative ? "\u2212" : ""}${groupThousands(abs / 10_000_000n, group)}${decimal}${(abs % 10_000_000n).toString().padStart(7, "0")}`;
 }

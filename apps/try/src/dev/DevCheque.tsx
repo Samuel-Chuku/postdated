@@ -80,7 +80,7 @@ export function DevCheque() {
       <header className="dev-page__head">
         <h1 className="dev-page__title">Cheque states</h1>
         <p className="dev-page__lede">Fixture data for checking the Cheque against components.md. Nothing here is on chain.</p>
-        <DemoClock day={12} />
+        <DemoClock label={`Demo clock · 1 day = ${net.daySeconds} s`} dayText="day 12" />
       </header>
       <div className="dev-page__row">
         <Sheet src="/dev/cheque?frame=light" width={688} label="Light · cheque at 640px" />

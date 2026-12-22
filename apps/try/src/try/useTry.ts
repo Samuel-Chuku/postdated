@@ -1,0 +1,418 @@
+// The try page's state and actions: three accounts, one cheque, and the steps of its life.
+// Protocol rules live in @postdated/sdk; this only sequences the calls and remembers them for the tab.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  CASH_STEPS,
+  DemoAccounts,
+  PostdatedError,
+  ROLES,
+  SETUP_STEPS,
+  Status,
+  newDemoSecrets,
+  toPostdatedError,
+  usdc,
+  type CashEvent,
+  type CashStep,
+  type Quote,
+  type Role,
+  type SettleEvent,
+  type SetupEvent,
+  type SetupStep,
+  type WithdrawEvent,
+} from "@postdated/sdk";
+import { useChainNow } from "../lib/hooks.ts";
+import { net, pd } from "../lib/net.ts";
+import { clearSession, loadSession, saveSession, type Session, type SessionReceipt } from "../lib/session.ts";
+
+/** The story's cheque: Northwind owes Ada 2,000 USDC for December, due in 30 days. */
+export const CHEQUE_AMOUNT = usdc(2000);
+export const CHEQUE_DAYS = 30;
+
+export const STEP_IDS = ["accounts", "write", "cancel", "cash", "clock", "settle", "saver", "guardian"] as const;
+export type StepId = (typeof STEP_IDS)[number];
+
+export interface Run {
+  state: "idle" | "running" | "done" | "failed";
+  hash?: string;
+  error?: string;
+  /** The contract error's name, when the failure was a refusal. */
+  errorName?: string;
+  /** The network let us down (timeout, RPC error), not the contract. */
+  network?: boolean;
+}
+
+const idle: Run = { state: "idle" };
+/** Settle tries again this often while the chain's clock catches up with the page's estimate. */
+const NOT_DUE_RETRY_MS = 2500;
+const NOT_DUE_TRIES = 6;
+
+export interface SaverPosition {
+  shares: bigint;
+  value: bigint;
+  totalShares: bigint;
+}
+
+export function useTry(memo: string) {
+  const [session, setSession] = useState<Session>(loadSession);
+  const update = useCallback((fn: (s: Session) => Session) => {
+    setSession((s) => {
+      const next = fn(s);
+      saveSession(next);
+      return next;
+    });
+  }, []);
+  const addReceipt = useCallback((r: SessionReceipt) => update((s) => ({ ...s, receipts: [...(s.receipts ?? []), r] })), [update]);
+
+  const demo = useMemo(() => (session.secrets ? new DemoAccounts(pd, session.secrets) : undefined), [session.secrets]);
+  const { now, synced } = useChainNow();
+  const daySeconds = net.daySeconds;
+
+  // ---- the demo clock: day 0 is when the cheque was written ------------------------------
+  const cheque = session.cheque;
+  const start = cheque ? cheque.due - cheque.days * daySeconds : undefined;
+  const day = start !== undefined ? Math.max(0, Math.min(cheque!.days, Math.floor((now - start) / daySeconds))) : undefined;
+  const dueDay = cheque?.days ?? CHEQUE_DAYS;
+  const isDue = cheque ? now >= cheque.due : false;
+  /** The demo day of a moment on this tab's wall clock, for the Ledger. */
+  const dayAt = useCallback(
+    (atMs: number) => (cheque ? Math.max(0, Math.min(cheque.days, Math.floor((atMs - cheque.writtenAt) / 1000 / daySeconds))) : undefined),
+    [cheque, daySeconds],
+  );
+
+  // ---- balances, and which changed in the last step ---------------------------------------
+  const [balances, setBalances] = useState<Partial<Record<Role, bigint>>>({});
+  const [changed, setChanged] = useState<Set<Role>>(new Set());
+  const latest = useRef<Partial<Record<Role, bigint>>>({});
+  /** Balances when the current step started; a cell is marked when its balance differs from this. */
+  const baseline = useRef<Partial<Record<Role, bigint>>>({});
+  const [tick, setTick] = useState(0);
+  const refresh = useCallback(() => setTick((n) => n + 1), []);
+  /** Set once a step starts on this page; before that (after a reload) nothing is marked. */
+  const begun = useRef(false);
+  const beginStep = useCallback(() => {
+    begun.current = true;
+    baseline.current = { ...latest.current };
+    setChanged(new Set());
+  }, []);
+  useEffect(() => {
+    if (!demo) return;
+    let live = true;
+    Promise.allSettled(ROLES.map((r) => pd.usdcBalance(demo.address(r)))).then((rs) => {
+      if (!live) return;
+      const next = { ...latest.current };
+      rs.forEach((r, i) => {
+        if (r.status === "fulfilled") next[ROLES[i]!] = r.value;
+      });
+      latest.current = next;
+      if (!begun.current) baseline.current = { ...next };
+      setBalances(next);
+      setChanged(new Set(ROLES.filter((r) => next[r] !== undefined && next[r] !== (baseline.current[r] ?? 0n))));
+    });
+    return () => {
+      live = false;
+    };
+  }, [demo, tick]);
+  const opened = !!session.progress.open;
+
+  // ---- 1. accounts ------------------------------------------------------------------------
+  const [setup, setSetup] = useState<Record<SetupStep, Run>>(
+    () => Object.fromEntries(SETUP_STEPS.map((s) => [s, session.progress[s] ? { state: "done", hash: session.progress[s]!.hash } : idle])) as Record<SetupStep, Run>,
+  );
+  const setupDone = SETUP_STEPS.every((s) => session.progress[s]);
+  const setupRunning = SETUP_STEPS.some((s) => setup[s].state === "running");
+  const setupFailed = SETUP_STEPS.map((s) => setup[s]).find((r) => r.state === "failed");
+
+  const openAccounts = useCallback(async () => {
+    beginStep();
+    const secrets = session.secrets ?? newDemoSecrets();
+    if (!session.secrets) update((s) => ({ ...s, secrets }));
+    const accounts = new DemoAccounts(pd, secrets);
+    const onEvent = (e: SetupEvent) => {
+      setSetup((prev) => ({ ...prev, [e.step]: { state: e.state, hash: e.hash, error: e.error?.message, network: e.error?.kind === "network" } }));
+      if (e.state === "done") {
+        update((s) => ({
+          ...s,
+          secrets,
+          progress: { ...s.progress, [e.step]: { hash: e.hash ?? "", amount: e.amount?.toString() } },
+          receipts: e.hash ? [...(s.receipts ?? []), { kind: e.step, hash: e.hash, at: Date.now(), amount: e.amount?.toString() }] : s.receipts,
+        }));
+        refresh();
+      }
+    };
+    try {
+      await accounts.setup(onEvent, loadSession().progress);
+    } catch {
+      /* reported through onEvent */
+    }
+  }, [session.secrets, update, refresh, beginStep]);
+
+  // ---- 2. write ---------------------------------------------------------------------------
+  const [writing, setWriting] = useState<Run>(cheque ? { state: "done", hash: cheque.hash } : idle);
+  const writeCheque = useCallback(async () => {
+    if (!demo) return;
+    beginStep();
+    setWriting({ state: "running" });
+    try {
+      const due = await pd.dueIn(CHEQUE_DAYS);
+      const r = await pd.write(demo.keys.payer, { to: demo.address("receiver"), amount: CHEQUE_AMOUNT, due, memo });
+      const id = r.value.toString();
+      update((s) => ({
+        ...s,
+        cheque: { id, amount: CHEQUE_AMOUNT.toString(), due: Number(due), days: CHEQUE_DAYS, memo, hash: r.hash, writtenAt: Date.now() },
+        receipts: [...(s.receipts ?? []), { kind: "write", hash: r.hash, at: Date.now(), id, amount: CHEQUE_AMOUNT.toString() }],
+      }));
+      setWriting({ state: "done", hash: r.hash });
+      refresh();
+    } catch (e) {
+      const err = toPostdatedError("cheque", e);
+      setWriting({ state: "failed", error: err.message, errorName: err.errorName, network: err.kind === "network" });
+    }
+  }, [demo, memo, update, refresh, beginStep]);
+
+  // ---- 3. the payer's cancel, refused -----------------------------------------------------
+  const [cancelling, setCancelling] = useState<Run>(session.refusal ? { state: "done" } : idle);
+  const tryCancel = useCallback(async () => {
+    if (!demo || !cheque) return;
+    beginStep();
+    setCancelling({ state: "running" });
+    try {
+      const id = BigInt(cheque.id);
+      const refusal = await pd.releaseRefusal(demo.keys.payer, id);
+      if (!refusal) throw new PostdatedError("The contract would have let the payer cancel.", "contract", "cheque");
+      const c = await pd.getCheque(id);
+      if (c.status !== Status.Open) throw new PostdatedError("The cheque is no longer open.", "contract", "cheque");
+      update((s) => ({
+        ...s,
+        refusal: { label: refusal.label ?? refusal.errorName ?? "refused", name: refusal.errorName, message: refusal.message, at: Date.now() },
+      }));
+      setCancelling({ state: "done" });
+    } catch (e) {
+      const err = toPostdatedError("cheque", e);
+      setCancelling({ state: "failed", error: err.message, errorName: err.errorName, network: err.kind === "network" });
+    }
+  }, [demo, cheque, update, beginStep]);
+
+  // ---- 4. Cash now --------------------------------------------------------------------------
+  const [cashing, setCashing] = useState<Record<CashStep, Run>>(
+    () => Object.fromEntries(CASH_STEPS.map((s) => [s, session.cash?.[s] ? { state: "done", hash: session.cash[s]!.hash } : idle])) as Record<CashStep, Run>,
+  );
+  const cashed = !!session.cash?.cash;
+  const cashRunning = CASH_STEPS.some((s) => cashing[s].state === "running");
+  const cashFailed = CASH_STEPS.map((s) => cashing[s]).find((r) => r.state === "failed");
+  const cashNow = useCallback(async () => {
+    if (!demo || !cheque) return;
+    beginStep();
+    setCashing((prev) => Object.fromEntries(CASH_STEPS.map((s) => [s, prev[s].state === "failed" ? idle : prev[s]])) as Record<CashStep, Run>);
+    const onEvent = (e: CashEvent) => {
+      if (e.state === "failed") console.warn(`Cash now ${e.step} failed:`, e.error?.message, e.error?.cause ?? "");
+      setCashing((prev) => ({ ...prev, [e.step]: { state: e.state, hash: e.hash, error: e.error?.message, errorName: e.error?.errorName, network: e.error?.kind === "network" } }));
+      if (e.state === "done") {
+        update((s) => ({
+          ...s,
+          cash: { ...s.cash, [e.step]: { hash: e.hash ?? "", amount: e.amount?.toString() } },
+          receipts: e.hash ? [...(s.receipts ?? []), { kind: e.step, hash: e.hash, at: Date.now(), id: cheque.id, amount: e.amount?.toString() }] : s.receipts,
+        }));
+        refresh();
+      }
+    };
+    try {
+      await demo.cashNow(BigInt(cheque.id), onEvent, loadSession().cash ?? {});
+    } catch {
+      /* reported through onEvent */
+    }
+  }, [demo, cheque, update, refresh, beginStep]);
+  /** Ada waits instead: straight to the clock. */
+  const skipCash = useCallback(() => update((s) => ({ ...s, atClock: true })), [update]);
+
+  // ---- 5. the clock -------------------------------------------------------------------------
+  const runClock = useCallback(() => {
+    beginStep();
+    update((s) => ({ ...s, atClock: true }));
+  }, [update, beginStep]);
+
+  // ---- 6. settle ----------------------------------------------------------------------------
+  const settled = !!session.settled;
+  const [settling, setSettling] = useState<Run>(session.settled ? { state: "done", hash: session.settled.hash } : idle);
+  const settle = useCallback(async () => {
+    if (!demo || !cheque) return;
+    beginStep();
+    setSettling({ state: "running" });
+    const onEvent = (e: SettleEvent) => {
+      if (e.state === "done" && e.result) {
+        const r = e.result;
+        update((s) => ({
+          ...s,
+          settled: r,
+          receipts: r.hash ? [...(s.receipts ?? []), { kind: "settle", hash: r.hash, at: Date.now(), id: cheque.id, amount: r.amount }] : s.receipts,
+        }));
+        setSettling({ state: "done", hash: r.hash });
+        refresh();
+      }
+    };
+    // The page's clock is an estimate; the chain may be a ledger or two behind. NotDue then means "a moment".
+    for (let i = 0; i < NOT_DUE_TRIES; i++) {
+      try {
+        await demo.settle(BigInt(cheque.id), onEvent);
+        return;
+      } catch (e) {
+        const err = toPostdatedError("cheque", e);
+        if (err.errorName === "NotDue" && i < NOT_DUE_TRIES - 1) {
+          await new Promise((r) => setTimeout(r, NOT_DUE_RETRY_MS));
+          continue;
+        }
+        setSettling({ state: "failed", error: err.message, errorName: err.errorName, network: err.kind === "network" });
+        return;
+      }
+    }
+  }, [demo, cheque, update, refresh, beginStep]);
+
+  // ---- 7. the saver withdraws ------------------------------------------------------------------
+  const withdrawn = !!session.withdrawn;
+  const deposited = session.cash?.deposit?.amount ? BigInt(session.cash.deposit.amount) : undefined;
+  const [withdrawing, setWithdrawing] = useState<Run>(session.withdrawn ? { state: "done", hash: session.withdrawn.hash } : idle);
+  const withdraw = useCallback(async () => {
+    if (!demo) return;
+    beginStep();
+    setWithdrawing({ state: "running" });
+    const onEvent = (e: WithdrawEvent) => {
+      if (e.state === "failed") setWithdrawing({ state: "failed", error: e.error?.message, errorName: e.error?.errorName, network: e.error?.kind === "network" });
+      if (e.state === "done" && e.result) {
+        const r = e.result;
+        update((s) => ({
+          ...s,
+          withdrawn: { ...r, deposited: s.cash?.deposit?.amount },
+          receipts: r.hash ? [...(s.receipts ?? []), { kind: "withdraw", hash: r.hash, at: Date.now(), amount: r.amount }] : s.receipts,
+        }));
+        setWithdrawing({ state: "done", hash: r.hash });
+        refresh();
+      }
+    };
+    try {
+      await demo.withdrawAll(onEvent);
+    } catch (e) {
+      const err = toPostdatedError("pool", e);
+      setWithdrawing({ state: "failed", error: err.message, errorName: err.errorName, network: err.kind === "network" });
+    }
+  }, [demo, update, refresh, beginStep]);
+
+  // ---- where the visitor is ---------------------------------------------------------------------
+  const current: StepId = !setupDone
+    ? "accounts"
+    : !cheque
+      ? "write"
+      : !session.refusal
+        ? "cancel"
+        : !cashed && !session.atClock
+          ? "cash"
+          : !settled && (!session.atClock || !isDue)
+            ? "clock"
+            : !settled
+              ? "settle"
+              : !withdrawn && deposited !== undefined
+                ? "saver"
+                : "guardian";
+  const clockRunning = current === "clock" && !!session.atClock;
+
+  // ---- live reads: the Cash now quote while the cheque is open, the saver's position in step 7 -----
+  const [quote, setQuote] = useState<{ q: Quote; day: number } | undefined>();
+  const [quoteFailed, setQuoteFailed] = useState(false);
+  const [rateBps, setRateBps] = useState<number | undefined>();
+  const quoting = !!cheque && !settled && !isDue;
+  const dayRef = useRef(day);
+  dayRef.current = day;
+  useEffect(() => {
+    if (!quoting || !cheque) return;
+    let live = true;
+    const read = () =>
+      pd
+        .quote(BigInt(cheque.id))
+        .then((q) => live && (setQuote({ q, day: dayRef.current ?? 0 }), setQuoteFailed(false)))
+        .catch(() => live && setQuoteFailed(true));
+    read();
+    // Once per demo day: the price only moves with the date.
+    const timer = setInterval(read, daySeconds * 1000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [quoting, cheque, daySeconds]);
+  useEffect(() => {
+    // Read once the cheque exists, so the quote has its rate by the time Cash now is on screen.
+    if (!cheque || rateBps !== undefined) return;
+    pd.poolRateBps().then(setRateBps).catch(() => undefined);
+  }, [cheque, rateBps]);
+
+  const [position, setPosition] = useState<SaverPosition | undefined>();
+  const [positionFailed, setPositionFailed] = useState(false);
+  useEffect(() => {
+    if (current !== "saver" || !demo) return;
+    let live = true;
+    const read = () =>
+      pd
+        .saverPosition(demo.address("saver"))
+        .then((p) => live && (setPosition(p), setPositionFailed(false)))
+        .catch(() => live && setPositionFailed(true));
+    read();
+    const timer = setInterval(read, daySeconds * 1000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [current, demo, daySeconds]);
+
+  const startOver = useCallback(() => {
+    clearSession();
+    setSession({ progress: {} });
+    setSetup(Object.fromEntries(SETUP_STEPS.map((s) => [s, idle])) as Record<SetupStep, Run>);
+    setWriting(idle);
+    setCancelling(idle);
+    setCashing(Object.fromEntries(CASH_STEPS.map((s) => [s, idle])) as Record<CashStep, Run>);
+    setSettling(idle);
+    setWithdrawing(idle);
+    setQuote(undefined);
+    setPosition(undefined);
+    setBalances({});
+    setChanged(new Set());
+    latest.current = {};
+    baseline.current = {};
+  }, []);
+
+  return {
+    session,
+    demo,
+    now,
+    synced,
+    day,
+    dueDay,
+    isDue,
+    dayAt,
+    balances,
+    changed,
+    opened,
+    current,
+    clockRunning,
+    setup,
+    setupDone,
+    setupRunning,
+    setupFailed,
+    writing,
+    cancelling,
+    cashing,
+    cashed,
+    cashRunning,
+    cashFailed,
+    settled,
+    settling,
+    withdrawn,
+    withdrawing,
+    deposited,
+    quote,
+    quoteFailed,
+    rateBps,
+    position,
+    positionFailed,
+    actions: { openAccounts, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, startOver },
+  };
+}
+
+export type TryState = ReturnType<typeof useTry>;

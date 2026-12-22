@@ -1,13 +1,14 @@
-import { net } from "../lib/net.ts";
 import "./democlock.css";
 
-/** `Demo clock · 1 day = 4 s · day 12`. Shown on every screen that shows a day number. */
-export function DemoClock({ day }: { day?: number }) {
+/** `Demo clock · 1 day = 4 s · day 12`. Shown on every screen that shows a day number. Ticks by text only. */
+export function DemoClock({ label, dayText }: { label: string; dayText?: string }) {
   return (
     <p className="pd-democlock">
-      Demo clock · 1 day = {net.daySeconds} s{day !== undefined && (
+      {label}
+      {dayText && (
         <>
-          {" "}· <span className="pd-democlock__day">day {day}</span>
+          {" · "}
+          <span className="pd-democlock__day">{dayText}</span>
         </>
       )}
     </p>

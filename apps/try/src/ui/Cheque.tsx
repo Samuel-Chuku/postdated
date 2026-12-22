@@ -2,7 +2,7 @@ import { Figure } from "./Figure.tsx";
 import { Id, shortId, explorerUrl } from "./Id.tsx";
 import { GUILLOCHE } from "./guilloche.ts";
 import { formatUsdc, groupThousands } from "./money.ts";
-import { amountInWords } from "./words.ts";
+import { useUiText } from "./text.tsx";
 import "./cheque.css";
 
 /** What the app believes. `held` is Locked with the pool as holder: five looks, six states. */
@@ -41,15 +41,6 @@ const STATE_WORD: Record<ChequeState, string> = {
   returned: "RETURNED",
 };
 
-const SPOKEN: Record<ChequeState, string> = {
-  draft: "draft, not on chain",
-  pending: "pending, waiting for the ledger",
-  locked: "locked",
-  held: "held by the Cash now pool",
-  paid: "paid",
-  returned: "returned to the payer",
-};
-
 /**
  * The look a cheque may take. Anything past Pending needs its id and write tx on screen;
  * without them it is Pending, whatever the app believes. A specimen is always drawn as a Draft.
@@ -63,31 +54,40 @@ export function shownState(p: Pick<ChequeProps, "state" | "number" | "writeTx" |
 const chequeNo = (n: ChequeProps["number"]) => (n === undefined || n === "" ? undefined : String(n).padStart(4, "0"));
 
 export function Cheque(p: ChequeProps) {
+  const ui = useUiText();
+  const tx = ui.cheque;
   const look = shownState(p);
   const onChain = look !== "draft" && look !== "pending";
   const no = onChain || look === "pending" ? chequeNo(p.number) : undefined;
   // The stub tears when the pool holds it: on chain, or as the intended state of a specimen.
   const torn = (look === "held" || (p.specimen && p.state === "held")) && p.soldFor !== undefined;
-  const label = `Cheque ${no ? Number(no) : "draft"}: ${formatUsdc(p.amount)} USDC to ${p.payee} from ${p.payer}, pay on day ${p.dueDay}, ${p.specimen ? `specimen, not on chain` : SPOKEN[look]}`;
+  const label = tx.aria({
+    no: no ? String(Number(no)) : tx.draftNo,
+    amount: formatUsdc(p.amount, ui.group, ui.decimal),
+    payee: p.payee,
+    payer: p.payer,
+    day: p.dueDay,
+    state: p.specimen ? tx.states.specimen : tx.states[look],
+  });
 
   return (
     <div className="pd-cheque-wrap">
       {torn && (
         <p className="pd-cheque__sold">
-          Sold to the pool for <Figure units={p.soldFor!} size="small" tab={false} unit={false} />
+          {tx.soldLine} <Figure units={p.soldFor!} size="small" tab={false} unit={false} />
         </p>
       )}
       <article className={`pd-cheque pd-cheque--${look}${torn ? " is-torn" : ""}`} aria-label={label}>
         <div className="pd-cheque__stub" aria-hidden="true">
-          <span className="pd-cheque__stubno">No. {no ?? "—"}</span>
-          <span>To {p.payee}</span>
+          <span className="pd-cheque__stubno">{tx.no} {no ?? "—"}</span>
+          <span>{tx.to(p.payee)}</span>
           {torn ? (
             <span className="pd-cheque__stubsold">
-              Sold to pool for
+              {tx.soldStub}
               <Figure units={p.soldFor!} size="sm" unit={false} />
             </span>
           ) : (
-            <span>Due day {p.dueDay}</span>
+            <span>{tx.due(p.dueDay)}</span>
           )}
         </div>
 
@@ -100,19 +100,19 @@ export function Cheque(p: ChequeProps) {
 
           <div className="pd-cheque__head">
             <div>
-              <p className="pd-cheque__brand">POSTDATED</p>
-              <p className="pd-cheque__net">Stellar testnet</p>
+              <p className="pd-cheque__brand">{tx.brand}</p>
+              <p className="pd-cheque__net">{tx.network}</p>
             </div>
             <div className="pd-cheque__date">
-              <p className="pd-cheque__no">No. {no ?? "—"}</p>
+              <p className="pd-cheque__no">{tx.no} {no ?? "—"}</p>
               <p>
-                <span className="pd-cheque__label">Pay on</span> <span className="pd-cheque__day pd-num">day {p.dueDay}</span>{" "}
-                <span className="pd-cheque__demo">(demo)</span>
+                <span className="pd-cheque__label">{tx.payOn}</span> <span className="pd-cheque__day pd-num">{tx.day(p.dueDay)}</span>{" "}
+                <span className="pd-cheque__demo">{tx.demo}</span>
               </p>
             </div>
           </div>
 
-          <p className="pd-cheque__label">PAY TO THE ORDER OF</p>
+          <p className="pd-cheque__label">{tx.payTo}</p>
 
           <div className="pd-cheque__payee">
             <p className="pd-cheque__name">{p.payee}</p>
@@ -121,11 +121,11 @@ export function Cheque(p: ChequeProps) {
             </p>
           </div>
 
-          <p className="pd-cheque__words">{amountInWords(p.amount)}</p>
+          <p className="pd-cheque__words">{ui.words(p.amount)}</p>
 
           <div className="pd-cheque__foot">
             <p className="pd-cheque__memo">
-              <span className="pd-cheque__label">MEMO</span> <span className="pd-cheque__memotext">{p.memo || "\u00a0"}</span>
+              <span className="pd-cheque__label">{tx.memo}</span> <span className="pd-cheque__memotext">{p.memo || "\u00a0"}</span>
             </p>
             <div className="pd-cheque__sign">
               <p className="pd-cheque__signer">{p.payer}</p>

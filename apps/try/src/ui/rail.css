@@ -1,0 +1,32 @@
+/* The maturity rail: 72px, track 24px from the bottom, marker 2px wide. */
+.pd-rail-wrap { container-type: inline-size; width: 100%; max-width: 640px; }
+.pd-rail-wrap p { margin: 0; }
+.pd-rail { position: relative; height: 72px; }
+.pd-rail__value-line { position: absolute; left: 0; top: 0; width: 100%; height: 48px; overflow: visible; }
+.pd-rail__value-line line { stroke: var(--pd-ink-2); stroke-width: 1px; }
+.pd-rail__track { position: absolute; left: 0; right: 0; top: 48px; height: 1px; background: var(--pd-rule-strong); }
+.pd-rail__tick { position: absolute; top: 49px; width: 1px; height: 4px; background: var(--pd-rule-strong); }
+.pd-rail__end { position: absolute; top: 52px; font-size: var(--pd-text-xs); line-height: var(--pd-lh-xs); color: var(--pd-ink-3); }
+.pd-rail__end--start { left: 0; }
+.pd-rail__end--due { right: 0; }
+/* The bar stands on the track and reaches up to where today meets the line. */
+.pd-rail__marker {
+  position: absolute; top: 0; height: 48px; width: 2px; margin-left: -1px; background: var(--pd-ink);
+  transition: left var(--pd-dur-slow) var(--pd-ease);
+}
+.pd-rail__label {
+  position: absolute; top: 0; padding-left: var(--pd-2); white-space: nowrap;
+  font-size: var(--pd-text-xs); line-height: var(--pd-lh-xs); color: var(--pd-ink-3);
+  transition: left var(--pd-dur-slow) var(--pd-ease);
+}
+.pd-rail__label.is-left { transform: translateX(-100%); padding: 0 var(--pd-2) 0 0; text-align: right; }
+.pd-rail__value { color: var(--pd-ink); }
+.pd-rail__line { display: none; font-size: var(--pd-text-xs); line-height: var(--pd-lh-xs); color: var(--pd-ink-3); margin-bottom: var(--pd-2); }
+
+/* Narrow: the label is its own line above the rail and the bar carries none. */
+@container (max-width: 479px) {
+  .pd-rail__line { display: block; }
+  .pd-rail__label { display: none; }
+}
+
+.pd-rail-paid { margin: 0; font-size: var(--pd-text-xs); line-height: var(--pd-lh-xs); color: var(--pd-ink-3); }

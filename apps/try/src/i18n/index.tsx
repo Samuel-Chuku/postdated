@@ -2,6 +2,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { DECIMALS, usdc } from "@postdated/sdk";
 import { en, type Messages } from "./en.ts";
+import { amountWords } from "./words.ts";
+import { UiTextProvider, type UiText } from "../ui/text.tsx";
 import { es } from "./es.ts";
 import { fr } from "./fr.ts";
 import { pt } from "./pt.ts";
@@ -144,7 +146,52 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.title = value.t("meta.title");
   }, [lang, value]);
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  const ui = useMemo<UiText>(() => {
+    const { t, lang: l } = value;
+    const group = new Intl.NumberFormat(value.locale).formatToParts(11111).find((p) => p.type === "group")?.value ?? ",";
+    const decimal = new Intl.NumberFormat(value.locale).formatToParts(1.1).find((p) => p.type === "decimal")?.value ?? ".";
+    return {
+      group,
+      decimal,
+      words: (units) => amountWords(units, l),
+      cheque: {
+        brand: t("cheque.brand"),
+        network: t("cheque.network"),
+        payTo: t("cheque.payTo"),
+        memo: t("cheque.memo"),
+        payOn: t("cheque.payOn"),
+        demo: t("cheque.demo"),
+        no: t("cheque.no"),
+        to: (name) => t("cheque.to", { name }),
+        due: (n) => t("cheque.due", { n }),
+        day: (n) => t("cheque.day", { n }),
+        soldStub: t("cheque.soldStub"),
+        soldLine: t("cheque.soldLine"),
+        aria: (v) => t("cheque.aria", v),
+        draftNo: t("cheque.draftNo"),
+        states: {
+          draft: t("cheque.states.draft"),
+          pending: t("cheque.states.pending"),
+          locked: t("cheque.states.locked"),
+          held: t("cheque.states.held"),
+          paid: t("cheque.states.paid"),
+          returned: t("cheque.states.returned"),
+          specimen: t("cheque.states.specimen"),
+        },
+      },
+      id: {
+        copy: t("id.copy"),
+        copied: t("id.copied"),
+        opens: (kind, v) => t("id.opens", { kind: t(kind === "tx" ? "id.transaction" : kind === "account" ? "id.account" : "id.contract"), value: v }),
+      },
+    };
+  }, [value]);
+
+  return (
+    <Ctx.Provider value={value}>
+      <UiTextProvider value={ui}>{children}</UiTextProvider>
+    </Ctx.Provider>
+  );
 }
 
 export function useI18n(): I18n {
