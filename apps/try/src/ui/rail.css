@@ -1,5 +1,5 @@
 /* The maturity rail: 72px, track 24px from the bottom, marker 2px wide. */
-.pd-rail-wrap { container-type: inline-size; width: 100%; max-width: 640px; }
+.pd-rail-wrap { container-type: inline-size; width: 100%; max-width: 880px; }
 .pd-rail-wrap p { margin: 0; }
 .pd-rail { position: relative; height: 72px; }
 .pd-rail__value-line { position: absolute; left: 0; top: 0; width: 100%; height: 48px; overflow: visible; }

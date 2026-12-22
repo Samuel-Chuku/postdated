@@ -103,13 +103,15 @@
   --pd-font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --pd-font-script: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif; /* italic, cheque face only */
 
-  --pd-text-xs: 12px;  --pd-lh-xs: 16px;    /* labels, demo clock, MICR */
-  --pd-text-sm: 14px;  --pd-lh-sm: 20px;    /* secondary text, tables */
-  --pd-text-md: 16px;  --pd-lh-md: 24px;    /* body */
-  --pd-text-lg: 20px;  --pd-lh-lg: 28px;    /* panel titles, lead text */
-  --pd-text-xl: 28px;  --pd-lh-xl: 32px;    /* section heads, panel figures */
-  --pd-text-2xl: 40px; --pd-lh-2xl: 44px;   /* landing section heads */
-  --pd-text-3xl: 56px; --pd-lh-3xl: 60px;   /* landing H1 only */
+  --pd-text-xs: 13px;  --pd-lh-xs: 20px;    /* labels, demo clock, MICR */
+  --pd-text-sm: 15px;  --pd-lh-sm: 24px;    /* secondary text, tables */
+  --pd-text-md: 18px;  --pd-lh-md: 28px;    /* body */
+  --pd-text-lg: 22px;  --pd-lh-lg: 32px;    /* panel titles, lead text */
+  --pd-text-xl: 32px;  --pd-lh-xl: 40px;    /* section heads, panel figures */
+  --pd-text-2xl: 48px; --pd-lh-2xl: 52px;   /* landing section heads */
+  --pd-text-3xl: 64px; --pd-lh-3xl: 68px;   /* landing H1 only */
+  --pd-text-mono: 14px;                     /* ids and hashes in running text */
+  --pd-text-caps: 12px;                     /* the cheque's tracked caps labels */
 
   --pd-weight-regular: 400;
   --pd-weight-medium: 500;
@@ -130,9 +132,9 @@
   --pd-focus-offset: 2px;
 
   /* Layout */
-  --pd-max: 1120px;
-  --pd-gutter: 24px;
-  --pd-control-h: 40px;   /* 44px under 720px */
+  --pd-max: 1376px;
+  --pd-gutter: 40px;
+  --pd-control-h: 48px;   /* 44px under 720px */
 
   /* Motion: state changes only */
   --pd-dur: 160ms;
@@ -140,8 +142,17 @@
   --pd-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
+@media (max-width: 1023px) {
+  :root { --pd-gutter: 24px; }
+}
 @media (max-width: 719px) {
-  :root { --pd-gutter: 16px; --pd-control-h: 44px; --pd-text-3xl: 36px; --pd-lh-3xl: 40px; --pd-text-2xl: 28px; --pd-lh-2xl: 32px; }
+  :root {
+    --pd-gutter: 16px; --pd-control-h: 44px;
+    --pd-text-xs: 12px; --pd-lh-xs: 16px; --pd-text-sm: 14px; --pd-lh-sm: 20px; --pd-text-md: 16px; --pd-lh-md: 24px;
+    --pd-text-lg: 20px; --pd-lh-lg: 28px; --pd-text-xl: 28px; --pd-lh-xl: 32px;
+    --pd-text-2xl: 30px; --pd-lh-2xl: 36px; --pd-text-3xl: 38px; --pd-lh-3xl: 44px;
+    --pd-text-mono: 13px; --pd-text-caps: 11px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -157,4 +168,4 @@ a:hover { text-decoration-color: currentColor; }
 :focus-visible { outline: var(--pd-focus); outline-offset: var(--pd-focus-offset); border-radius: var(--pd-radius); }
 .pd-num { font-variant-numeric: lining-nums proportional-nums; }      /* standalone figures */
 .pd-tab { font-variant-numeric: lining-nums tabular-nums; }          /* columns that must align */
-.pd-mono { font-family: var(--pd-font-mono); font-size: 13px; letter-spacing: 0; }
+.pd-mono { font-family: var(--pd-font-mono); font-size: var(--pd-text-mono); letter-spacing: 0; }

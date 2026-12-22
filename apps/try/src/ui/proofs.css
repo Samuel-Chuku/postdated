@@ -1,5 +1,5 @@
 .pd-proofs { width: 100%; border-collapse: collapse; font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); }
-.pd-proofs th { height: 32px; padding: 0 var(--pd-3); text-align: left; font-size: var(--pd-text-xs); font-weight: var(--pd-weight-medium); color: var(--pd-ink-3); background: var(--pd-sunken); border-bottom: var(--pd-hair) solid var(--pd-rule-strong); }
+.pd-proofs th { height: 40px; padding: 0 var(--pd-3); text-align: left; font-size: var(--pd-text-xs); font-weight: var(--pd-weight-medium); color: var(--pd-ink-3); background: var(--pd-sunken); border-bottom: var(--pd-hair) solid var(--pd-rule-strong); }
 .pd-proofs td { padding: var(--pd-3); vertical-align: top; background: var(--pd-surface); border-bottom: var(--pd-hair) solid var(--pd-rule); }
 .pd-proofs__net { white-space: nowrap; color: var(--pd-ink-2); }
 .pd-proofs code { font-family: var(--pd-font-mono); font-size: var(--pd-text-xs); overflow-wrap: anywhere; }

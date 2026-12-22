@@ -1,11 +1,11 @@
 .pd-script p { margin: 0; }
 .pd-script__list { list-style: none; margin: 0; padding: 0; border-top: var(--pd-hair) solid var(--pd-rule); }
-.pd-script__step { display: grid; grid-template-columns: 32px 1fr; padding: var(--pd-3) 0; border-bottom: var(--pd-hair) solid var(--pd-rule); }
+.pd-script__step { display: grid; grid-template-columns: 40px 1fr; padding: var(--pd-3) 0; border-bottom: var(--pd-hair) solid var(--pd-rule); }
 .pd-script__n { font-family: var(--pd-font-mono); font-size: var(--pd-text-xs); line-height: var(--pd-lh-sm); color: var(--pd-ink-3); padding-left: var(--pd-2); }
 .pd-script__content { min-width: 0; }
 .pd-script__title { font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); }
 .pd-script__step--done .pd-script__title { color: var(--pd-ink-2); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--pd-1) var(--pd-3); }
-.pd-script__proof { font-family: var(--pd-font-mono); font-size: 13px; color: var(--pd-ink-2); }
+.pd-script__proof { font-family: var(--pd-font-mono); font-size: var(--pd-text-mono); color: var(--pd-ink-2); }
 .pd-script__proof a { color: inherit; text-decoration: none; }
 .pd-script__proof a:hover { text-decoration: underline; }
 .pd-script__step--next .pd-script__title { color: var(--pd-ink-3); }

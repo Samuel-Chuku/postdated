@@ -1,6 +1,6 @@
 /* The Cheque. Geometry from components.md; every colour from tokens.css. */
 
-.pd-cheque-wrap { container-type: inline-size; width: 100%; max-width: 640px; min-width: 320px; }
+.pd-cheque-wrap { container-type: inline-size; width: 100%; max-width: 880px; min-width: min(320px, 100%); }
 
 .pd-cheque {
   /* Per-state: the edge, the amount box and the guilloché. Draft is the default. */
@@ -11,7 +11,7 @@
   --c-guilloche: transparent;
 
   display: grid;
-  grid-template-columns: 128px 1fr;
+  grid-template-columns: 160px 1fr;
   color: var(--pd-ink);
 }
 .pd-cheque--pending { --c-figure: var(--pd-ink-2); }
@@ -95,15 +95,15 @@
 .pd-cheque__guilloche path { stroke: var(--c-guilloche); transition: stroke var(--pd-dur) var(--pd-ease); }
 
 .pd-cheque__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--pd-4); }
-.pd-cheque__brand { font-size: 11px; line-height: var(--pd-lh-xs); font-weight: var(--pd-weight-strong); letter-spacing: var(--pd-track-caps); }
+.pd-cheque__brand { font-size: var(--pd-text-caps); line-height: var(--pd-lh-xs); font-weight: var(--pd-weight-strong); letter-spacing: var(--pd-track-caps); }
 .pd-cheque__net { font-size: var(--pd-text-xs); line-height: var(--pd-lh-xs); color: var(--pd-ink-3); }
 .pd-cheque__date { text-align: right; }
-.pd-cheque__no { font-family: var(--pd-font-mono); font-size: 13px; line-height: var(--pd-lh-xs); }
+.pd-cheque__no { font-family: var(--pd-font-mono); font-size: var(--pd-text-mono); line-height: var(--pd-lh-xs); }
 .pd-cheque__day { font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); }
 .pd-cheque__demo { font-size: var(--pd-text-xs); color: var(--pd-ink-3); }
 
 .pd-cheque__label {
-  font-size: 11px;
+  font-size: var(--pd-text-caps);
   line-height: var(--pd-lh-xs);
   font-weight: var(--pd-weight-medium);
   letter-spacing: var(--pd-track-caps);
@@ -113,7 +113,7 @@
 
 .pd-cheque__payee {
   display: grid;
-  grid-template-columns: 1fr minmax(200px, max-content);
+  grid-template-columns: 1fr minmax(240px, max-content);
   gap: var(--pd-6);
   align-items: end;
 }
@@ -126,8 +126,8 @@
   font-weight: var(--pd-weight-regular);
 }
 .pd-cheque__name {
-  font-size: 24px;
-  line-height: 32px;
+  font-size: 30px;
+  line-height: 40px;
   padding-bottom: var(--pd-1);
   border-bottom: var(--pd-hair) solid var(--pd-rule-strong);
   min-width: 0;
@@ -160,7 +160,7 @@
 
 .pd-cheque__foot {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
+  grid-template-columns: minmax(0, 1fr) 280px;
   gap: var(--pd-6);
   align-items: end;
 }
@@ -211,6 +211,16 @@
 .pd-cheque__sold { display: none; margin: 0 0 var(--pd-2); font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); color: var(--pd-ink-2); }
 .pd-cheque__sold .pd-figure { color: var(--pd-ink); }
 
+/* ---- a mid-width cheque (the landing hero, a tablet): smaller stub and type, so nothing is cut ---- */
+@container (max-width: 719px) {
+  .pd-cheque { grid-template-columns: 120px 1fr; }
+  .pd-cheque__name { font-size: 24px; line-height: 32px; }
+  .pd-cheque__payee { grid-template-columns: 1fr minmax(184px, max-content); gap: var(--pd-4); }
+  .pd-cheque__box .pd-figure--cheque { font-size: 32px; line-height: 40px; }
+  .pd-cheque__foot { grid-template-columns: minmax(0, 1fr) minmax(0, 200px); gap: var(--pd-4); }
+  .pd-cheque__signer { font-size: var(--pd-text-md); line-height: var(--pd-lh-md); }
+}
+
 /* ---- phone: the cheque's own width, not the viewport's ---- */
 @container (max-width: 559px) {
   .pd-cheque { grid-template-columns: 1fr; }
@@ -221,6 +231,7 @@
   .pd-cheque__payee { grid-template-columns: 1fr; gap: var(--pd-3); }
   .pd-cheque__box .pd-figure--cheque { font-size: 28px; line-height: 36px; }
   .pd-cheque__words { font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); }
+  .pd-cheque__name { font-size: 24px; line-height: 32px; }
   .pd-cheque__foot { grid-template-columns: 1fr; gap: var(--pd-4); }
   .pd-cheque .pd-cheque__micr { margin: 0 calc(-1 * var(--pd-4)); padding: var(--pd-3) var(--pd-4); }
 }

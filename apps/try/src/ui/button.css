@@ -4,8 +4,8 @@
   align-items: center;
   justify-items: center;
   height: var(--pd-control-h);
-  padding: 0 var(--pd-4);
-  font: var(--pd-weight-medium) 15px/1 var(--pd-font-ui);
+  font: var(--pd-weight-medium) var(--pd-text-md)/1 var(--pd-font-ui);
+  padding: 0 var(--pd-5);
   border-radius: var(--pd-radius);
   border: var(--pd-hair) solid transparent;
   cursor: pointer;
@@ -30,5 +30,5 @@ a.pd-btn { display: inline-flex; gap: var(--pd-1); }
 .pd-btn:disabled { background: var(--pd-sunken); color: var(--pd-ink-3); border-color: transparent; cursor: not-allowed; }
 .pd-btn--quiet:disabled { background: none; }
 .pd-btn[aria-busy="true"] { cursor: progress; }
-.pd-btn__reason { font-size: 13px; line-height: var(--pd-lh-sm); color: var(--pd-ink-3); }
-.pd-btn--small { height: 32px; padding: 0 var(--pd-3); font-size: var(--pd-text-sm); }
+.pd-btn__reason { font-size: var(--pd-text-mono); line-height: var(--pd-lh-sm); color: var(--pd-ink-3); }
+.pd-btn--small { height: 40px; padding: 0 var(--pd-3); font-size: var(--pd-text-sm); }

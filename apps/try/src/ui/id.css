@@ -1,4 +1,4 @@
-.pd-id { display: inline-flex; align-items: baseline; gap: var(--pd-2); font-family: var(--pd-font-mono); font-size: 13px; color: var(--pd-ink-2); white-space: nowrap; }
+.pd-id { display: inline-flex; align-items: baseline; gap: var(--pd-2); font-family: var(--pd-font-mono); font-size: var(--pd-text-mono); color: var(--pd-ink-2); white-space: nowrap; }
 .pd-id__link { color: inherit; text-decoration: none; }
 .pd-id__link:hover { text-decoration: underline; text-decoration-color: currentColor; }
 .pd-id__out { margin-left: var(--pd-1); }

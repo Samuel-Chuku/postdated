@@ -83,8 +83,8 @@ export function DevCheque() {
         <DemoClock label={`Demo clock · 1 day = ${net.daySeconds} s`} dayText="day 12" />
       </header>
       <div className="dev-page__row">
-        <Sheet src="/dev/cheque?frame=light" width={688} label="Light · cheque at 640px" />
-        <Sheet src="/dev/cheque?frame=dark" width={688} label="Dark · cheque at 640px" />
+        <Sheet src="/dev/cheque?frame=light" width={848} label="Light · cheque at 800px" />
+        <Sheet src="/dev/cheque?frame=dark" width={848} label="Dark · cheque at 800px" />
       </div>
       <div className="dev-page__row">
         <Sheet src="/dev/cheque?frame=light" width={360} label="Light · 360px screen" />
