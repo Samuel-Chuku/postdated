@@ -3,7 +3,7 @@ import { useI18n, type Key } from "../i18n/index.tsx";
 export const STOPS = ["accounts", "write", "cancel", "cash", "clock", "saver", "guardian", "bank"] as const;
 export type Stop = (typeof STOPS)[number];
 /** Stops that work on this build; the rest are shown as coming. */
-export const LIVE_STOPS: Stop[] = ["accounts", "write", "cancel", "cash"];
+export const LIVE_STOPS: Stop[] = ["accounts", "write", "cancel", "cash", "clock"];
 
 /** The life of a cheque, as a row of stops. Done stops are ticked; the current one is lit. */
 export function Rail({ current, done }: { current: Stop; done: Set<Stop> }) {

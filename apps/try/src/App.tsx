@@ -12,6 +12,7 @@ import {
   type CashStep as CashStepId,
   type Quote,
   type Role,
+  type SettleEvent,
   type SetupEvent,
   type SetupStep,
 } from "@postdated/sdk";
@@ -25,6 +26,7 @@ import { AccountsStep } from "./components/steps/Accounts.tsx";
 import { WriteStep, type Draft } from "./components/steps/Write.tsx";
 import { CancelStep } from "./components/steps/Cancel.tsx";
 import { CashStep, type CashFailure } from "./components/steps/Cash.tsx";
+import { ClockStep } from "./components/steps/Clock.tsx";
 import { Arrow } from "./components/steps/Accounts.tsx";
 import { TxLink } from "./components/TxLink.tsx";
 import { useChainNow, useLiveFigures } from "./lib/hooks.ts";
@@ -35,7 +37,10 @@ import { I18nProvider, useI18n, type Key } from "./i18n/index.tsx";
 export type StepState = { state: "idle" | "running" | "done" | "failed"; hash?: string; error?: string };
 
 const DEFAULT_DRAFT = { amount: "2000", days: 30 };
-const PANEL_TITLE: Partial<Record<Stop, Key>> = { accounts: "accounts.title", write: "write.title", cancel: "cancel.title", cash: "cash.title" };
+const PANEL_TITLE: Partial<Record<Stop, Key>> = { accounts: "accounts.title", write: "write.title", cancel: "cancel.title", cash: "cash.title", clock: "clock.title" };
+/** Settle tries again this often while the chain's clock catches up with the page's estimate. */
+const NOT_DUE_RETRY_MS = 2500;
+const NOT_DUE_TRIES = 6;
 /** How often the Cash now quote is re-read while it is on screen. */
 const QUOTE_EVERY_MS = 4000;
 
@@ -67,7 +72,7 @@ function Try() {
   const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((x) => x.id !== id)), []);
   const receiptText = useCallback(
     (r: SessionReceipt) =>
-      r.kind === "write" || r.kind === "deposit" || r.kind === "cash"
+      r.kind === "write" || r.kind === "deposit" || r.kind === "cash" || r.kind === "settle"
         ? t(`receipts.${r.kind}`, { id: r.id ?? "", amount: money(BigInt(r.amount ?? "0")) })
         : t(`receipts.${r.kind}` as Key),
     [t, money],
@@ -229,6 +234,41 @@ function Try() {
     }
   }, [demo, session.cheque, update, confirm, refreshBalances]);
 
+  // ---- step 5: the due date -------------------------------------------------------------------
+  const [settling, setSettling] = useState<StepState>({ state: session.settled ? "done" : "idle" });
+  const settled = !!session.settled;
+
+  const settle = useCallback(async () => {
+    const c = session.cheque;
+    if (!demo || !c) return;
+    const onEvent = (e: SettleEvent) => {
+      if (e.state === "running") setSettling({ state: "running" });
+      if (e.state === "done" && e.result) {
+        const r = e.result;
+        const receipt: SessionReceipt | undefined = r.hash ? { kind: "settle", hash: r.hash, at: Date.now(), id: c.id, amount: r.amount } : undefined;
+        update((s) => ({ ...s, settled: r, receipts: receipt ? [...(s.receipts ?? []), receipt] : s.receipts }));
+        setSettling({ state: "done", hash: r.hash });
+        if (receipt) confirm(receipt);
+        refreshBalances();
+      }
+    };
+    // The page's clock is an estimate; the chain may be a ledger or two behind it. NotDue then means "a moment".
+    for (let i = 0; i < NOT_DUE_TRIES; i++) {
+      try {
+        await demo.settle(BigInt(c.id), onEvent);
+        return;
+      } catch (e) {
+        const err = toPostdatedError("cheque", e);
+        if (err.errorName === "NotDue" && i < NOT_DUE_TRIES - 1) {
+          await new Promise((r) => setTimeout(r, NOT_DUE_RETRY_MS));
+          continue;
+        }
+        setSettling({ state: "failed", error: err.errorName === "NotDue" ? t("clock.notYet") : err.message });
+        return;
+      }
+    }
+  }, [demo, session.cheque, update, confirm, refreshBalances, t]);
+
   const startOver = useCallback(() => {
     clearSession();
     setSession({ progress: {} });
@@ -238,6 +278,7 @@ function Try() {
     setStillOpen(undefined);
     setCashSteps(Object.fromEntries(CASH_STEPS.map((s) => [s, { state: "idle" }])) as Record<CashStepId, StepState>);
     setCashFailed(undefined);
+    setSettling({ state: "idle" });
     setBalances({});
     setDraftState(DEFAULT_DRAFT);
     setToasts([]);
@@ -245,16 +286,45 @@ function Try() {
 
   // ---- where the visitor is -------------------------------------------------------------------
   const cheque = session.cheque;
-  const current: Stop = !setupDone ? "accounts" : !cheque ? "write" : !session.refusal ? "cancel" : !cashed ? "cash" : "clock";
-  // The refusal stays on screen until the visitor moves on; Cash now's result stays until the next stop is built.
-  const panelStop: Stop = current === "cash" && !session.atCash ? "cancel" : current === "clock" ? "cash" : current;
+  const current: Stop = !setupDone
+    ? "accounts"
+    : !cheque
+      ? "write"
+      : !session.refusal
+        ? "cancel"
+        : !cashed && !session.atClock
+          ? "cash"
+          : !settled
+            ? "clock"
+            : "saver";
+  // Each result stays on screen until the visitor moves on; the settle result stays until the saver stop is built.
+  const panelStop: Stop =
+    current === "cash" && !session.atCash ? "cancel" : current === "clock" && !session.atClock ? "cash" : current === "saver" ? "clock" : current;
   const done = new Set<Stop>();
   if (setupDone) done.add("accounts");
   if (cheque) done.add("write");
   if (session.refusal) done.add("cancel");
   if (cashed) done.add("cash");
+  if (settled) done.add("clock");
 
   const dueLeft = cheque ? cheque.due - now : undefined;
+
+  // One plain sentence of the story for where the visitor is: Ada, her client, and the cheque between them.
+  const paidAmount = session.cash?.cash?.amount;
+  const story: { key: Key; vars?: Record<string, string> } = !setupDone
+    ? { key: "story.blank" }
+    : !cheque
+      ? { key: "story.draft" }
+      : session.settled
+        ? {
+            key: session.settled.holder === "pool" ? "story.settled" : "story.settledReceiver",
+            vars: { face: money(BigInt(session.settled.amount), 2, 2) },
+          }
+        : cashed
+        ? { key: "story.cashed", vars: { paid: paidAmount ? money(BigInt(paidAmount), 2, 2) : "—" } }
+        : session.refusal
+          ? { key: dueLeft !== undefined && dueLeft <= 0 ? "story.due" : "story.refused" }
+          : { key: "story.written" };
 
   // Live quote while Cash now is on screen. Never cached: the price rises as the due date nears.
   const [quote, setQuote] = useState<Quote | undefined>();
@@ -275,7 +345,6 @@ function Try() {
       clearInterval(timer);
     };
   }, [quoting, cheque]);
-  const paidAmount = session.cash?.cash?.amount;
   const clockNote = t("cheque.clock", { s: net.daySeconds });
   const dueClock = cheque ? `${t("cheque.dueAt", { time: utc(cheque.due) })} · ${clockNote}` : clockNote;
 
@@ -324,6 +393,12 @@ function Try() {
         <Rail current={current} done={done} />
 
         <section className="stage" aria-label={t("rail.label")}>
+          <p className="story" aria-live="polite">
+            <span className="story__label">{t("story.label")}</span>
+            <span className="story__text" key={story.key}>
+              {t(story.key, story.vars)}
+            </span>
+          </p>
           <Cheque
             ink={cheque ? "ink" : "pencil"}
             number={cheque?.id}
@@ -337,10 +412,13 @@ function Try() {
             writtenHash={cheque?.hash}
             refused={session.refusal ? { label: session.refusal.label } : undefined}
             cashed={cashed ? { paid: paidAmount ? money(BigInt(paidAmount), 2, 2) : "" } : undefined}
+            settled={settled}
           />
           <p className="caption">
             <span className="caption__dot" aria-hidden="true" />
-            {cheque
+            {cheque && settled
+              ? t("caption.settled", { id: cheque.id })
+              : cheque
               ? dueLeft !== undefined && dueLeft > 0
                 ? t(cashed ? "caption.cashed" : "caption.written", { id: cheque.id, days: days(dueLeft, net.daySeconds), real: duration(dueLeft) })
                 : t("caption.dueNow", { id: cheque.id })
@@ -348,7 +426,7 @@ function Try() {
                 ? t("caption.draft")
                 : t("caption.blank")}
           </p>
-          <Wallets addresses={addresses} balances={balances} locked={cheque ? BigInt(cheque.amount) : undefined} />
+          <Wallets addresses={addresses} balances={balances} locked={cheque ? (settled ? 0n : BigInt(cheque.amount)) : undefined} />
         </section>
 
         <section className={`panel panel--${panelStop}`} aria-labelledby="panel-title">
@@ -391,6 +469,18 @@ function Try() {
                 onCash={cashNow}
               />
             )}
+            {panelStop === "clock" && cheque && (
+              <ClockStep
+                chequeId={cheque.id}
+                face={BigInt(cheque.amount)}
+                secondsLeft={dueLeft}
+                termDays={cheque.days}
+                daySeconds={net.daySeconds}
+                state={settling}
+                result={session.settled}
+                onSettle={settle}
+              />
+            )}
           </div>
 
           {panelStop === "cancel" && session.refusal && (
@@ -407,12 +497,25 @@ function Try() {
             </button>
           )}
           {panelStop === "cash" && (cashed || cashFailed?.name === "TooCloseToDue") && (
-            <div className="upnext">
+            <button type="button" className="upnext" onClick={() => update((s) => ({ ...s, atClock: true }))}>
               <span className="upnext__label">
                 {t("step.next")} · {t("step.of", { n: STOPS.indexOf("clock") + 1, total: STOPS.length })}
               </span>
-              <p className="upnext__title">{t("next.clock.title")}</p>
-              <p className="upnext__text">{t("next.clock.lede")}</p>
+              <span className="upnext__title">{t("next.clock.title")}</span>
+              <span className="upnext__text">{t("next.clock.lede")}</span>
+              <span className="upnext__go">
+                {t("clock.go")}
+                <Arrow />
+              </span>
+            </button>
+          )}
+          {panelStop === "clock" && settled && (
+            <div className="upnext">
+              <span className="upnext__label">
+                {t("step.next")} · {t("step.of", { n: STOPS.indexOf("saver") + 1, total: STOPS.length })}
+              </span>
+              <p className="upnext__title">{t("next.saver.title")}</p>
+              <p className="upnext__text">{t("next.saver.lede")}</p>
               <span className="upnext__badge">{t("next.soon")}</span>
             </div>
           )}

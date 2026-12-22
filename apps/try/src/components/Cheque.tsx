@@ -3,6 +3,7 @@ import { rosette, waveBand } from "./guilloche.ts";
 import { short } from "../lib/format.ts";
 import { useI18n } from "../i18n/index.tsx";
 import { amountWords } from "../i18n/words.ts";
+import { perforate } from "./perforate.ts";
 
 /** pencil: a draft from the form, nothing on chain yet. ink: written on chain. */
 export type ChequeInk = "blank" | "pencil" | "ink";
@@ -22,6 +23,24 @@ export interface ChequeProps {
   refused?: { label: string };
   /** Sold to the pool: the amount paid to the receiver, already formatted. */
   cashed?: { paid: string };
+  /** Settled on its due date: the word PAID is punched through it. */
+  settled?: boolean;
+}
+
+/** The word PAID as punched holes, scaled to fit across the cheque's lower right. */
+function Perforation({ word }: { word: string }) {
+  const { holes, cols } = useMemo(() => perforate(word), [word]);
+  const pitch = 13;
+  const w = cols * pitch + pitch;
+  return (
+    <span className="perf" aria-hidden="true">
+      <svg viewBox={`${-pitch / 2} ${-pitch * 2.5} ${w} ${pitch * 9.5}`}>
+        {holes.map((h, i) => (
+          <circle key={i} cx={h.x * pitch} cy={h.y * pitch} r={pitch * 0.36} className="perf__hole" style={{ animationDelay: `${(h.x * 7 + h.y * 3) * 4}ms` }} />
+        ))}
+      </svg>
+    </span>
+  );
 }
 
 function Background() {
@@ -116,11 +135,13 @@ export function Cheque(p: ChequeProps) {
   const amountUnits = p.amount ?? 0n;
   const hasAmount = p.ink !== "blank" && p.amount !== undefined && p.amount > 0n;
   const micrAmount = amountUnits.toString().padStart(13, "0");
-  const status = p.cashed ? "cashed" : p.refused ? "refused" : p.ink === "ink" ? "written" : p.ink === "pencil" ? "draft" : "blank";
+  const status = p.settled ? "settled" : p.cashed ? "cashed" : p.refused ? "refused" : p.ink === "ink" ? "written" : p.ink === "pencil" ? "draft" : "blank";
   const dueText = p.dueDays !== undefined ? days(p.dueDays, 1) : "";
   const label =
     status === "blank"
       ? t("cheque.ariaBlank")
+      : status === "settled"
+        ? t("cheque.ariaSettled", { id: p.number ?? "" })
       : status === "cashed"
         ? t("cheque.ariaCashed", { id: p.number ?? "" })
         : status === "refused"
@@ -147,7 +168,7 @@ export function Cheque(p: ChequeProps) {
   }, []);
 
   return (
-    <figure className={`cheque cheque--${status}${p.refused ? " has-refusal" : ""}`} aria-label={label} role="img" onPointerMove={onMove} onPointerLeave={onLeave}>
+    <figure className={`cheque cheque--${status}${p.cashed ? " has-cashed" : ""}${p.refused ? " has-refusal" : ""}`} aria-label={label} role="img" onPointerMove={onMove} onPointerLeave={onLeave}>
       <div className="cheque__paper" ref={paper}>
         <Background />
         <Thread />
@@ -306,6 +327,7 @@ export function Cheque(p: ChequeProps) {
             </svg>
           </span>
         )}
+        {p.settled && <Perforation word={t("cheque.paid")} />}
         <span className="cheque__sheen" aria-hidden="true" />
       </div>
     </figure>

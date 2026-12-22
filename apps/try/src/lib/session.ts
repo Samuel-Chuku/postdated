@@ -1,6 +1,6 @@
 // This tab's demo state. Keys are throwaway testnet keys and stay in sessionStorage:
 // they survive a reload of this tab and disappear when it closes.
-import type { CashProgress, DemoSecrets, SetupProgress } from "@postdated/sdk";
+import type { CashProgress, DemoSecrets, SettleResult, SetupProgress } from "@postdated/sdk";
 
 export interface WrittenCheque {
   id: string;
@@ -22,13 +22,13 @@ export interface Refusal {
   at: number;
 }
 
-export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "deposit" | "cash";
+export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "deposit" | "cash" | "settle";
 
 export interface SessionReceipt {
   kind: ReceiptKind;
   hash: string;
   at: number;
-  /** write and cash: the cheque number. write, deposit and cash: the amount in units. */
+  /** write, cash and settle: the cheque number. write, deposit and cash: the amount in units. */
   id?: string;
   amount?: string;
 }
@@ -43,6 +43,10 @@ export interface Session {
   atCash?: boolean;
   /** Cash now's two steps, kept so a retry resumes instead of repeating. */
   cash?: CashProgress;
+  /** The visitor moved on from Cash now to the due date. */
+  atClock?: boolean;
+  /** The settle, once it landed (or was found already settled). */
+  settled?: SettleResult;
 }
 
 const KEY = "postdated.try.v2";

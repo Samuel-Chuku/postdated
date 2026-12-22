@@ -5,8 +5,6 @@ import { net } from "../lib/net.ts";
 import { useTween } from "../lib/hooks.ts";
 import { useI18n, type Key } from "../i18n/index.tsx";
 
-const ROLE_MARK: Record<Role, string> = { payer: "P", receiver: "R", saver: "S" };
-
 /** Balance with a short-lived "+2,500" / "−2,000" tag when it changes. */
 function Balance({ value }: { value?: bigint }) {
   const { money } = useI18n();
@@ -24,7 +22,7 @@ function Balance({ value }: { value?: bigint }) {
   }, [value]);
   return (
     <span className="wallet__bal">
-      <span className="mono wallet__num">{shown !== undefined ? money(shown) : "—"}</span>
+      <span className="mono wallet__num" title={value !== undefined ? money(value) : undefined}>{shown !== undefined ? money(shown, 2, 2) : "—"}</span>
       <span className="wallet__ccy">USDC</span>
       {delta && (
         <span key={delta.key} className={`wallet__delta mono ${delta.d > 0n ? "is-up" : "is-down"}`} aria-hidden="true">
@@ -54,7 +52,7 @@ export function Wallets({
         return (
           <li key={role} className={`wallet wallet--${role}${address ? "" : " wallet--none"}`}>
             <span className="wallet__mark" aria-hidden="true">
-              {ROLE_MARK[role]}
+              {t(`roles.${role}` as Key).charAt(0)}
             </span>
             <span className="wallet__who">
               <span className="wallet__role">{t(`roles.${role}` as Key)}</span>
