@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
-import { identity, log, stellar } from "./lib/stellar.mjs";
+import { balance, identity, log, stellar } from "./lib/stellar.mjs";
 
 const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
 const network = process.argv[2] || "testnet";
@@ -42,6 +42,11 @@ try {
   stellar(["contract", "asset", "deploy", "--asset", reg.usdc.asset, "--source-account", "postdated-admin", ...net]);
 }
 reg.usdc.contract = usdc;
+// The pool pays the Cash now fee to the treasury, so it needs a USDC trustline or every cash_now fails.
+if ((await balance(treasury, reg.usdc.asset)) === null) {
+  const { tx } = stellar(["tx", "new", "change-trust", "--source-account", "postdated-treasury", "--line", reg.usdc.asset, ...net]);
+  log(`treasury USDC trustline${tx ? ` (tx ${tx})` : ""}`);
+}
 
 // ---------- build ----------
 log("building contracts");
