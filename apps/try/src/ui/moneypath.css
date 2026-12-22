@@ -1,0 +1,16 @@
+.pd-path { margin: 0; }
+.pd-path__svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pd-path__box { fill: none; stroke: var(--pd-ink); stroke-width: 1; }
+.pd-path__label { text-anchor: middle; font: var(--pd-weight-strong) 16px var(--pd-font-ui); fill: var(--pd-ink); }
+.pd-path__sub { text-anchor: middle; font: 12px var(--pd-font-mono); fill: var(--pd-ink-3); }
+.pd-path__line { stroke: var(--pd-ink-2); stroke-width: 1; }
+.pd-path__line.is-dashed { stroke-dasharray: 4 4; }
+.pd-path__head { fill: none; stroke: var(--pd-ink-2); stroke-width: 1; }
+.pd-path__arrow { text-anchor: middle; font: 13px var(--pd-font-ui); fill: var(--pd-ink-2); }
+.pd-path__note { text-anchor: middle; font: 12px var(--pd-font-ui); fill: var(--pd-ink-3); }
+.pd-path__list { display: none; margin: 0; padding-left: var(--pd-6); font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); color: var(--pd-ink-2); }
+.pd-path__list li + li { margin-top: var(--pd-2); }
+@media (max-width: 719px) {
+  .pd-path__svg { display: none; }
+  .pd-path__list { display: block; }
+}

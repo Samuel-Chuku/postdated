@@ -1,5 +1,5 @@
 // /try: a judge with no wallet plays all three sides of one cheque, on testnet, in about three minutes.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { SETUP_STEPS, CASH_STEPS } from "@postdated/sdk";
 import { AccountStrip } from "../ui/AccountStrip.tsx";
 import { Breakdown } from "../ui/Breakdown.tsx";
@@ -34,6 +34,9 @@ export function TryPage() {
   const cheque = session.cheque;
   const fig = (units: bigint) => formatUsdc(units, ui.group, ui.decimal);
   const [scriptOpen, setScriptOpen] = useState(false);
+  useEffect(() => {
+    document.title = t("meta.title");
+  }, [t]);
   const [confirming, setConfirming] = useState(false);
 
   const names = { payer: t("names.payer"), receiver: t("names.receiver"), saver: t("names.saver"), pool: t("names.pool") };

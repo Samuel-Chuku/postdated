@@ -17,6 +17,7 @@
 .pd-rail__label {
   position: absolute; top: 0; padding-left: var(--pd-2); white-space: nowrap;
   font-size: var(--pd-text-xs); line-height: var(--pd-lh-xs); color: var(--pd-ink-3);
+  background: var(--pd-ground); /* the value line passes behind the label, never through it */
   transition: left var(--pd-dur-slow) var(--pd-ease);
 }
 .pd-rail__label.is-left { transform: translateX(-100%); padding: 0 var(--pd-2) 0 0; text-align: right; }

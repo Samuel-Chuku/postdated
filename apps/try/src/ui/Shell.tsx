@@ -15,8 +15,8 @@ export function Wordmark({ label }: { label: string }) {
   );
 }
 
-/** Wordmark left; the demo clock and the language picker right. Nothing else lives here. */
-export function Header({ home, clock, language }: { home: string; clock: ReactNode; language: ReactNode }) {
+/** Wordmark left; the demo clock, the language picker and (on the landing) Try it right. Nothing else. */
+export function Header({ home, clock, language, action }: { home: string; clock: ReactNode; language: ReactNode; action?: ReactNode }) {
   return (
     <header className="pd-header">
       <div className="pd-header__inner">
@@ -24,6 +24,7 @@ export function Header({ home, clock, language }: { home: string; clock: ReactNo
         <div className="pd-header__right">
           <div className="pd-header__clock">{clock}</div>
           {language}
+          {action}
         </div>
       </div>
     </header>

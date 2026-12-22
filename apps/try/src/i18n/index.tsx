@@ -143,7 +143,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = value.t("meta.title");
   }, [lang, value]);
 
   const ui = useMemo<UiText>(() => {

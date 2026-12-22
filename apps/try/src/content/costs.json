@@ -9,6 +9,24 @@
       "source": {
         "label": "NerdWallet",
         "url": "https://www.nerdwallet.com/business/loans/learn/invoice-factoring"
+      },
+      "i18n": {
+        "es": {
+          "name": "Factoring de facturas",
+          "cost": "Entre un 1% y un 5% por 30 días, cerca de un 38% anual al 3%"
+        },
+        "fr": {
+          "name": "Affacturage",
+          "cost": "1 % à 5 % par 30 jours, environ 38 % par an à 3 %"
+        },
+        "pt": {
+          "name": "Factoring de faturas",
+          "cost": "1% a 5% a cada 30 dias, cerca de 38% ao ano a 3%"
+        },
+        "de": {
+          "name": "Factoring",
+          "cost": "1 % bis 5 % pro 30 Tage, etwa 38 % im Jahr bei 3 %"
+        }
       }
     },
     {
@@ -19,6 +37,24 @@
       "source": {
         "label": "Lilach Bullock",
         "url": "https://www.lilachbullock.com/how-much-does-fiverr-take-fees-and-payouts/"
+      },
+      "i18n": {
+        "es": {
+          "name": "Pago anticipado de Fiverr, retención de 14 días",
+          "cost": "1% del importe, cerca de un 26% anual"
+        },
+        "fr": {
+          "name": "Paiement anticipé Fiverr, blocage de 14 jours",
+          "cost": "1 % du montant, environ 26 % par an"
+        },
+        "pt": {
+          "name": "Pagamento antecipado do Fiverr, retenção de 14 dias",
+          "cost": "1% do valor, cerca de 26% ao ano"
+        },
+        "de": {
+          "name": "Fiverr Early Payout, 14 Tage Sperre",
+          "cost": "1 % des Betrags, etwa 26 % im Jahr"
+        }
       }
     },
     {
@@ -29,6 +65,24 @@
       "source": {
         "label": "CFPB",
         "url": "https://www.consumerfinance.gov/data-research/research-reports/data-spotlight-developments-in-the-paycheck-advance-market/"
+      },
+      "i18n": {
+        "es": {
+          "name": "Adelanto de salario vía empleador",
+          "cost": "Comisión media de 3,18 dólares"
+        },
+        "fr": {
+          "name": "Avance sur salaire via l'employeur",
+          "cost": "Frais moyens de 3,18 dollars"
+        },
+        "pt": {
+          "name": "Adiantamento salarial via empregador",
+          "cost": "Taxa média de 3,18 dólares"
+        },
+        "de": {
+          "name": "Lohnvorschuss über den Arbeitgeber",
+          "cost": "Durchschnittsgebühr 3,18 Dollar"
+        }
       }
     },
     {
@@ -40,6 +94,24 @@
       "source": {
         "label": "our pricing",
         "url": "https://github.com/Samuel-Chuku/postdated/blob/main/spec/postdated.md"
+      },
+      "i18n": {
+        "es": {
+          "name": "Cobrar ya de Postdated",
+          "cost": "11,44 sobre 2.000 a 30 días"
+        },
+        "fr": {
+          "name": "Encaisser maintenant, Postdated",
+          "cost": "11,44 sur 2 000 à 30 jours"
+        },
+        "pt": {
+          "name": "Receber agora do Postdated",
+          "cost": "11,44 sobre 2.000 em 30 dias"
+        },
+        "de": {
+          "name": "Postdated Jetzt einlösen",
+          "cost": "11,44 auf 2.000 für 30 Tage"
+        }
       }
     }
   ]

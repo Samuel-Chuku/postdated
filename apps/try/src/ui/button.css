@@ -31,3 +31,4 @@ a.pd-btn { display: inline-flex; gap: var(--pd-1); }
 .pd-btn--quiet:disabled { background: none; }
 .pd-btn[aria-busy="true"] { cursor: progress; }
 .pd-btn__reason { font-size: 13px; line-height: var(--pd-lh-sm); color: var(--pd-ink-3); }
+.pd-btn--small { height: 32px; padding: 0 var(--pd-3); font-size: var(--pd-text-sm); }
