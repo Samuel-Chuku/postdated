@@ -1,6 +1,6 @@
 // This tab's demo state. Keys are throwaway testnet keys and stay in sessionStorage:
 // they survive a reload of this tab and disappear when it closes.
-import type { DemoSecrets, SetupProgress } from "@postdated/sdk";
+import type { CashProgress, DemoSecrets, SetupProgress } from "@postdated/sdk";
 
 export interface WrittenCheque {
   id: string;
@@ -22,13 +22,13 @@ export interface Refusal {
   at: number;
 }
 
-export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write";
+export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "deposit" | "cash";
 
 export interface SessionReceipt {
   kind: ReceiptKind;
   hash: string;
   at: number;
-  /** For "write": the cheque number and amount in units. */
+  /** write and cash: the cheque number. write, deposit and cash: the amount in units. */
   id?: string;
   amount?: string;
 }
@@ -39,6 +39,10 @@ export interface Session {
   cheque?: WrittenCheque;
   refusal?: Refusal;
   receipts?: SessionReceipt[];
+  /** The visitor moved on from the refusal to Cash now. */
+  atCash?: boolean;
+  /** Cash now's two steps, kept so a retry resumes instead of repeating. */
+  cash?: CashProgress;
 }
 
 const KEY = "postdated.try.v2";

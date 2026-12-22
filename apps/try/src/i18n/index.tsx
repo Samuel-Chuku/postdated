@@ -50,7 +50,8 @@ export interface I18n {
   setLang: (l: Lang) => void;
   t: (key: Key, vars?: Vars) => string;
   /** USDC units as "2,000.00" in this locale. */
-  money: (units: bigint, min?: number) => string;
+  /** USDC units as text: at least `min` decimals, and at most `max` (cut, never rounded up). */
+  money: (units: bigint, min?: number, max?: number) => string;
   /** A user-typed amount in this locale, as units; undefined if it doesn't parse. */
   parseMoney: (text: string) => bigint | undefined;
   /** "30 days" / "1 day", one decimal under 10. */
@@ -84,12 +85,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const decimal = new Intl.NumberFormat(locale).formatToParts(1.1).find((p) => p.type === "decimal")?.value ?? ".";
     const num = (n: number) => new Intl.NumberFormat(locale).format(n);
 
-    const money = (units: bigint, min = 2) => {
+    const money = (units: bigint, min = 2, max = DECIMALS) => {
       const neg = units < 0n;
       const abs = neg ? -units : units;
       const scale = 10n ** BigInt(DECIMALS);
       const whole = abs / scale;
-      let frac = (abs % scale).toString().padStart(DECIMALS, "0").replace(/0+$/, "");
+      let frac = (abs % scale).toString().padStart(DECIMALS, "0").slice(0, Math.max(min, max)).replace(/0+$/, "");
       if (frac.length < min) frac = frac.padEnd(min, "0");
       const wholeText = new Intl.NumberFormat(locale).format(whole);
       return `${neg ? "−" : ""}${wholeText}${frac ? decimal + frac : ""}`;

@@ -1,5 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DemoAccounts, PostdatedError, ROLES, SETUP_STEPS, Status, newDemoSecrets, toPostdatedError, type Role, type SetupEvent, type SetupStep } from "@postdated/sdk";
+import {
+  CASH_STEPS,
+  DemoAccounts,
+  PostdatedError,
+  ROLES,
+  SETUP_STEPS,
+  Status,
+  newDemoSecrets,
+  toPostdatedError,
+  type CashEvent,
+  type CashStep as CashStepId,
+  type Quote,
+  type Role,
+  type SetupEvent,
+  type SetupStep,
+} from "@postdated/sdk";
 import { Cheque } from "./components/Cheque.tsx";
 import { Masthead } from "./components/Masthead.tsx";
 import { Rail, STOPS, type Stop } from "./components/Rail.tsx";
@@ -9,6 +24,8 @@ import { ReceiptsDrawer, type Receipt } from "./components/ReceiptsDrawer.tsx";
 import { AccountsStep } from "./components/steps/Accounts.tsx";
 import { WriteStep, type Draft } from "./components/steps/Write.tsx";
 import { CancelStep } from "./components/steps/Cancel.tsx";
+import { CashStep, type CashFailure } from "./components/steps/Cash.tsx";
+import { Arrow } from "./components/steps/Accounts.tsx";
 import { TxLink } from "./components/TxLink.tsx";
 import { useChainNow, useLiveFigures } from "./lib/hooks.ts";
 import { deployments, net, pd } from "./lib/net.ts";
@@ -18,7 +35,9 @@ import { I18nProvider, useI18n, type Key } from "./i18n/index.tsx";
 export type StepState = { state: "idle" | "running" | "done" | "failed"; hash?: string; error?: string };
 
 const DEFAULT_DRAFT = { amount: "2000", days: 30 };
-const PANEL_TITLE: Partial<Record<Stop, Key>> = { accounts: "accounts.title", write: "write.title", cancel: "cancel.title" };
+const PANEL_TITLE: Partial<Record<Stop, Key>> = { accounts: "accounts.title", write: "write.title", cancel: "cancel.title", cash: "cash.title" };
+/** How often the Cash now quote is re-read while it is on screen. */
+const QUOTE_EVERY_MS = 4000;
 
 export function App() {
   return (
@@ -48,7 +67,9 @@ function Try() {
   const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((x) => x.id !== id)), []);
   const receiptText = useCallback(
     (r: SessionReceipt) =>
-      r.kind === "write" ? t("receipts.write", { id: r.id ?? "", amount: money(BigInt(r.amount ?? "0")) }) : t(`receipts.${r.kind}` as Key),
+      r.kind === "write" || r.kind === "deposit" || r.kind === "cash"
+        ? t(`receipts.${r.kind}`, { id: r.id ?? "", amount: money(BigInt(r.amount ?? "0")) })
+        : t(`receipts.${r.kind}` as Key),
     [t, money],
   );
   const confirm = useCallback(
@@ -172,6 +193,42 @@ function Try() {
       .catch(() => undefined);
   }, [demo, session.cheque, session.refusal, stillOpen]);
 
+  // ---- step 4: Cash now ----------------------------------------------------------------------
+  const [cashSteps, setCashSteps] = useState<Record<CashStepId, StepState>>(
+    () =>
+      Object.fromEntries(CASH_STEPS.map((s) => [s, session.cash?.[s] ? { state: "done", hash: session.cash[s]!.hash } : { state: "idle" }])) as Record<
+        CashStepId,
+        StepState
+      >,
+  );
+  const [cashFailed, setCashFailed] = useState<CashFailure | undefined>();
+  const cashed = !!session.cash?.cash;
+
+  const cashNow = useCallback(async () => {
+    const c = session.cheque;
+    if (!demo || !c) return;
+    setCashFailed(undefined);
+    const onEvent = (e: CashEvent) => {
+      setCashSteps((prev) => ({ ...prev, [e.step]: { state: e.state, hash: e.hash, error: e.error?.message } }));
+      if (e.state === "failed") setCashFailed({ message: e.error?.message ?? "", name: e.error?.errorName });
+      if (e.state === "done") {
+        const receipt: SessionReceipt | undefined = e.hash ? { kind: e.step, hash: e.hash, at: Date.now(), id: c.id, amount: e.amount?.toString() } : undefined;
+        update((s) => ({
+          ...s,
+          cash: { ...s.cash, [e.step]: { hash: e.hash ?? "", amount: e.amount?.toString() } },
+          receipts: receipt ? [...(s.receipts ?? []), receipt] : s.receipts,
+        }));
+        if (receipt) confirm(receipt);
+        refreshBalances();
+      }
+    };
+    try {
+      await demo.cashNow(BigInt(c.id), onEvent, loadSession().cash ?? {});
+    } catch {
+      /* reported through onEvent */
+    }
+  }, [demo, session.cheque, update, confirm, refreshBalances]);
+
   const startOver = useCallback(() => {
     clearSession();
     setSession({ progress: {} });
@@ -179,6 +236,8 @@ function Try() {
     setWriting({ state: "idle" });
     setCancelling({ state: "idle" });
     setStillOpen(undefined);
+    setCashSteps(Object.fromEntries(CASH_STEPS.map((s) => [s, { state: "idle" }])) as Record<CashStepId, StepState>);
+    setCashFailed(undefined);
     setBalances({});
     setDraftState(DEFAULT_DRAFT);
     setToasts([]);
@@ -186,15 +245,37 @@ function Try() {
 
   // ---- where the visitor is -------------------------------------------------------------------
   const cheque = session.cheque;
-  const current: Stop = !setupDone ? "accounts" : !cheque ? "write" : !session.refusal ? "cancel" : "cash";
-  // After the refusal the panel keeps showing it, with the next stop previewed underneath.
-  const panelStop: Stop = session.refusal ? "cancel" : current;
+  const current: Stop = !setupDone ? "accounts" : !cheque ? "write" : !session.refusal ? "cancel" : !cashed ? "cash" : "clock";
+  // The refusal stays on screen until the visitor moves on; Cash now's result stays until the next stop is built.
+  const panelStop: Stop = current === "cash" && !session.atCash ? "cancel" : current === "clock" ? "cash" : current;
   const done = new Set<Stop>();
   if (setupDone) done.add("accounts");
   if (cheque) done.add("write");
   if (session.refusal) done.add("cancel");
+  if (cashed) done.add("cash");
 
   const dueLeft = cheque ? cheque.due - now : undefined;
+
+  // Live quote while Cash now is on screen. Never cached: the price rises as the due date nears.
+  const [quote, setQuote] = useState<Quote | undefined>();
+  const [quoteFailed, setQuoteFailed] = useState(false);
+  const quoting = panelStop === "cash" && !cashed && !!cheque;
+  useEffect(() => {
+    if (!quoting || !cheque) return;
+    let live = true;
+    const read = () =>
+      pd
+        .quote(BigInt(cheque.id))
+        .then((q) => live && (setQuote(q), setQuoteFailed(false)))
+        .catch(() => live && setQuoteFailed(true));
+    read();
+    const timer = setInterval(read, QUOTE_EVERY_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [quoting, cheque]);
+  const paidAmount = session.cash?.cash?.amount;
   const clockNote = t("cheque.clock", { s: net.daySeconds });
   const dueClock = cheque ? `${t("cheque.dueAt", { time: utc(cheque.due) })} · ${clockNote}` : clockNote;
 
@@ -255,12 +336,13 @@ function Try() {
             contractId={net.contracts.cheque}
             writtenHash={cheque?.hash}
             refused={session.refusal ? { label: session.refusal.label } : undefined}
+            cashed={cashed ? { paid: paidAmount ? money(BigInt(paidAmount), 2, 2) : "" } : undefined}
           />
           <p className="caption">
             <span className="caption__dot" aria-hidden="true" />
             {cheque
               ? dueLeft !== undefined && dueLeft > 0
-                ? t("caption.written", { id: cheque.id, days: days(dueLeft, net.daySeconds), real: duration(dueLeft) })
+                ? t(cashed ? "caption.cashed" : "caption.written", { id: cheque.id, days: days(dueLeft, net.daySeconds), real: duration(dueLeft) })
                 : t("caption.dueNow", { id: cheque.id })
               : setupDone
                 ? t("caption.draft")
@@ -295,15 +377,42 @@ function Try() {
             {panelStop === "cancel" && (
               <CancelStep chequeId={cheque?.id} state={cancelling} refusal={session.refusal} stillOpen={stillOpen} onAttempt={attemptCancel} />
             )}
+            {panelStop === "cash" && cheque && (
+              <CashStep
+                chequeId={cheque.id}
+                face={BigInt(cheque.amount)}
+                secondsLeft={dueLeft}
+                daySeconds={net.daySeconds}
+                quote={quote}
+                quoteFailed={quoteFailed}
+                steps={cashSteps}
+                failed={cashFailed}
+                paid={cashed ? (paidAmount ? BigInt(paidAmount) : null) : undefined}
+                onCash={cashNow}
+              />
+            )}
           </div>
 
-          {session.refusal && (
-            <div className="upnext">
+          {panelStop === "cancel" && session.refusal && (
+            <button type="button" className="upnext" onClick={() => update((s) => ({ ...s, atCash: true }))}>
               <span className="upnext__label">
                 {t("step.next")} · {t("step.of", { n: STOPS.indexOf("cash") + 1, total: STOPS.length })}
               </span>
-              <p className="upnext__title">{t("next.cash.title")}</p>
-              <p className="upnext__text">{t("next.cash.lede")}</p>
+              <span className="upnext__title">{t("next.cash.title")}</span>
+              <span className="upnext__text">{t("next.cash.lede")}</span>
+              <span className="upnext__go">
+                {t("cash.go")}
+                <Arrow />
+              </span>
+            </button>
+          )}
+          {panelStop === "cash" && (cashed || cashFailed?.name === "TooCloseToDue") && (
+            <div className="upnext">
+              <span className="upnext__label">
+                {t("step.next")} · {t("step.of", { n: STOPS.indexOf("clock") + 1, total: STOPS.length })}
+              </span>
+              <p className="upnext__title">{t("next.clock.title")}</p>
+              <p className="upnext__text">{t("next.clock.lede")}</p>
               <span className="upnext__badge">{t("next.soon")}</span>
             </div>
           )}

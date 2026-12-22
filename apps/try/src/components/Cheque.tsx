@@ -20,6 +20,8 @@ export interface ChequeProps {
   contractId: string;
   writtenHash?: string;
   refused?: { label: string };
+  /** Sold to the pool: the amount paid to the receiver, already formatted. */
+  cashed?: { paid: string };
 }
 
 function Background() {
@@ -114,12 +116,14 @@ export function Cheque(p: ChequeProps) {
   const amountUnits = p.amount ?? 0n;
   const hasAmount = p.ink !== "blank" && p.amount !== undefined && p.amount > 0n;
   const micrAmount = amountUnits.toString().padStart(13, "0");
-  const status = p.refused ? "refused" : p.ink === "ink" ? "written" : p.ink === "pencil" ? "draft" : "blank";
+  const status = p.cashed ? "cashed" : p.refused ? "refused" : p.ink === "ink" ? "written" : p.ink === "pencil" ? "draft" : "blank";
   const dueText = p.dueDays !== undefined ? days(p.dueDays, 1) : "";
   const label =
     status === "blank"
       ? t("cheque.ariaBlank")
-      : status === "refused"
+      : status === "cashed"
+        ? t("cheque.ariaCashed", { id: p.number ?? "" })
+        : status === "refused"
         ? t("cheque.ariaRefused", { id: p.number ?? "" })
         : t(status === "written" ? "cheque.ariaWritten" : "cheque.ariaDraft", { id: p.number ?? "", amount: money(amountUnits), days: dueText });
 
@@ -143,7 +147,7 @@ export function Cheque(p: ChequeProps) {
   }, []);
 
   return (
-    <figure className={`cheque cheque--${status}`} aria-label={label} role="img" onPointerMove={onMove} onPointerLeave={onLeave}>
+    <figure className={`cheque cheque--${status}${p.refused ? " has-refusal" : ""}`} aria-label={label} role="img" onPointerMove={onMove} onPointerLeave={onLeave}>
       <div className="cheque__paper" ref={paper}>
         <Background />
         <Thread />
@@ -253,7 +257,7 @@ export function Cheque(p: ChequeProps) {
           </span>
         )}
 
-        {p.refused && (
+        {p.refused && !p.cashed && (
           <span className="stamp" aria-hidden="true">
             <svg viewBox="0 0 360 150">
               <defs>
@@ -273,6 +277,30 @@ export function Cheque(p: ChequeProps) {
                 </text>
                 <text x="180" y="118" textAnchor="middle" className="stamp__why">
                   {p.refused.label.toUpperCase()}
+                </text>
+              </g>
+            </svg>
+          </span>
+        )}
+        {p.cashed && (
+          <span className="endorse" aria-hidden="true">
+            <svg viewBox="0 0 360 120">
+              <defs>
+                <filter id="endorse-ink" x="-5%" y="-5%" width="110%" height="110%">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" result="noise" />
+                  <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.5 1.5" result="speckle" />
+                  <feComposite in="SourceGraphic" in2="speckle" operator="in" result="inked" />
+                  <feTurbulence type="turbulence" baseFrequency="0.035" numOctaves="2" seed="5" result="warp" />
+                  <feDisplacementMap in="inked" in2="warp" scale="2.6" />
+                </filter>
+              </defs>
+              <g filter="url(#endorse-ink)" className="stamp__ink">
+                <rect x="5" y="5" width="350" height="110" rx="55" className="stamp__frame endorse__frame" />
+                <text x="180" y="63" textAnchor="middle" textLength="292" lengthAdjust="spacingAndGlyphs" className="endorse__word">
+                  {t("cheque.cashed")}
+                </text>
+                <text x="180" y="92" textAnchor="middle" textLength="250" lengthAdjust="spacingAndGlyphs" className="stamp__why">
+                  {t("cheque.cashedTo", { amount: p.cashed.paid })}
                 </text>
               </g>
             </svg>
