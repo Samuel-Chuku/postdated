@@ -1,0 +1,13 @@
+.pd-id { display: inline-flex; align-items: baseline; gap: var(--pd-2); font-family: var(--pd-font-mono); font-size: 13px; color: var(--pd-ink-2); white-space: nowrap; }
+.pd-id__link { color: inherit; text-decoration: none; }
+.pd-id__link:hover { text-decoration: underline; text-decoration-color: currentColor; }
+.pd-id__out { margin-left: var(--pd-1); }
+.pd-id__copy {
+  font: inherit; font-family: var(--pd-font-ui); font-size: var(--pd-text-xs); color: var(--pd-ink-3);
+  background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+  opacity: 0;
+}
+.pd-id:hover .pd-id__copy, .pd-id:focus-within .pd-id__copy { opacity: 1; }
+/* ↗ as text, never the emoji: mono fonts lack it and the fallback is often a colour emoji. */
+/* No bundled face carries U+2197, so name the text symbol faces each OS ships before the emoji font can win. */
+.pd-out { font-family: "Apple Symbols", "Segoe UI Symbol", "DejaVu Sans", "Noto Sans Symbols", "OpenSymbol", var(--pd-font-ui); font-variant-emoji: text; }

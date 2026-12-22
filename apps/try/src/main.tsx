@@ -1,16 +1,11 @@
+import "./ui/tokens.css";
 import "./polyfills.ts";
-import "@fontsource-variable/archivo/wdth.css";
-import "@fontsource/caveat/500.css";
-import "@fontsource/caveat/700.css";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/500.css";
-import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { DevCheque } from "./dev/DevCheque.tsx";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// /dev/cheque is a design check: unlinked and noindex.
+const page = location.pathname.replace(/\/+$/, "") === "/dev/cheque" ? <DevCheque /> : <App />;
+
+createRoot(document.getElementById("root")!).render(<StrictMode>{page}</StrictMode>);

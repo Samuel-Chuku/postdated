@@ -1,0 +1,160 @@
+/* Postdated tokens. Copy this file to apps/try/src/ui/tokens.css and import it once, first.
+ *
+ * Rules:
+ * - Never hardcode a colour, size, radius, space or duration that exists here.
+ * - Never add a token inside a component file. A new token is added here or not at all.
+ * - --pd-lock means one thing: USDC locked on chain behind a cheque whose id and write tx
+ *   are on screen. Nothing else may use it. See SKILL.md, "The one idea".
+ *
+ * Contrast (WCAG, measured):
+ *   light  ink 14.6:1 · ink-2 6.3:1 · ink-3 5.0:1 (4.6:1 on sunken) · lock 6.4:1 (6.9:1 on cheque)
+ *   dark   ink 13.8:1 · ink-2 8.0:1 · ink-3 5.7:1 (5.2:1 on surface) · lock 8.9:1 (7.5:1 on surface)
+ */
+
+@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource-variable/newsreader/opsz-italic.css";
+
+:root {
+  color-scheme: light;
+
+  /* Ground and surfaces: muted paper, never white */
+  --pd-ground: #efebe2;        /* the page */
+  --pd-surface: #f7f4ed;       /* panels, inputs, table bodies */
+  --pd-sunken: #e6e1d5;        /* table heads, code, the rail's track */
+  --pd-cheque: #f8f5ec;        /* the cheque face only */
+
+  /* Ink */
+  --pd-ink: #1b1a17;           /* text, primary buttons, focus ring */
+  --pd-ink-2: #59554b;         /* secondary text, labels on the cheque */
+  --pd-ink-3: #67635a;         /* hints, demo-clock seconds, future steps */
+  --pd-rule: #d3cdbf;          /* hairlines between things */
+  --pd-rule-strong: #b9b2a2;   /* input borders, dashed drafts, table head rule */
+
+  /* The one idea */
+  --pd-lock: #1f5e4b;          /* locked USDC behind a linked cheque. Nothing else. */
+  --pd-lock-tint: #dce7df;     /* ladder bars and the locked figure's box */
+  --pd-lock-guilloche: color-mix(in srgb, var(--pd-lock) 16%, transparent);
+  --pd-ink-guilloche: color-mix(in srgb, var(--pd-ink) 7%, transparent);
+
+  /* Primary button */
+  --pd-button: var(--pd-ink);
+  --pd-button-text: #f4f1e8;
+  --pd-button-hover: color-mix(in srgb, var(--pd-ink) 86%, var(--pd-ground));
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --pd-ground: #1a1c21;        /* a dark shade, never black */
+  --pd-surface: #22252b;
+  --pd-sunken: #16181c;
+  --pd-cheque: #24272e;
+  --pd-ink: #ece7dc;
+  --pd-ink-2: #b3ad9f;
+  --pd-ink-3: #9a958a;
+  --pd-rule: #33373f;
+  --pd-rule-strong: #4a4f58;
+  --pd-lock: #7cc4a5;
+  --pd-lock-tint: #1f3029;
+  --pd-lock-guilloche: color-mix(in srgb, var(--pd-lock) 18%, transparent);
+  --pd-ink-guilloche: color-mix(in srgb, var(--pd-ink) 8%, transparent);
+  --pd-button: var(--pd-ink);
+  --pd-button-text: #1a1c21;
+  --pd-button-hover: color-mix(in srgb, var(--pd-ink) 86%, var(--pd-ground));
+}
+
+/* System preference applies unless the footer toggle set data-theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --pd-ground: #1a1c21;
+    --pd-surface: #22252b;
+    --pd-sunken: #16181c;
+    --pd-cheque: #24272e;
+    --pd-ink: #ece7dc;
+    --pd-ink-2: #b3ad9f;
+    --pd-ink-3: #9a958a;
+    --pd-rule: #33373f;
+    --pd-rule-strong: #4a4f58;
+    --pd-lock: #7cc4a5;
+    --pd-lock-tint: #1f3029;
+    --pd-lock-guilloche: color-mix(in srgb, var(--pd-lock) 18%, transparent);
+    --pd-ink-guilloche: color-mix(in srgb, var(--pd-ink) 8%, transparent);
+    --pd-button: var(--pd-ink);
+    --pd-button-text: #1a1c21;
+    --pd-button-hover: color-mix(in srgb, var(--pd-ink) 86%, var(--pd-ground));
+  }
+}
+
+:root {
+  /* Textures: defined once, used by state, never invented in a component */
+  --pd-hatch: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--pd-ink) 30%, transparent) 0 1px,
+    transparent 1px 6px
+  );                                            /* refused, on ice, costs on the landing */
+  --pd-dash: 1px dashed var(--pd-rule-strong);  /* drafted, pending */
+  --pd-perforation: radial-gradient(circle, var(--pd-rule-strong) 1px, transparent 1.5px) 0 0 / 4px 8px repeat-y;
+                                                /* the stub's tear line, 4px wide */
+
+  /* Type */
+  --pd-font-ui: "Schibsted Grotesk Variable", "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --pd-font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --pd-font-script: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif; /* italic, cheque face only */
+
+  --pd-text-xs: 12px;  --pd-lh-xs: 16px;    /* labels, demo clock, MICR */
+  --pd-text-sm: 14px;  --pd-lh-sm: 20px;    /* secondary text, tables */
+  --pd-text-md: 16px;  --pd-lh-md: 24px;    /* body */
+  --pd-text-lg: 20px;  --pd-lh-lg: 28px;    /* panel titles, lead text */
+  --pd-text-xl: 28px;  --pd-lh-xl: 32px;    /* section heads, panel figures */
+  --pd-text-2xl: 40px; --pd-lh-2xl: 44px;   /* landing section heads */
+  --pd-text-3xl: 56px; --pd-lh-3xl: 60px;   /* landing H1 only */
+
+  --pd-weight-regular: 400;
+  --pd-weight-medium: 500;
+  --pd-weight-strong: 600;                  /* headings and the wordmark; never 700+ */
+
+  --pd-track-tight: -0.02em;                /* 40px and up */
+  --pd-track-snug: -0.01em;                 /* 28px */
+  --pd-track-caps: 0.12em;                  /* cheque field labels only */
+
+  /* Space: every dimension is a multiple of 4 */
+  --pd-1: 4px;  --pd-2: 8px;  --pd-3: 12px; --pd-4: 16px; --pd-5: 20px; --pd-6: 24px;
+  --pd-8: 32px; --pd-10: 40px; --pd-12: 48px; --pd-16: 64px; --pd-24: 96px;
+
+  /* Shape: stationery. Hairlines, 2px corners, no shadows anywhere. */
+  --pd-hair: 1px;
+  --pd-radius: 2px;
+  --pd-focus: 2px solid var(--pd-ink);
+  --pd-focus-offset: 2px;
+
+  /* Layout */
+  --pd-max: 1120px;
+  --pd-gutter: 24px;
+  --pd-control-h: 40px;   /* 44px under 720px */
+
+  /* Motion: state changes only */
+  --pd-dur: 160ms;
+  --pd-dur-slow: 320ms;   /* the stub tear and the rail marker */
+  --pd-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (max-width: 719px) {
+  :root { --pd-gutter: 16px; --pd-control-h: 44px; --pd-text-3xl: 36px; --pd-lh-3xl: 40px; --pd-text-2xl: 28px; --pd-lh-2xl: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --pd-dur: 0ms; --pd-dur-slow: 0ms; }
+}
+
+/* Base */
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--pd-ground); color: var(--pd-ink); font: var(--pd-weight-regular) var(--pd-text-md)/var(--pd-lh-md) var(--pd-font-ui); -webkit-font-smoothing: antialiased; }
+body { margin: 0; }
+a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--pd-rule-strong); }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: var(--pd-focus); outline-offset: var(--pd-focus-offset); border-radius: var(--pd-radius); }
+.pd-num { font-variant-numeric: lining-nums proportional-nums; }      /* standalone figures */
+.pd-tab { font-variant-numeric: lining-nums tabular-nums; }          /* columns that must align */
+.pd-mono { font-family: var(--pd-font-mono); font-size: 13px; letter-spacing: 0; }

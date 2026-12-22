@@ -17,12 +17,10 @@ import {
   type SetupEvent,
   type SetupStep,
 } from "@postdated/sdk";
-import { Cheque } from "./components/Cheque.tsx";
+import { Cheque, type ChequeState } from "./ui/Cheque.tsx";
 import { Masthead } from "./components/Masthead.tsx";
-import { Rail, STOPS, type Stop } from "./components/Rail.tsx";
+import { STOPS, type Stop } from "./lib/stops.ts";
 import { Wallets } from "./components/Wallets.tsx";
-import { Toasts, type Toast } from "./components/Toasts.tsx";
-import { ReceiptsDrawer, type Receipt } from "./components/ReceiptsDrawer.tsx";
 import { AccountsStep } from "./components/steps/Accounts.tsx";
 import { WriteStep, type Draft } from "./components/steps/Write.tsx";
 import { CancelStep } from "./components/steps/Cancel.tsx";
@@ -30,7 +28,6 @@ import { CashStep, type CashFailure } from "./components/steps/Cash.tsx";
 import { ClockStep } from "./components/steps/Clock.tsx";
 import { SaverStep, slicePct, type Position } from "./components/steps/Saver.tsx";
 import { Arrow } from "./components/steps/Accounts.tsx";
-import { TxLink } from "./components/TxLink.tsx";
 import { useChainNow, useLiveFigures } from "./lib/hooks.ts";
 import { deployments, net, pd } from "./lib/net.ts";
 import { clearSession, loadSession, saveSession, type SessionReceipt, type Session } from "./lib/session.ts";
@@ -67,26 +64,6 @@ function Try() {
 
   const demo = useMemo(() => (session.secrets ? new DemoAccounts(pd, session.secrets) : undefined), [session.secrets]);
   const { now, synced } = useChainNow();
-
-  // ---- confirmations -------------------------------------------------------------
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const toastId = useRef(0);
-  const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((x) => x.id !== id)), []);
-  const receiptText = useCallback(
-    (r: SessionReceipt) =>
-      r.kind === "write" || r.kind === "deposit" || r.kind === "cash" || r.kind === "settle" || r.kind === "withdraw"
-        ? t(`receipts.${r.kind}`, { id: r.id ?? "", amount: money(BigInt(r.amount ?? "0"), 2, 2) })
-        : t(`receipts.${r.kind}` as Key),
-    [t, money],
-  );
-  const confirm = useCallback(
-    (r: SessionReceipt) => {
-      const id = ++toastId.current;
-      setToasts((ts) => [...ts.slice(-2), { id, text: receiptText(r), hash: r.hash }]);
-      setTimeout(() => dismiss(id), 6000);
-    },
-    [receiptText, dismiss],
-  );
 
   // ---- live reads -------------------------------------------------------------------
   const [balances, setBalances] = useState<Partial<Record<Role, bigint>>>({});
@@ -131,7 +108,6 @@ function Try() {
           progress: { ...s.progress, [e.step]: { hash: e.hash ?? "", amount: e.amount?.toString() } },
           receipts: receipt ? [...(s.receipts ?? []), receipt] : s.receipts,
         }));
-        if (receipt) confirm(receipt);
         refreshBalances();
       }
     };
@@ -140,7 +116,7 @@ function Try() {
     } catch {
       /* reported through onEvent */
     }
-  }, [session.secrets, update, refreshBalances, confirm]);
+  }, [session.secrets, update, refreshBalances]);
 
   // ---- step 2: write --------------------------------------------------------------------
   // The memo follows the page language until the visitor types their own.
@@ -163,12 +139,11 @@ function Try() {
         receipts: [...(s.receipts ?? []), receipt],
       }));
       setWriting({ state: "done", hash: r.hash });
-      confirm(receipt);
       refreshBalances();
     } catch (e) {
       setWriting({ state: "failed", error: toPostdatedError("cheque", e).message });
     }
-  }, [demo, draft.days, draft.memo, draftUnits, update, refreshBalances, confirm]);
+  }, [demo, draft.days, draft.memo, draftUnits, update, refreshBalances]);
 
   // ---- step 3: the cancel attempt -----------------------------------------------------------
   const [cancelling, setCancelling] = useState<StepState>({ state: session.refusal ? "done" : "idle" });
@@ -225,7 +200,6 @@ function Try() {
           cash: { ...s.cash, [e.step]: { hash: e.hash ?? "", amount: e.amount?.toString() } },
           receipts: receipt ? [...(s.receipts ?? []), receipt] : s.receipts,
         }));
-        if (receipt) confirm(receipt);
         refreshBalances();
       }
     };
@@ -234,7 +208,7 @@ function Try() {
     } catch {
       /* reported through onEvent */
     }
-  }, [demo, session.cheque, update, confirm, refreshBalances]);
+  }, [demo, session.cheque, update, refreshBalances]);
 
   // ---- step 5: the due date -------------------------------------------------------------------
   const [settling, setSettling] = useState<StepState>({ state: session.settled ? "done" : "idle" });
@@ -250,7 +224,6 @@ function Try() {
         const receipt: SessionReceipt | undefined = r.hash ? { kind: "settle", hash: r.hash, at: Date.now(), id: c.id, amount: r.amount } : undefined;
         update((s) => ({ ...s, settled: r, receipts: receipt ? [...(s.receipts ?? []), receipt] : s.receipts }));
         setSettling({ state: "done", hash: r.hash });
-        if (receipt) confirm(receipt);
         refreshBalances();
       }
     };
@@ -269,7 +242,7 @@ function Try() {
         return;
       }
     }
-  }, [demo, session.cheque, update, confirm, refreshBalances, t]);
+  }, [demo, session.cheque, update, refreshBalances, t]);
 
   // ---- step 6: the saver withdraws ----------------------------------------------------------------
   const [withdrawing, setWithdrawing] = useState<StepState>({ state: session.withdrawn ? "done" : "idle" });
@@ -295,7 +268,6 @@ function Try() {
         const receipt: SessionReceipt | undefined = r.hash ? { kind: "withdraw", hash: r.hash, at: Date.now(), amount: r.amount } : undefined;
         update((s) => ({ ...s, withdrawn: w, receipts: receipt ? [...(s.receipts ?? []), receipt] : s.receipts }));
         setWithdrawing({ state: "done", hash: r.hash });
-        if (receipt) confirm(receipt);
         refreshBalances();
       }
     };
@@ -304,7 +276,7 @@ function Try() {
     } catch {
       /* reported through onEvent */
     }
-  }, [demo, session.cash, update, confirm, refreshBalances]);
+  }, [demo, session.cash, update, refreshBalances]);
 
   const startOver = useCallback(() => {
     clearSession();
@@ -320,7 +292,6 @@ function Try() {
     setPosition(undefined);
     setBalances({});
     setDraftState(DEFAULT_DRAFT);
-    setToasts([]);
   }, []);
 
   // ---- where the visitor is -------------------------------------------------------------------
@@ -347,14 +318,6 @@ function Try() {
           : current === "guardian"
             ? "saver"
             : current;
-  const done = new Set<Stop>();
-  if (setupDone) done.add("accounts");
-  if (cheque) done.add("write");
-  if (session.refusal) done.add("cancel");
-  if (cashed) done.add("cash");
-  if (settled) done.add("clock");
-  if (withdrawn) done.add("saver");
-
   const dueLeft = cheque ? cheque.due - now : undefined;
 
   // One plain sentence of the story for where the visitor is: Ada, her client, and the cheque between them.
@@ -420,19 +383,8 @@ function Try() {
       clearInterval(timer);
     };
   }, [watching, demo]);
-  const clockNote = t("cheque.clock", { s: net.daySeconds });
-  const dueClock = cheque ? `${t("cheque.dueAt", { time: utc(cheque.due) })} · ${clockNote}` : clockNote;
 
-  const mine: Receipt[] = (session.receipts ?? [])
-    .filter((r) => r.kind)
-    .slice()
-    .reverse()
-    .map((r) => ({ text: receiptText(r), hash: r.hash, at: r.at }));
-  const deploys: Receipt[] = (["cheque", "pool", "tap"] as const).flatMap((name) => {
-    const c = deployments.contracts[name];
-    return c.deploy_tx ? [{ text: t("receipts.deployed", { name }), hash: c.deploy_tx }] : [];
-  });
-  const [drawer, setDrawer] = useState(false);
+  const chequeState: ChequeState = !cheque ? "draft" : settled ? "paid" : cashed ? "held" : "locked";
 
   // The receiver and saver exist once the payer has opened them.
   const addresses: Partial<Record<Role, string>> = !demo
@@ -465,8 +417,6 @@ function Try() {
           <p className="lede">{t("hero.lede")}</p>
         </section>
 
-        <Rail current={current} done={done} />
-
         <section className="stage" aria-label={t("rail.label")}>
           <p className="story" aria-live="polite">
             <span className="story__label">{t("story.label")}</span>
@@ -475,19 +425,18 @@ function Try() {
             </span>
           </p>
           <Cheque
-            ink={cheque ? "ink" : "pencil"}
+            state={chequeState}
             number={cheque?.id}
-            payee={addresses.receiver}
-            payer={addresses.payer}
-            amount={cheque ? BigInt(cheque.amount) : draftUnits}
+            payee="Ada"
+            payer="Northwind Studio"
+            payerId={addresses.payer}
+            amount={cheque ? BigInt(cheque.amount) : (draftUnits ?? 0n)}
             memo={cheque?.memo ?? draft.memo}
-            dueDays={cheque?.days ?? draft.days}
-            dueClock={dueClock}
+            dueDay={cheque?.days ?? draft.days}
             contractId={net.contracts.cheque}
-            writtenHash={cheque?.hash}
-            refused={session.refusal ? { label: session.refusal.label } : undefined}
-            cashed={cashed ? { paid: paidAmount ? money(BigInt(paidAmount), 2, 2) : "" } : undefined}
-            settled={settled}
+            writeTx={cheque?.hash}
+            closeTx={session.settled?.hash || undefined}
+            soldFor={paidAmount ? BigInt(paidAmount) : undefined}
           />
           <p className="caption">
             <span className="caption__dot" aria-hidden="true" />
@@ -618,27 +567,6 @@ function Try() {
             </div>
           )}
 
-          <div className="panel__foot">
-            <div className="latest">
-              <span className="latest__head">{mine.length ? t("receipts.yours") : t("receipts.deploys")}</span>
-              <ol className="latest__list">
-                {(mine.length ? mine : deploys).slice(0, 3).map((r) => (
-                  <li key={r.hash} className="latest__row">
-                    <span className="latest__text">{r.text}</span>
-                    <TxLink hash={r.hash} />
-                  </li>
-                ))}
-              </ol>
-            </div>
-            <button type="button" className="btn btn--ghost" onClick={() => setDrawer(true)}>
-              <svg viewBox="0 0 20 20" aria-hidden="true" className="btn__icon">
-                <path d="M5 2.5h10v15l-2.5-1.6L10 17.5l-2.5-1.6L5 17.5z" />
-                <path d="M7.5 7h5M7.5 10h5" />
-              </svg>
-              {t("receipts.button")}
-              <span className="count mono">{mine.length + deploys.length}</span>
-            </button>
-          </div>
         </section>
 
         <footer className="ticker">
@@ -680,8 +608,6 @@ function Try() {
         </p>
       </footer>
 
-      <Toasts items={toasts} onDismiss={dismiss} />
-      <ReceiptsDrawer open={drawer} onClose={() => setDrawer(false)} mine={mine} deploys={deploys} />
     </div>
   );
 }

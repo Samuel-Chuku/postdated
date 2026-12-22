@@ -1,0 +1,11 @@
+.pd-figure { font-family: var(--pd-font-ui); font-weight: var(--pd-weight-regular); color: inherit; white-space: nowrap; }
+.pd-figure__cents { font-size: 0.6em; vertical-align: 0.4em; line-height: 0; }
+.pd-figure__unit { display: inline-block; margin-left: 0.25em; font-size: 0.5em; color: var(--pd-ink-3); letter-spacing: 0.04em; font-weight: var(--pd-weight-regular); }
+.pd-figure--body .pd-figure__unit, .pd-figure--small .pd-figure__unit, .pd-figure--sm .pd-figure__unit { font-size: 0.75em; }
+
+.pd-figure--hero { font-size: var(--pd-text-3xl); line-height: var(--pd-lh-3xl); font-weight: var(--pd-weight-medium); letter-spacing: var(--pd-track-tight); }
+.pd-figure--cheque { font-size: 32px; line-height: 40px; font-weight: var(--pd-weight-medium); }
+.pd-figure--stat, .pd-figure--strip { font-size: var(--pd-text-xl); line-height: var(--pd-lh-xl); font-weight: var(--pd-weight-medium); }
+.pd-figure--sm { font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); }
+.pd-figure--body { font-size: var(--pd-text-md); line-height: var(--pd-lh-md); }
+.pd-figure--small { font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); }

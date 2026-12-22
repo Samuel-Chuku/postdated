@@ -1,0 +1,2 @@
+.pd-democlock { margin: 0; font-family: var(--pd-font-mono); font-size: var(--pd-text-xs); line-height: var(--pd-lh-xs); color: var(--pd-ink-2); }
+.pd-democlock__day { color: var(--pd-ink); }

@@ -6,15 +6,16 @@
     <title>Postdated · try a cheque that can't bounce</title>
     <meta name="description" content="Write a cheque on Stellar testnet, watch the payer's cancel get refused, and cash it early. No wallet needed." />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#E4EBE3" />
+    <meta name="theme-color" content="#efebe2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1a1c21" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
-      // Light unless the visitor chose dark; applied before first paint. Same for the language.
+      // System theme unless the visitor chose one in the footer; applied before first paint.
       (function () {
         var d = document.documentElement;
-        d.dataset.theme = "light";
         try {
-          if (localStorage.getItem("postdated.theme") === "dark") d.dataset.theme = "dark";
+          var t = localStorage.getItem("postdated.theme");
+          if (t === "light" || t === "dark") d.dataset.theme = t;
           var l = localStorage.getItem("postdated.lang");
           if (l) d.lang = l;
         } catch (e) {}

@@ -1,0 +1,34 @@
+{
+  "scaleMaxPct": 110,
+  "rows": [
+    {
+      "id": "factoring",
+      "name": "Invoice factoring",
+      "cost": "1% to 5% per 30 days, about 38% a year at 3%",
+      "yearlyPct": 38,
+      "source": { "label": "NerdWallet", "url": null }
+    },
+    {
+      "id": "fiverr-early-payout",
+      "name": "Fiverr Early Payout, 14-day hold",
+      "cost": "1% of the amount, about 26% a year",
+      "yearlyPct": 26,
+      "source": { "label": "Lilach Bullock", "url": null }
+    },
+    {
+      "id": "earned-wage-advance",
+      "name": "Employer-partnered wage advance",
+      "cost": "3.18 dollar average fee",
+      "yearlyPct": 109.5,
+      "source": { "label": "CFPB", "url": null }
+    },
+    {
+      "id": "postdated",
+      "name": "Postdated Cash now",
+      "cost": "11.44 on 2,000 for 30 days",
+      "yearlyPct": 7,
+      "ours": true,
+      "source": { "label": "our pricing", "url": "https://github.com/Samuel-Chuku/postdated/blob/main/spec/postdated.md" }
+    }
+  ]
+}
