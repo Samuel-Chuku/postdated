@@ -6,7 +6,7 @@ import dep from "../../../deployments/testnet.json" with { type: "json" };
 import { DemoAccounts, Postdated, Status, networkFrom, newDemoSecrets, usdc } from "../src/index.ts";
 
 describe.skipIf(!process.env.POSTDATED_LIVE)("first screen on testnet", () => {
-  it("opens three accounts, writes a cheque, refuses the payer's cancel and cashes it early, then settles it to the pool", { timeout: 360_000 }, async () => {
+  it("opens three accounts, writes a cheque, refuses the payer's cancel and cashes it early, then settles it and pays the saver out", { timeout: 360_000 }, async () => {
     const pd = new Postdated(networkFrom(dep));
     const demo = new DemoAccounts(pd, newDemoSecrets());
     const events: string[] = [];
@@ -48,7 +48,8 @@ describe.skipIf(!process.env.POSTDATED_LIVE)("first screen on testnet", () => {
     // Settle: wait for the demo clock to reach the due date, then the pool collects the face.
     const settling: string[] = [];
     await expect(demo.settle(w.value, (e) => settling.push(e.state))).rejects.toMatchObject({ errorName: "NotDue" });
-    while ((await pd.chainTime()) < Number(due)) await new Promise((r) => setTimeout(r, 3000));
+    // A missed clock read (testnet RPC hiccup) just means another wait.
+    while ((await pd.chainTime().catch(() => 0)) < Number(due)) await new Promise((r) => setTimeout(r, 3000));
     const s = await demo.settle(w.value, (e) => settling.push(e.state));
     console.log(`settled in ${s.hash}, savers gain ${s.gain}`);
     expect(s.holder).toBe("pool");
@@ -61,5 +62,16 @@ describe.skipIf(!process.env.POSTDATED_LIVE)("first screen on testnet", () => {
     // Settling again sends nothing.
     const twice = await demo.settle(w.value, () => {});
     expect(twice.hash).toBe("");
+
+    // The saver takes everything out: more than it put in, since the pool kept the cheque's discount.
+    const put = BigInt(cp.deposit!.amount!);
+    const pos = await pd.saverPosition(demo.address("saver"));
+    expect(pos.value).toBeGreaterThan(put);
+    const out = await demo.withdrawAll(() => {});
+    console.log(`saver put in ${put}, estimated ${pos.value}, took out ${out.amount} in ${out.hash}`);
+    expect(BigInt(out.amount!)).toBeGreaterThanOrEqual(pos.value);
+    expect(await pd.usdcBalance(demo.address("saver"))).toBe(BigInt(out.amount!));
+    expect(await pd.sharesOf(demo.address("saver"))).toBe(0n);
+    expect((await demo.withdrawAll(() => {})).hash).toBe("");
   });
 });

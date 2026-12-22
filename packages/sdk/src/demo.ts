@@ -74,6 +74,22 @@ export interface SettleResult {
   gain?: string;
 }
 
+// ---- Withdraw -----------------------------------------------------------
+// The saver burns all its shares for their value now. Skipped once it holds none.
+export interface WithdrawEvent {
+  state: "running" | "done" | "failed";
+  result?: WithdrawResult;
+  error?: PostdatedError;
+}
+
+export interface WithdrawResult {
+  /** "" when the saver already held no shares (an earlier send landed). */
+  hash: string;
+  shares: string;
+  /** USDC units paid to the saver; unknown when nothing was sent here. */
+  amount?: string;
+}
+
 /** Pool sweeps tried before giving up; each settles up to 20 overdue cheques, oldest first. */
 const SETTLE_SWEEPS = 5;
 
@@ -221,5 +237,27 @@ export class DemoAccounts {
       if (r.value === 0) break;
     }
     throw new PostdatedError("The pool hasn't settled this cheque yet. Try again in a few seconds.", "network");
+  }
+
+  /**
+   * Withdraw everything the saver holds in the pool. Skips the send if it holds no shares.
+   * Reports the step as it starts and lands; throws after reporting a failure.
+   */
+  async withdrawAll(onEvent: (e: WithdrawEvent) => void): Promise<WithdrawResult> {
+    onEvent({ state: "running" });
+    try {
+      const { saver } = this.keys;
+      const shares = await this.pd.sharesOf(saver.publicKey());
+      const result: WithdrawResult =
+        shares > 0n
+          ? await this.pd.withdraw(saver, shares).then((r) => ({ hash: r.hash, shares: shares.toString(), amount: r.value.toString() }))
+          : { hash: "", shares: "0" };
+      onEvent({ state: "done", result });
+      return result;
+    } catch (e) {
+      const error = toPostdatedError("pool", e);
+      onEvent({ state: "failed", error });
+      throw error;
+    }
   }
 }

@@ -315,6 +315,16 @@ export class Postdated {
     return BigInt(await this.read("pool", () => this.pool().shares({ saver })));
   }
 
+  /**
+   * What a saver's shares are worth right now, and their slice of the pool. An estimate: the pool
+   * settles overdue cheques before paying out, so a withdrawal can pay slightly more.
+   */
+  async saverPosition(saver: string): Promise<{ shares: bigint; value: bigint; totalShares: bigint }> {
+    const [shares, state] = await Promise.all([this.sharesOf(saver), this.poolState()]);
+    const total = BigInt(state.total_shares);
+    return { shares, totalShares: total, value: total > 0n ? (shares * BigInt(state.value)) / total : 0n };
+  }
+
   /** Put `amount` into the pool for shares at the current share price. Returns the shares minted. */
   async deposit(saver: Keypair, amount: bigint): Promise<Sent<bigint>> {
     const r = await this.invoke("pool", () => this.pool(saver).deposit({ saver: saver.publicKey(), amount }));
