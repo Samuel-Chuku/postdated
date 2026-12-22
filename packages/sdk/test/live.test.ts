@@ -84,5 +84,9 @@ describe.skipIf(!process.env.POSTDATED_LIVE)("first screen on testnet", () => {
     for (const r of all) expect(r.writeTx).toMatch(/^[0-9a-f]{64}$/);
     const settled = await pd.cheques.recent({ state: "settled", limit: 3 });
     expect(settled.every((r) => r.cheque.status === Status.Settled)).toBe(true);
+    for (const r of settled) expect(r.closeTx).toMatch(/^[0-9a-f]{64}$/);
+    for (const r of all) expect(r.writtenAt).toBeGreaterThan(1_700_000_000);
+    // The try page's cheques are cashed early, so recent settled ones carry the pool's price.
+    expect(settled.some((r) => r.soldFor !== undefined && r.soldFor < r.cheque.amount)).toBe(true);
   });
 });

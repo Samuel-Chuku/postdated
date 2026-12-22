@@ -385,13 +385,28 @@ export class Postdated {
     try {
       const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
       const startLedger = Math.max(health.oldestLedger, health.latestLedger - sinceLedgers);
-      const filters = [{ type: "contract" as const, contractIds: [this.net.contracts.cheque], topics: [[WRITTEN_TOPIC, "*"]] }];
-      const written = new Map<bigint, { writeTx: string; ledger: number }>();
+      const { cheque, pool } = this.net.contracts;
+      const filters = [
+        { type: "contract" as const, contractIds: [cheque], topics: [[topic("written"), "*"], [topic("settled"), "*"], [topic("released"), "*"]] },
+        { type: "contract" as const, contractIds: [pool], topics: [[topic("cashed"), "*"]] },
+      ];
+      const seen = new Map<bigint, Omit<RecentCheque, "cheque">>();
+      const get = (id: bigint) => seen.get(id);
       let page = await withTimeout(this.server.getEvents({ startLedger, filters, limit: 200 }), RPC_TIMEOUT_MS, "cheque events read");
       for (let n = 1; ; n++) {
         for (const e of page.events) {
+          const name = String(scValToNative(e.topic[0]!));
           const id = BigInt(scValToNative(e.topic[1]!) as bigint);
-          written.set(id, { writeTx: e.txHash, ledger: e.ledger });
+          const from = e.contractId?.contractId();
+          if (from === cheque && name === "written") {
+            const v = scValToNative(e.value) as { holder?: string };
+            seen.set(id, { writeTx: e.txHash, ledger: e.ledger, writtenAt: Math.floor(Date.parse(e.ledgerClosedAt) / 1000), payee: v?.holder ?? "" });
+          } else if (get(id) && from === cheque && (name === "settled" || name === "released")) {
+            get(id)!.closeTx = e.txHash;
+          } else if (get(id) && from === pool && name === "cashed") {
+            const v = scValToNative(e.value) as { price?: bigint };
+            if (v?.price !== undefined) get(id)!.soldFor = BigInt(v.price);
+          }
         }
         // The RPC scans a limited ledger range per call, so a short page isn't the end: follow the
         // cursor (its high 32 bits are the ledger) until it reaches the latest ledger.
@@ -399,13 +414,13 @@ export class Postdated {
         if (!page.cursor || at >= page.latestLedger || n >= RECENT_PAGES) break;
         page = await withTimeout(this.server.getEvents({ cursor: page.cursor, filters, limit: 200 }), RPC_TIMEOUT_MS, "cheque events read");
       }
-      const newest = [...written.entries()].sort(([a], [b]) => (a > b ? -1 : a < b ? 1 : 0)).slice(0, limit * 3);
+      const newest = [...seen.entries()].sort(([a], [b]) => (a > b ? -1 : a < b ? 1 : 0)).slice(0, limit * 3);
       const out: RecentCheque[] = [];
       for (let i = 0; i < newest.length && out.length < limit; i += limit) {
         const batch = newest.slice(i, i + limit);
         const cheques = await Promise.all(batch.map(([id]) => this.getCheque(id)));
-        cheques.forEach((cheque, j) => {
-          if (out.length < limit && matches(cheque.status, state)) out.push({ cheque, ...batch[j]![1] });
+        cheques.forEach((c, j) => {
+          if (out.length < limit && matches(c, state, pool)) out.push({ cheque: c, ...batch[j]![1] });
         });
       }
       return out;
@@ -415,13 +430,13 @@ export class Postdated {
   }
 }
 
-/** The `written` event's first topic, as the RPC filter wants it. */
-const WRITTEN_TOPIC = nativeToScVal("written", { type: "symbol" }).toXDR("base64");
+/** An event's first topic, as the RPC filter wants it. */
+const topic = (name: string) => nativeToScVal(name, { type: "symbol" }).toXDR("base64");
 /** About a day of testnet ledgers (5 s each), clamped to the RPC's retention window. */
 const RECENT_WINDOW_LEDGERS = 17_280;
 const RECENT_PAGES = 12;
 
-export type ChequeState = "open" | "settled" | "released" | "any";
+export type ChequeState = "open" | "held" | "settled" | "released" | "any";
 
 export interface RecentOptions {
   state?: ChequeState;
@@ -435,11 +450,30 @@ export interface RecentCheque {
   /** The transaction that wrote it: what the Cheque's MICR line links to. */
   writeTx: string;
   ledger: number;
+  /** Unix seconds of the ledger that wrote it. */
+  writtenAt: number;
+  /** Who it was written to. The holder may since be the pool. */
+  payee: string;
+  /** The settle or release transaction, once there is one. */
+  closeTx?: string;
+  /** What the pool paid the holder, if it was cashed early. */
+  soldFor?: bigint;
 }
 
-function matches(status: Status, state: ChequeState): boolean {
-  if (state === "any") return true;
-  return status === { open: Status.Open, settled: Status.Settled, released: Status.Released }[state];
+/** "open" is open with a person as holder; "held" is open with the pool as holder. */
+function matches(c: Cheque, state: ChequeState, pool: string): boolean {
+  switch (state) {
+    case "any":
+      return true;
+    case "open":
+      return c.status === Status.Open && c.holder !== pool;
+    case "held":
+      return c.status === Status.Open && c.holder === pool;
+    case "settled":
+      return c.status === Status.Settled;
+    case "released":
+      return c.status === Status.Released;
+  }
 }
 
 export interface Quote {
