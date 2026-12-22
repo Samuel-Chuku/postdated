@@ -50,7 +50,7 @@ const submissionProofs = proofs.claims
   .join("\n");
 
 const tryClaims = JSON.stringify(
-  proofs.claims.filter((c) => c.surfaces.includes("try")).map(({ id, claim, evidence }) => ({ id, claim, evidence })),
+  proofs.claims.filter((c) => c.surfaces.includes("try")).map(({ id, claim, command, evidence }) => ({ id, claim, command, evidence })),
   null,
   2,
 ) + "\n";

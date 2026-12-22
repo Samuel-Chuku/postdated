@@ -2,6 +2,7 @@
   {
     "id": "money-locked",
     "claim": "A cheque's USDC is locked on chain the moment it is written",
+    "command": "cargo test -p postdated-acceptance write_locks_the_exact_amount",
     "evidence": {
       "test": "write_locks_the_exact_amount_and_numbers_cheques_from_one"
     }
@@ -9,6 +10,7 @@
   {
     "id": "payer-cannot-cancel",
     "claim": "The payer can't cancel a cheque; only its holder can release it",
+    "command": "cargo test -p postdated-acceptance payer_cannot_cancel_a_cheque",
     "evidence": {
       "test": "payer_cannot_cancel_a_cheque"
     }
@@ -16,6 +18,7 @@
   {
     "id": "cash-now-price",
     "claim": "A 2,000 USDC cheque due in 30 days cashes for 1,988.56 at 7% a year",
+    "command": "cargo test -p postdated-acceptance quote_matches_the_spec_test_vector",
     "evidence": {
       "test": "quote_matches_the_spec_test_vector"
     }
@@ -23,6 +26,7 @@
   {
     "id": "guardian-refuses",
     "claim": "The pool refuses to put money into a Blend pool that is on ice, even when the guardian asks",
+    "command": "cargo test -p postdated-acceptance parking_in_a_venue_that_is_on_ice_is_refused",
     "evidence": {
       "test": "parking_in_a_venue_that_is_on_ice_is_refused"
     }
@@ -30,11 +34,13 @@
   {
     "id": "guardian-exits",
     "claim": "On testnet, the guardian pulled the pool's cash out of Blend within one ledger of the pool going on ice",
+    "command": "just demo-guardian",
     "evidence": {}
   },
   {
     "id": "bank-withdrawal",
     "claim": "Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24)",
+    "command": "pnpm --filter @postdated/e2e test:anchor",
     "evidence": {}
   }
 ]
