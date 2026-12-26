@@ -1,0 +1,24 @@
+/* /cheques (S1): a main column beside the drawer. */
+.pd-chq { min-height: 100vh; }
+.pd-chq p { margin: 0; }
+.pd-chq__layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 460px; align-items: start; }
+.pd-chq__main { display: flex; flex-direction: column; gap: var(--pd-6); width: 100%; max-width: calc(820px + 96px); margin: 0 auto; padding: 40px 48px 96px; }
+.pd-chq__main > .pd-live { margin-bottom: calc(-1 * var(--pd-3)); }
+.pd-chq__sel, .pd-chq__remit, .pd-chq__missing { display: flex; flex-direction: column; gap: var(--pd-5); }
+.pd-chq__remit p { font-size: 15px; line-height: 22px; color: var(--pd-ink-2); }
+.pd-chq__titlerow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--pd-3); }
+.pd-chq__drawertitle { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
+.pd-chq__steps { font-size: 13px; color: var(--pd-ink-3); }
+.pd-chq__facts { margin: 0; }
+.pd-chq__fact { display: flex; justify-content: space-between; align-items: center; gap: var(--pd-4); min-height: 40px; border-bottom: var(--pd-hair); }
+.pd-chq__fact dt { font-size: 15px; color: var(--pd-ink-2); }
+.pd-chq__fact dd { display: flex; flex-direction: column; align-items: flex-end; margin: 0; padding: 4px 0; }
+.pd-chq__factnote { font-size: 12px; line-height: 16px; color: var(--pd-ink-3); }
+.pd-chq__sentence { font-size: 15px; line-height: 22px; color: var(--pd-ink); }
+.pd-chq__note, .pd-chq__reading { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
+.pd-chq__actions { display: flex; flex-direction: column; gap: var(--pd-3); }
+.pd-chq__confirm { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
+@media (max-width: 1023px) {
+  .pd-chq__layout { grid-template-columns: 1fr; }
+  .pd-chq__main { padding: 24px var(--pd-gutter) 64px; }
+}

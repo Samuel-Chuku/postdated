@@ -30,6 +30,8 @@ export interface ChequeProps {
   soldFor?: bigint;
   /** Not on chain: drawn as a Draft, the MICR line says SPECIMEN and the intended state. */
   specimen?: boolean;
+  /** Link the cheque number to its page (/cheques/:id). */
+  linkNumber?: boolean;
 }
 
 const STATE_WORD: Record<ChequeState, string> = {
@@ -156,7 +158,8 @@ function Micr(p: ChequeProps & { look: ChequeState; no?: string }) {
     <p className="pd-cheque__micr">
       <span className="pd-cheque__micrids">
         <span>
-          <span className="pd-cheque__micrlabel">CHEQUE</span> {p.no ?? "—"}
+          <span className="pd-cheque__micrlabel">CHEQUE</span>{" "}
+          {p.linkNumber && p.no && p.number !== undefined ? <a href={`/cheques/${String(p.number)}`}>{p.no}</a> : (p.no ?? "—")}
         </span>
         <span aria-hidden="true">·</span>
         <span>

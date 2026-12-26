@@ -19,6 +19,7 @@ import { useUiText } from "../ui/text.tsx";
 import { LANGS, useI18n, type Key } from "../i18n/index.tsx";
 import { net } from "../lib/net.ts";
 import { CHEQUE_AMOUNT, CHEQUE_DAYS, STEP_IDS, useTry, type Run, type StepId } from "./useTry.ts";
+import { storyRows } from "./story.ts";
 import "./try.css";
 
 /** An SDK message as a sentence: capital first, full stop last. */
@@ -358,46 +359,7 @@ export function TryPage() {
 
   // ---- the story so far ----------------------------------------------------------------------------
   const settledTo = session.settled?.holder === "receiver" ? names.receiver : t("names.poolThe");
-  const story: (StoryRow & { at: number })[] = (session.receipts ?? []).map((r, i) => {
-    const amount = r.amount ? fig(BigInt(r.amount)) : "";
-    const row = (k: string, vars: Record<string, string | number> = {}) => ({
-      key: `${r.kind}-${i}`,
-      at: r.at,
-      mark: "done" as const,
-      title: t(`story.${k}.title` as Key, vars),
-      text: t(`story.${k}.text` as Key, vars),
-      tx: r.hash || undefined,
-    });
-    switch (r.kind) {
-      case "fund":
-        return row("fund");
-      case "open":
-        return row("open");
-      case "claim-payer":
-        return row("claimPayer", { amount });
-      case "claim-saver":
-        return row("claimSaver", { amount });
-      case "write":
-        return row("write", { id: r.id ?? "", amount, due: dueDay });
-      case "deposit":
-        return row("deposit", { amount });
-      case "cash":
-        return row("cash", { id: r.id ?? "", amount });
-      case "settle":
-        return row("settle", { id: r.id ?? "", amount, who: settledTo, due: dueDay });
-      case "withdraw":
-        return row("withdraw", { amount });
-      case "ice":
-        return row("ice");
-      case "unpark":
-        return row("unpark", { amount });
-    }
-  });
-  if (session.refusal)
-    story.push({ key: "refused-cancel", at: session.refusal.at, mark: "refused", title: t("story.cancel.title"), text: t("story.cancel.text"), chip: t("story.nothing") });
-  if (session.guardian?.refusal)
-    story.push({ key: "refused-park", at: session.guardian.refusal.at, mark: "refused", title: t("story.park.title"), text: t("story.park.text"), chip: t("story.nothing") });
-  story.sort((a, b) => a.at - b.at);
+  const story = storyRows(session, t, fig, dueDay, names.receiver);
   // Sub-steps still running land as waiting rows, then turn into the receipts above.
   const waiting = (label: string, k: string): StoryRow & { at: number } => ({ key: `wait-${k}`, at: Date.now(), mark: "waiting", title: label, text: t("notice.pending") });
   if (s.setupRunning)
@@ -464,6 +426,7 @@ export function TryPage() {
             writeTx={cheque?.hash}
             closeTx={session.settled?.hash || undefined}
             soldFor={soldFor}
+            linkNumber
           />
           {cheque && (chequeState === "locked" || chequeState === "held" || chequeState === "paid") && (
             <MaturityRail

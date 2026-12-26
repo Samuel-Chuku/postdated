@@ -1,0 +1,34 @@
+/* App bar (S1), role switch, live line and stat sentence. */
+.pd-appbar { position: relative; z-index: 10; display: flex; align-items: center; gap: var(--pd-6); height: 64px; padding: 0 24px; }
+.pd-appbar__switch { display: flex; }
+.pd-appbar__env { padding: 5px 10px; border-radius: 6px; font-family: var(--pd-mono); font-size: 12px; line-height: 14px; white-space: nowrap; color: var(--pd-on-field); background: color-mix(in oklab, var(--pd-signal) 22%, transparent); }
+.pd-appbar__right { display: flex; align-items: center; gap: var(--pd-4); margin-left: auto; }
+.pd-appbar__band { height: 120px; margin-bottom: -120px; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+.pd-appbar__phone { display: none; }
+
+.pd-roles { display: inline-flex; gap: 2px; padding: 4px; border-radius: 10px; background: color-mix(in oklab, var(--pd-field-deep) 80%, transparent); }
+.pd-roles__seg { height: 36px; padding: 0 16px; border: 0; border-radius: 7px; background: none; cursor: pointer; font: 500 14px/1 var(--pd-font); color: var(--pd-on-field-2); }
+.pd-roles__seg.is-on { background: var(--pd-on-field); color: var(--pd-field); font-weight: 600; }
+.pd-roles__seg:focus-visible { outline: 2px solid var(--pd-signal); outline-offset: 2px; }
+
+.pd-live { display: inline-flex; align-items: center; margin: 0; font-family: var(--pd-mono); font-size: 12px; line-height: 16px; color: var(--pd-ink-2); }
+.pd-live::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--pd-ink-3); }
+.pd-live.is-live::before { background: var(--pd-ok-ink); animation: pd-breathe 2.4s ease-out infinite; box-shadow: 0 0 0 0 color-mix(in oklab, var(--pd-ok-ink) 50%, transparent); }
+@keyframes pd-breathe { 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+.pd-stat { max-width: 700px; margin: 0; font-size: 30px; line-height: 42px; font-weight: 500; letter-spacing: -0.02em; color: var(--pd-ink-2); }
+.pd-stat.is-reading { color: var(--pd-ink-3); }
+.pd-stat__fig { font-weight: 600; color: var(--pd-ink); font-variant-numeric: lining-nums tabular-nums; }
+.pd-stat__fig.is-locked { color: var(--pd-lock); }
+
+@media (max-width: 1023px) {
+  .pd-appbar__switch { display: none; }
+  .pd-appbar__phone { display: flex; position: relative; z-index: 10; padding: var(--pd-3) var(--pd-gutter) 0; overflow-x: auto; }
+  .pd-appbar__phone .pd-roles { background: var(--pd-field); }
+}
+@media (max-width: 719px) {
+  .pd-appbar { gap: var(--pd-3); padding: 0 var(--pd-gutter); }
+  .pd-appbar__right .pd-btn-wrap, .pd-appbar__right .pd-lang { display: none; }
+  .pd-stat { font-size: 24px; line-height: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { .pd-live.is-live::before { animation: none; } }
