@@ -15,7 +15,7 @@ ONE_PARAGRAPH_PITCH
 - A cheque pays exactly once, to whoever holds it on the due date (`settle_pays_the_current_holder_exactly_once`)
 - A saver who joins half-way through can't take the gain earned before they joined (`late_depositor_does_not_capture_earlier_accrual`)
 - The pool refuses to put money into a Blend pool that is on ice, even when the guardian asks (`parking_in_a_venue_that_is_on_ice_is_refused`)
-- On testnet, the guardian pulled the pool's cash out of Blend within one ledger of the pool going on ice ([tx 997544f7…](https://stellar.expert/explorer/testnet/tx/997544f75b14f11fe4abf582657c4285330f1126e98bd6a891375df7eb46ce6c))
+- On testnet, the guardian pulled the pool's cash out of Blend within one ledger of the pool going on ice ([tx f6e61c8f…](https://stellar.expert/explorer/testnet/tx/f6e61c8f1561b40b04434121aebf7fa37afeac1f81b1721008d01722ec628316))
 - Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24) (pending)
 - The whole life of a cheque runs on testnet: write, refused cancel, cash now, settle, saver withdraws ([docs/demo-trace.json](docs/demo-trace.json))
 - At least 300 contract tests, each named for the attack it refuses (pending)
