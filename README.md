@@ -32,7 +32,7 @@ HOW_IT_WORKS
 | Across 300 random actions, the cheque contract always holds exactly the sum of open cheques | `cargo test -p postdated-acceptance balance_equals_open_cheques` | `balance_equals_open_cheques_over_random_actions` |
 | A saver who joins half-way through can't take the gain earned before they joined | `cargo test -p postdated-acceptance late_depositor_does_not_capture_earlier_accrual` | `late_depositor_does_not_capture_earlier_accrual` |
 | The pool refuses to put money into a Blend pool that is on ice, even when the guardian asks | `cargo test -p postdated-acceptance parking_in_a_venue_that_is_on_ice_is_refused` | `parking_in_a_venue_that_is_on_ice_is_refused` |
-| On testnet, the guardian pulled the pool's cash out of Blend within one ledger of the pool going on ice | `just demo-guardian` | pending |
+| On testnet, the guardian pulled the pool's cash out of Blend within one ledger of the pool going on ice | `just demo-guardian` | [tx 997544f7…](https://stellar.expert/explorer/testnet/tx/997544f75b14f11fe4abf582657c4285330f1126e98bd6a891375df7eb46ce6c) |
 | Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24) | `pnpm --filter @postdated/e2e test:anchor` | pending |
 | The whole life of a cheque runs on testnet: write, refused cancel, cash now, settle, saver withdraws | `pnpm --filter @postdated/e2e test:testnet` | [docs/demo-trace.json](docs/demo-trace.json) |
 | At least 300 contract tests, each named for the attack it refuses | `cargo test --workspace -- --list | grep -c ': test'` | pending |

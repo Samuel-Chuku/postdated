@@ -35,7 +35,9 @@
     "id": "guardian-exits",
     "claim": "On testnet, the guardian pulled the pool's cash out of Blend within one ledger of the pool going on ice",
     "command": "just demo-guardian",
-    "evidence": {}
+    "evidence": {
+      "tx": "997544f75b14f11fe4abf582657c4285330f1126e98bd6a891375df7eb46ce6c"
+    }
   },
   {
     "id": "bank-withdrawal",
