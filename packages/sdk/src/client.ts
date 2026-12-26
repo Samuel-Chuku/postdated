@@ -18,6 +18,7 @@ import {
 import { Client as ChequeClient, Status, type Cheque } from "../../bindings/cheque/src/index.ts";
 import { Client as PoolClient, type PoolState } from "../../bindings/pool/src/index.ts";
 import { Client as TapClient } from "../../bindings/tap/src/index.ts";
+import { Client as VenueClient } from "../../bindings/venue/src/index.ts";
 import { PostdatedError, errorFromName, toPostdatedError, type ContractName } from "./errors.ts";
 import type { Network } from "./network.ts";
 
@@ -56,19 +57,21 @@ export class Postdated {
 
   // ---- contract clients -------------------------------------------------
 
-  private options(contractId: string, signer?: Keypair) {
+  /** `as` simulates on behalf of an address without its key: for refusals only, never for sending. */
+  private options(contractId: string, signer?: Keypair, as?: string) {
     return {
       contractId,
       networkPassphrase: this.net.passphrase,
       rpcUrl: this.net.rpcUrl,
       allowHttp: this.net.rpcUrl.startsWith("http://"),
-      publicKey: signer?.publicKey(),
+      publicKey: signer?.publicKey() ?? as,
       ...(signer ? sc.basicNodeSigner(signer, this.net.passphrase) : {}),
     };
   }
   cheque = (signer?: Keypair) => new ChequeClient(this.options(this.net.contracts.cheque, signer));
   pool = (signer?: Keypair) => new PoolClient(this.options(this.net.contracts.pool, signer));
   tap = (signer?: Keypair) => new TapClient(this.options(this.net.contracts.tap, signer));
+  venue = (signer?: Keypair) => new VenueClient(this.options(this.net.contracts.venue, signer));
 
   /** Simulate, refuse early on a contract error, sign, send and wait for the result. */
   private async invoke<T>(contract: ContractName, build: () => Promise<sc.AssembledTransaction<T>>): Promise<Sent<Unwrapped<T>>> {
@@ -183,6 +186,12 @@ export class Postdated {
   async poolRateBps(): Promise<number> {
     const c = await this.read("pool", () => this.pool().config());
     return Number(c.rate_bps);
+  }
+
+  /** The pool's terms: rate on new cheques, the fee's share of each discount, and the venue cap, in bps. */
+  async poolTerms(): Promise<{ rateBps: number; feeBps: number; maxVenueBps: number; guardian: string }> {
+    const c = await this.read("pool", () => this.pool().config());
+    return { rateBps: Number(c.rate_bps), feeBps: Number(c.fee_bps), maxVenueBps: Number(c.max_venue_bps), guardian: c.guardian };
   }
 
   async getCheque(id: bigint): Promise<Cheque> {
@@ -372,6 +381,77 @@ export class Postdated {
     return { hash: r.hash, value: BigInt(r.value) };
   }
 
+  // ---- the venue and the guardian -----------------------------------------
+
+  /** The venue's Blend pool status: 0 and 1 active, 2 and 3 on ice, 4 and 5 frozen, 6 setup. */
+  async venueStatus(): Promise<number> {
+    const c = await this.read("venue", () => this.venue().get_config());
+    return Number(c.status);
+  }
+
+  /** Borrowed over supplied for the pool's asset in the venue, 0 to 1. A mock venue lends nothing, so 0. */
+  async venueUtilisation(): Promise<number> {
+    const r = await this.read("venue", () => this.venue().get_reserve({ asset: this.net.usdc.contract }));
+    const supplied = BigInt(r.data.b_supply) * BigInt(r.data.b_rate);
+    if (supplied <= 0n) return 0;
+    return Number((BigInt(r.data.d_supply) * BigInt(r.data.d_rate) * 1_000_000n) / supplied) / 1_000_000;
+  }
+
+  /** The address the pool accepts park calls from. */
+  async poolGuardian(): Promise<string> {
+    const c = await this.read("pool", () => this.pool().config());
+    return c.guardian;
+  }
+
+  /** Guardian only: supply `amount` of the pool's spare cash to the venue while it is active. */
+  async park(guardian: Keypair, amount: bigint): Promise<Sent<void>> {
+    return this.invoke("pool", () => this.pool(guardian).park({ caller: guardian.publicKey(), amount }));
+  }
+
+  /** Pull up to `amount` back from the venue. The guardian any time; anyone once the venue isn't active. */
+  async unpark(caller: Keypair, amount: bigint): Promise<Sent<bigint>> {
+    const r = await this.invoke("pool", () => this.pool(caller).unpark({ caller: caller.publicKey(), amount }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /**
+   * Ask the live pool whether the guardian at `guardian` could park `amount` now, without its key and
+   * without sending anything. Returns the refusal (VenueNotActive while the venue is on ice), or undefined.
+   */
+  async parkRefusal(guardian: string, amount: bigint): Promise<PostdatedError | undefined> {
+    return this.refusal("pool", () => new PoolClient(this.options(this.net.contracts.pool, undefined, guardian)).park({ caller: guardian, amount }));
+  }
+
+  /** Venue admin only (the mock venue on testnet): set the Blend pool status. */
+  async setVenueStatus(admin: Keypair, status: number): Promise<Sent<void>> {
+    const r = await this.invoke("venue", () => this.venue(admin).set_status({ status }));
+    return { hash: r.hash, value: undefined };
+  }
+
+  /** The pool's park and unpark events, newest first: what the guardian (or anyone) moved, and when. */
+  async venueMoves({ limit = 20, sinceLedgers = RECENT_WINDOW_LEDGERS }: { limit?: number; sinceLedgers?: number } = {}): Promise<VenueMove[]> {
+    try {
+      const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
+      const startLedger = Math.max(health.oldestLedger, health.latestLedger - sinceLedgers);
+      const filters = [{ type: "contract" as const, contractIds: [this.net.contracts.pool], topics: [[topic("parked")], [topic("unparked")]] }];
+      const out: VenueMove[] = [];
+      let page = await withTimeout(this.server.getEvents({ startLedger, filters, limit: 200 }), RPC_TIMEOUT_MS, "pool events read");
+      for (let n = 1; ; n++) {
+        for (const e of page.events) {
+          const v = scValToNative(e.value) as { amount?: bigint; by_guardian?: boolean };
+          const kind = String(scValToNative(e.topic[0]!)) === "parked" ? "park" : "unpark";
+          out.push({ kind, amount: BigInt(v?.amount ?? 0), byGuardian: kind === "park" || !!v?.by_guardian, tx: e.txHash, ledger: e.ledger, at: Math.floor(Date.parse(e.ledgerClosedAt) / 1000) });
+        }
+        const at = Number(BigInt(page.cursor.split("-")[0] ?? "0") >> 32n);
+        if (!page.cursor || at >= page.latestLedger || n >= RECENT_PAGES) break;
+        page = await withTimeout(this.server.getEvents({ cursor: page.cursor, filters, limit: 200 }), RPC_TIMEOUT_MS, "pool events read");
+      }
+      return out.sort((a, b) => b.ledger - a.ledger).slice(0, limit);
+    } catch (e) {
+      throw toPostdatedError("pool", e);
+    }
+  }
+
   // ---- recent cheques ---------------------------------------------------
 
   /** Recent cheques, newest first, as `pd.cheques.recent({ state: "open" })`. */
@@ -474,6 +554,24 @@ function matches(c: Cheque, state: ChequeState, pool: string): boolean {
     case "released":
       return c.status === Status.Released;
   }
+}
+
+export interface VenueMove {
+  kind: "park" | "unpark";
+  amount: bigint;
+  /** False when someone other than the guardian pulled cash out of an unhealthy venue. */
+  byGuardian: boolean;
+  tx: string;
+  ledger: number;
+  /** Unix seconds of the ledger. */
+  at: number;
+}
+
+/** Blend v2 statuses 0 and 1 are active. */
+export const venueActive = (status: number) => status <= 1;
+/** "active", "ice" (2 and 3), "frozen" (4 and 5) or "setup" (6). */
+export function venueState(status: number): "active" | "ice" | "frozen" | "setup" {
+  return status <= 1 ? "active" : status <= 3 ? "ice" : status <= 5 ? "frozen" : "setup";
 }
 
 export interface Quote {

@@ -4,8 +4,9 @@
 import { ChequeError } from "../../bindings/cheque/src/index.ts";
 import { PoolError } from "../../bindings/pool/src/index.ts";
 import { TapError } from "../../bindings/tap/src/index.ts";
+import { MockVenueError } from "../../bindings/venue/src/index.ts";
 
-export type ContractName = "cheque" | "pool" | "tap";
+export type ContractName = "cheque" | "pool" | "tap" | "venue";
 
 // Generated from the contracts' wasm, so the names can't drift from the spec.
 const fromBinding = (table: Record<number, { message: string }>) =>
@@ -15,6 +16,7 @@ const NAMES: Record<ContractName, Record<number, string>> = {
   cheque: fromBinding(ChequeError),
   pool: fromBinding(PoolError),
   tap: fromBinding(TapError),
+  venue: fromBinding(MockVenueError),
 };
 
 const REASONS: Record<string, string> = {
@@ -36,6 +38,9 @@ const REASONS: Record<string, string> = {
   "pool.InsufficientLiquidity": "The pool doesn't have enough cash for this right now.",
   "pool.VenueNotActive": "The Blend pool isn't active, so the pool refuses to put money into it.",
   "pool.Paused": "The pool is paused. Withdrawals still work.",
+  "pool.NotGuardian": "Only the guardian can put the pool's cash into Blend.",
+  "pool.VenueCapExceeded": "That would put more than the pool's limit into Blend.",
+  "pool.VenueHealthy": "The Blend pool is active, so only the guardian can pull cash out of it.",
 };
 
 export class PostdatedError extends Error {
