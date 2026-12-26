@@ -1,0 +1,14 @@
+# On the VPS: no host port. The container joins the shared Caddy's network as "postdated-services",
+# and Caddy serves it over HTTPS. Use with: docker compose -f compose.yml -f compose.ahead.yml up -d --build
+services:
+  services:
+    container_name: postdated-services
+    ports: !reset []
+    mem_limit: 256m
+    networks:
+      default:
+        aliases: [postdated-services]
+networks:
+  default:
+    name: relayer_default
+    external: true

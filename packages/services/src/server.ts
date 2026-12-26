@@ -36,7 +36,7 @@ export function server(cfg: Config, guardian: Guardian | undefined, admin: DemoA
         const body = await readBody(req);
         const wanted = (body as { status?: unknown } | undefined)?.status;
         if (wanted !== "ice" && wanted !== "active") return send(res, 400, { error: 'status must be "ice" or "active"' });
-        const wait = admin.limit.take(clientIp(cfg, req), Date.now());
+        const wait = admin.limit.take(clientIp(cfg.trustProxy, req), Date.now());
         if (wait > 0) {
           res.setHeader("retry-after", String(Math.ceil(wait / 1000)));
           return send(res, 429, { error: "One change every 30 seconds.", retryAfter: Math.ceil(wait / 1000) });
@@ -75,9 +75,14 @@ function readBody(req: IncomingMessage): Promise<unknown> {
   });
 }
 
-function clientIp(cfg: Config, req: IncomingMessage): string {
-  const fwd = cfg.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0]!.trim() : "";
-  return fwd || req.socket.remoteAddress || "unknown";
+/**
+ * The visitor's address for rate limiting. Behind the reverse proxy (TRUST_PROXY=1) it's X-Real-IP, which the
+ * proxy overwrites with the address it saw. Never X-Forwarded-For: the proxy appends to it, so a visitor
+ * controls its first entry and could dodge the limit by sending a new one each time.
+ */
+export function clientIp(trustProxy: boolean, req: Pick<IncomingMessage, "headers" | "socket">): string {
+  const real = trustProxy ? String(req.headers["x-real-ip"] ?? "").trim() : "";
+  return real || req.socket.remoteAddress || "unknown";
 }
 
 function cors(cfg: Config, req: IncomingMessage, res: ServerResponse) {
