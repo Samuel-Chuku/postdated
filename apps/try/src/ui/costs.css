@@ -1,0 +1,23 @@
+/* Cost table: alternatives in engraving lines, Postdated solid accent (not apricot: these aren't locked cheques). */
+.pd-costs { width: 100%; border-collapse: collapse; margin-top: var(--pd-3); }
+.pd-costs tr { border-bottom: var(--pd-hair); }
+.pd-costs tr:first-child { border-top: var(--pd-hair); }
+.pd-costs th, .pd-costs td { height: 64px; padding: var(--pd-2) 0; vertical-align: middle; text-align: left; font-weight: 400; }
+.pd-costs th { width: 34%; padding-right: var(--pd-6); }
+.pd-costs__name { display: block; font-size: 16px; line-height: 22px; font-weight: 600; }
+.pd-costs__cost { display: block; font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
+.pd-costs__barcell { padding-right: var(--pd-6) !important; }
+.pd-costs__bar { display: block; max-width: 420px; height: 12px; border-radius: 3px; border: 1px solid var(--pd-ink-3); background: repeating-linear-gradient(-28deg, var(--pd-ink-3) 0 1px, transparent 1px 4px); }
+.is-ours .pd-costs__bar { border-color: var(--pd-accent-text); background: var(--pd-accent-text); }
+.pd-costs__pct { width: 120px; text-align: right !important; padding-right: var(--pd-6) !important; font-size: 24px; line-height: 30px; font-weight: 600; white-space: nowrap; }
+.pd-costs__src { width: 130px; font-size: 13px; line-height: 18px; }
+.pd-costs__src a { color: var(--pd-accent-text); }
+@media (max-width: 719px) {
+  .pd-costs, .pd-costs tbody { display: block; }
+  .pd-costs tr { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name pct" "bar bar" "src src"; gap: var(--pd-1) var(--pd-3); padding: var(--pd-3) 0; }
+  .pd-costs th, .pd-costs td { height: auto; padding: 0 !important; width: auto; }
+  .pd-costs th { grid-area: name; }
+  .pd-costs__pct { grid-area: pct; font-size: 20px; }
+  .pd-costs__barcell { grid-area: bar; }
+  .pd-costs__src { grid-area: src; }
+}

@@ -357,7 +357,7 @@ export function TryPage() {
   const card = cards[current]();
 
   // ---- the story so far ----------------------------------------------------------------------------
-  const settledTo = session.settled?.holder === "receiver" ? names.receiver : names.pool;
+  const settledTo = session.settled?.holder === "receiver" ? names.receiver : t("names.poolThe");
   const story: (StoryRow & { at: number })[] = (session.receipts ?? []).map((r, i) => {
     const amount = r.amount ? fig(BigInt(r.amount)) : "";
     const row = (k: string, vars: Record<string, string | number> = {}) => ({

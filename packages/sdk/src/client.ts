@@ -486,6 +486,7 @@ export class Postdated {
           } else if (get(id) && from === pool && name === "cashed") {
             const v = scValToNative(e.value) as { price?: bigint };
             if (v?.price !== undefined) get(id)!.soldFor = BigInt(v.price);
+            get(id)!.cashTx = e.txHash;
           }
         }
         // The RPC scans a limited ledger range per call, so a short page isn't the end: follow the
@@ -538,6 +539,8 @@ export interface RecentCheque {
   closeTx?: string;
   /** What the pool paid the holder, if it was cashed early. */
   soldFor?: bigint;
+  /** The Cash now transaction, if it was cashed early. */
+  cashTx?: string;
 }
 
 /** "open" is open with a person as holder; "held" is open with the pool as holder. */
