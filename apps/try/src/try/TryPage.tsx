@@ -11,6 +11,8 @@ import { Ledger, type LedgerRow } from "../ui/Ledger.tsx";
 import { MaturityRail } from "../ui/MaturityRail.tsx";
 import { Notice } from "../ui/Notice.tsx";
 import { Script, type ScriptStep } from "../ui/Script.tsx";
+import { VenuePanel } from "../ui/VenuePanel.tsx";
+import { venueState } from "@postdated/sdk";
 import { Footer, Header, LanguagePicker } from "../ui/Shell.tsx";
 import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
@@ -24,6 +26,7 @@ const sentence = (m?: string) => (m ? `${m.charAt(0).toUpperCase()}${m.slice(1)}
 
 const REPO = "https://github.com/Samuel-Chuku/postdated";
 const CANCEL_TEST = `${REPO}/blob/main/tests/acceptance/tests/cheque.rs#L68`;
+const ON_ICE_TEST = `${REPO}/blob/main/tests/acceptance/tests/pool.rs#L147`;
 
 export function TryPage() {
   const { t, lang, setLang, duration } = useI18n();
@@ -38,6 +41,15 @@ export function TryPage() {
     document.title = t("meta.title");
   }, [t]);
   const [confirming, setConfirming] = useState(false);
+  const finished = !!session.guardian?.refusal;
+  // Ticks the 30-second wait and the auto-restore countdown once a second while step 8 is on screen.
+  const [clockMs, setClockMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (current !== "guardian") return;
+    const timer = setInterval(() => setClockMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [current]);
+  const waitLeft = s.waitUntil ? Math.max(0, Math.ceil((s.waitUntil - clockMs) / 1000)) : 0;
 
   const names = { payer: t("names.payer"), receiver: t("names.receiver"), saver: t("names.saver"), pool: t("names.pool") };
   const addresses = s.demo
@@ -165,18 +177,36 @@ export function TryPage() {
         {failed(s.withdrawing, s.actions.withdraw)}
       </>
     ),
-    guardian: () => (
-      <>
-        {s.deposited === undefined && <p>{t("steps.saver.none")}</p>}
-        <p>{t("steps.guardian.text")}</p>
-        <Button disabled reason={t("steps.guardian.soon")}>
-          {t("steps.guardian.cta")}
-        </Button>
-        <Button kind="secondary" href={REPO}>
-          {t("try.readContracts")}
-        </Button>
-      </>
-    ),
+    guardian: () =>
+      finished ? (
+        <>
+          <p>{t("try.finished")}</p>
+          <Button kind="secondary" href={REPO}>
+            {t("try.readContracts")}
+          </Button>
+        </>
+      ) : (
+        <>
+          {s.deposited === undefined && !session.guardian && <p>{t("steps.saver.none")}</p>}
+          <p>{session.guardian ? t("steps.guardian.waiting") : t("steps.guardian.text")}</p>
+          {!session.guardian && (
+            <Button
+              busy={s.icing.state === "running"}
+              busyLabel={t("steps.guardian.busy")}
+              onClick={s.actions.putOnIce}
+              disabled={waitLeft > 0}
+              reason={t("steps.guardian.limited", { s: waitLeft })}
+            >
+              {t("steps.guardian.cta")}
+            </Button>
+          )}
+          {s.icing.state === "failed" && (
+            <Notice kind="failed" title={t("notice.failed")} action={<Button kind="quiet" onClick={s.actions.putOnIce}>{t("notice.retry")}</Button>}>
+              {t("steps.guardian.offline")}
+            </Notice>
+          )}
+        </>
+      ),
   };
 
   // ---- the script ------------------------------------------------------------------------------
@@ -192,6 +222,7 @@ export function TryPage() {
     cash: session.cash?.cash?.hash ? <Id value={session.cash.cash.hash} kind="tx" copy={false} /> : undefined,
     settle: session.settled?.hash ? <Id value={session.settled.hash} kind="tx" copy={false} /> : undefined,
     saver: session.withdrawn?.hash ? <Id value={session.withdrawn.hash} kind="tx" copy={false} /> : undefined,
+    guardian: session.guardian?.unparkTx ? <Id value={session.guardian.unparkTx} kind="tx" copy={false} /> : undefined,
   };
   const at = STEP_IDS.indexOf(current);
   const steps: ScriptStep[] = STEP_IDS.map((id, i) => ({
@@ -247,8 +278,16 @@ export function TryPage() {
         return { ...base, who: session.settled?.holder === "receiver" ? names.receiver : names.pool, action: t("ledger.actions.settle", { id: r.id ?? "" }), units: amt };
       case "withdraw":
         return { ...base, who: names.saver, action: t("ledger.actions.withdraw"), units: amt };
+      case "ice":
+        return { ...base, who: t("names.admin"), action: t("ledger.actions.ice") };
+      case "unpark":
+        return { ...base, who: t("names.guardian"), action: t("ledger.actions.unpark", { amount: amt !== undefined ? fig(amt) : "" }) };
     }
   });
+  if (session.guardian?.refusal) {
+    const r = session.guardian.refusal;
+    rows.push({ key: "refused-park", at: r.at, day: s.dayAt(r.at), who: t("names.guardian"), action: t("ledger.actions.refusedPark"), refused: true });
+  }
   if (session.refusal) rows.push({ key: "refused", at: session.refusal.at, day: s.dayAt(session.refusal.at), who: names.payer, action: t("ledger.actions.refused"), refused: true });
   rows.sort((a, b) => b.at - a.at);
 
@@ -294,7 +333,71 @@ export function TryPage() {
       <p className="try__reading">{t("position.reading")}</p>
     );
   }
-  const regionPending = (s.cashRunning || s.withdrawing.state === "running") && <Notice kind="pending" title={t("notice.pending")} />;
+  if (current === "guardian") {
+    const v = s.venue;
+    const ago = (at: number) => {
+      const secs = Math.max(0, Math.round(clockMs / 1000 - at));
+      return secs < 90 ? t("venue.secondsAgo", { n: secs }) : secs < 5400 ? t("venue.minutesAgo", { n: Math.round(secs / 60) }) : t("venue.hoursAgo", { n: Math.round(secs / 3600) });
+    };
+    const state = v ? venueState(v.status) : undefined;
+    const restoreLeft = s.restoreAt ? Math.max(0, Math.ceil((s.restoreAt - clockMs) / 1000)) : 0;
+    region = (
+      <>
+        <VenuePanel
+          title={t("venue.title")}
+          intro={t("venue.intro")}
+          name={net.venueKind === "mock" ? t("venue.mock") : t("venue.blend")}
+          id={net.contracts.venue}
+          state={state}
+          statusWord={state ? t(`venue.${state}` as Key) : undefined}
+          parkedLabel={t("venue.parked")}
+          parked={v?.parked}
+          logTitle={t("venue.log")}
+          log={v?.moves.map((m) => ({
+            key: m.tx,
+            text: `${ago(m.at)} · ${t(m.kind === "park" ? "venue.park" : m.byGuardian ? "venue.unpark" : "venue.unparkAnyone", { amount: fig(m.amount) })}`,
+            tx: m.tx,
+          }))}
+          empty={t("venue.empty")}
+          reading={s.venueFailed && !v ? t("venue.failed") : t("venue.reading")}
+          control={
+            state && state !== "active" && session.guardian ? (
+              <>
+                <Button
+                  kind="secondary"
+                  busy={s.activating.state === "running"}
+                  busyLabel={t("steps.guardian.againBusy")}
+                  onClick={s.actions.makeActive}
+                  disabled={waitLeft > 0}
+                  reason={t("steps.guardian.limited", { s: waitLeft })}
+                >
+                  {t("steps.guardian.again")}
+                </Button>
+                {restoreLeft > 0 && <p className="try__confirm">{t("steps.guardian.restores", { time: duration(restoreLeft) })}</p>}
+              </>
+            ) : undefined
+          }
+        />
+        {finished && (
+          <Notice
+            kind="refused"
+            title={t("notice.refused")}
+            foot={
+              <>
+                error 8 · {session.guardian?.refusal?.name ?? "VenueNotActive"} ·{" "}
+                <a href={ON_ICE_TEST} target="_blank" rel="noreferrer">
+                  test parking_in_a_venue_that_is_on_ice_is_refused <span className="pd-out" aria-hidden="true">{"↗\uFE0E"}</span>
+                </a>
+              </>
+            }
+          >
+            {t("notice.parkRefused")}
+          </Notice>
+        )}
+      </>
+    );
+  }
+  const regionPending = (s.cashRunning || s.withdrawing.state === "running" || s.icing.state === "running" || s.activating.state === "running") && <Notice kind="pending" title={t("notice.pending")} />;
 
   const currentStep = steps[at]!;
   const contracts = [
@@ -437,7 +540,7 @@ export function TryPage() {
       />
 
       {/* Phone: the current step's button stays in reach. A disabled one stays in the step, with its reason. */}
-      {current !== "guardian" && !(current === "settle" && !s.isDue) && (
+      {!(current === "guardian" && (finished || !!session.guardian)) && !(current === "settle" && !s.isDue) && (
         <div className="try__bar">
           <span className="try__bar-title">
             {at + 1}. {currentStep.title}
@@ -472,6 +575,6 @@ function PinnedAction({ id, s, t }: { id: StepId; s: ReturnType<typeof useTry>; 
     case "saver":
       return <Button busy={s.withdrawing.state === "running"} busyLabel={t("steps.saver.busy")} onClick={a.withdraw}>{t("steps.saver.cta")}</Button>;
     case "guardian":
-      return null;
+      return <Button busy={s.icing.state === "running"} busyLabel={t("steps.guardian.busy")} onClick={a.putOnIce}>{t("steps.guardian.cta")}</Button>;
   }
 }

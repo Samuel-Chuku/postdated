@@ -21,6 +21,8 @@ import {
   type WithdrawEvent,
 } from "@postdated/sdk";
 import { useChainNow } from "../lib/hooks.ts";
+import { changeVenue, restoreAt as readRestoreAt } from "../lib/services.ts";
+import { useVenue } from "../lib/useVenue.ts";
 import { net, pd } from "../lib/net.ts";
 import { clearSession, loadSession, saveSession, type Session, type SessionReceipt } from "../lib/session.ts";
 
@@ -360,6 +362,80 @@ export function useTry(memo: string) {
     };
   }, [current, demo, daySeconds]);
 
+  // ---- 8. the Blend pool goes on ice ---------------------------------------------------------------
+  const onGuardian = current === "guardian";
+  const { venue, failed: venueFailed, refresh: refreshVenue } = useVenue(onGuardian, 2000);
+  const [icing, setIcing] = useState<Run>(session.guardian ? { state: "done", hash: session.guardian.iceTx } : idle);
+  const [activating, setActivating] = useState<Run>(idle);
+  /** Seconds until the demo admin takes another change, after a 429. */
+  const [waitUntil, setWaitUntil] = useState<number | undefined>();
+  const [restoreAt, setRestoreAt] = useState<number | undefined>();
+  const change = useCallback(
+    async (status: "ice" | "active", set: (r: Run) => void) => {
+      set({ state: "running" });
+      const r = await changeVenue(status);
+      if (r.ok) {
+        setWaitUntil(undefined);
+        setRestoreAt(r.restoreAt);
+        set({ state: "done", hash: r.tx });
+        refreshVenue();
+        return r;
+      }
+      if ("retryAfter" in r) {
+        setWaitUntil(Date.now() + r.retryAfter * 1000);
+        set(idle);
+      } else set({ state: "failed", network: true });
+      return undefined;
+    },
+    [refreshVenue],
+  );
+  const putOnIce = useCallback(async () => {
+    beginStep();
+    const iceAt = Date.now();
+    const r = await change("ice", setIcing);
+    if (!r) return;
+    update((s) => ({
+      ...s,
+      guardian: { iceAt, iceTx: r.tx },
+      receipts: r.tx ? [...(s.receipts ?? []), { kind: "ice", hash: r.tx, at: iceAt }] : s.receipts,
+    }));
+  }, [beginStep, change, update]);
+  const makeActive = useCallback(() => void change("active", setActivating), [change]);
+  useEffect(() => {
+    if (!onGuardian || restoreAt !== undefined) return;
+    readRestoreAt().then((t) => t && setRestoreAt(t));
+  }, [onGuardian, restoreAt]);
+
+  // Once the venue is on ice and empty, find the guardian's unpark and ask the pool for a park on its behalf.
+  const guardianAddr = useRef<string | undefined>(undefined);
+  const checking = useRef(false);
+  const g = session.guardian;
+  useEffect(() => {
+    if (!onGuardian || !g || g.refusal || !venue || venue.status <= 1 || venue.parked !== 0n || checking.current) return;
+    checking.current = true;
+    (async () => {
+      try {
+        guardianAddr.current ??= await pd.poolGuardian();
+        const unpark = venue.moves.find((m) => m.kind === "unpark" && m.at * 1000 >= g.iceAt - 10_000);
+        const err = await pd.parkRefusal(guardianAddr.current, usdc(1000));
+        if (!err) return; // active again already; the next read decides
+        update((s) => ({
+          ...s,
+          guardian: { ...s.guardian!, unparkTx: unpark?.tx, unparked: unpark?.amount.toString(), refusal: { label: err.label ?? "", name: err.errorName, message: err.message, at: Date.now() } },
+          receipts:
+            unpark && !(s.receipts ?? []).some((r) => r.hash === unpark.tx)
+              ? [...(s.receipts ?? []), { kind: "unpark", hash: unpark.tx, at: unpark.at * 1000, amount: unpark.amount.toString() }]
+              : s.receipts,
+        }));
+        refresh();
+      } catch {
+        /* the next read tries again */
+      } finally {
+        checking.current = false;
+      }
+    })();
+  }, [onGuardian, g, venue, update, refresh]);
+
   const startOver = useCallback(() => {
     clearSession();
     setSession({ progress: {} });
@@ -369,6 +445,8 @@ export function useTry(memo: string) {
     setCashing(Object.fromEntries(CASH_STEPS.map((s) => [s, idle])) as Record<CashStep, Run>);
     setSettling(idle);
     setWithdrawing(idle);
+    setIcing(idle);
+    setActivating(idle);
     setQuote(undefined);
     setPosition(undefined);
     setBalances({});
@@ -411,7 +489,13 @@ export function useTry(memo: string) {
     rateBps,
     position,
     positionFailed,
-    actions: { openAccounts, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, startOver },
+    venue,
+    venueFailed,
+    icing,
+    activating,
+    waitUntil,
+    restoreAt,
+    actions: { openAccounts, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, putOnIce, makeActive, startOver },
   };
 }
 

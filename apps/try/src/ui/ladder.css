@@ -1,4 +1,4 @@
-.pd-ladder { position: relative; display: flex; flex-direction: column; width: 100%; }
+.pd-ladder { container-type: inline-size; position: relative; display: flex; flex-direction: column; width: 100%; }
 .pd-ladder p { margin: 0; }
 .pd-ladder__area { position: relative; border-bottom: var(--pd-hair) solid var(--pd-rule-strong); margin: 0 var(--pd-6) 0 var(--pd-1); }
 .pd-ladder__bar { position: absolute; width: 12px; margin-left: -6px; background: var(--pd-lock-tint); border-top: 2px solid var(--pd-lock); }
@@ -14,3 +14,7 @@
 .pd-ladder__axis { position: relative; height: 24px; margin: 0 var(--pd-6) 0 var(--pd-1); }
 .pd-ladder__day { position: absolute; top: var(--pd-1); transform: translateX(-50%); font-size: var(--pd-text-xs); line-height: var(--pd-lh-xs); color: var(--pd-ink-3); white-space: nowrap; }
 .pd-ladder__day:first-child { transform: none; }
+/* Narrow: every other day label, so they never run together. */
+@container (max-width: 479px) {
+  .pd-ladder__day:nth-child(even) { display: none; }
+}

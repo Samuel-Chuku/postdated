@@ -218,8 +218,8 @@ export function Landing() {
             <div className="landing__savers-text">
               <h2 className="landing__h2">{t("landing.saversTitle")}</h2>
               <p className="landing__text">{t("landing.saversText")}</p>
-              <a className="pd-btn pd-btn--secondary" href="/try">
-                {t("landing.saversCta")}
+              <a className="pd-btn pd-btn--secondary" href="/pool">
+                {t("landing.seePool")}
               </a>
             </div>
             <PoolPanel

@@ -1,14 +1,15 @@
 import { I18nProvider, useI18n } from "./i18n/index.tsx";
 import { Landing } from "./landing/Landing.tsx";
 import { TryPage } from "./try/TryPage.tsx";
+import { PoolPage } from "./pool/PoolPage.tsx";
 import { Header, LanguagePicker } from "./ui/Shell.tsx";
 import { LANGS } from "./i18n/index.tsx";
 
-/** One app, three routes: the landing at /, the guided try page at /try, and a not-found page. */
+/** One app: the landing at /, the guided try page at /try, the pool at /pool, and a not-found page. */
 export function App() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
   return (
-    <I18nProvider>{path === "/" ? <Landing /> : path === "/try" ? <TryPage /> : <NotFound />}</I18nProvider>
+    <I18nProvider>{path === "/" ? <Landing /> : path === "/try" ? <TryPage /> : path === "/pool" ? <PoolPage /> : <NotFound />}</I18nProvider>
   );
 }
 

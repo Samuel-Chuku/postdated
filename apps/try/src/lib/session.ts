@@ -22,7 +22,7 @@ export interface Refusal {
   at: number;
 }
 
-export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "deposit" | "cash" | "settle" | "withdraw";
+export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "deposit" | "cash" | "settle" | "withdraw" | "ice" | "unpark";
 
 export interface SessionReceipt {
   kind: ReceiptKind;
@@ -51,6 +51,19 @@ export interface Session {
   atSaver?: boolean;
   /** The saver's withdrawal, with what it put in and its slice of the pool at the time. */
   withdrawn?: Withdrawal;
+  /** Step 8: the Blend pool on ice, the guardian's pull-out and the pool's refusal to park again. */
+  guardian?: GuardianStep;
+}
+
+export interface GuardianStep {
+  /** When this tab asked for the ice status (Unix ms), and the demo admin's transaction if it sent one. */
+  iceAt: number;
+  iceTx?: string;
+  /** The guardian's unpark after that, if there was cash parked. */
+  unparkTx?: string;
+  unparked?: string;
+  /** The pool's answer to a park while on ice: VenueNotActive. */
+  refusal?: Refusal;
 }
 
 export interface Withdrawal extends WithdrawResult {
