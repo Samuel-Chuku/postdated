@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { formatUsdc } from "./money.ts";
 import { useUiText } from "./text.tsx";
+import "./ladder.css";
 
 export interface LadderItem {
   id: string;
@@ -14,7 +15,7 @@ export interface LadderItem {
  * The pool's cheques by due date over the next `span` days. Each is a column at its due day, its height
  * proportional to its amount. Paid cheques leave the ladder.
  */
-export function Ladder({ items, span = 60, empty, todayLabel, dayLabel, itemLabel, height = 160 }: {
+export function Ladder({ items, span = 60, empty, todayLabel, dayLabel, itemLabel, height = 180 }: {
   items: LadderItem[];
   span?: number;
   empty: string;

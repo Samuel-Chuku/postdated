@@ -1,0 +1,49 @@
+/* Shells: the field bars, the wordmark, the language picker and the footer. */
+.pd-field { background: var(--pd-field-bg); color: var(--pd-on-field); }
+.pd-wordmark { display: inline-flex; align-items: center; gap: 10px; color: var(--pd-on-field); text-decoration: none; font-size: 18px; line-height: 1; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+
+/* Try bar (S2) */
+.pd-trybar { position: sticky; top: 0; z-index: 20; }
+.pd-trybar__inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--pd-4); height: 56px; padding: 0 var(--pd-gutter); }
+.pd-trybar__step { margin: 0; font-family: var(--pd-mono); font-size: 13px; color: var(--pd-on-field-2); white-space: nowrap; }
+.pd-trybar__right { display: flex; align-items: center; justify-content: flex-end; gap: var(--pd-4); min-width: 0; }
+.pd-trybar__track { height: 3px; background: var(--pd-field-deep); }
+.pd-trybar__fill { display: block; height: 100%; background: var(--pd-signal); transition: width var(--pd-d) var(--pd-ease-out); }
+
+/* Language: a native select, dressed for the field. */
+.pd-lang select {
+  height: 32px; padding: 0 var(--pd-2); border-radius: var(--pd-r-chip); cursor: pointer;
+  font: 500 13px/1 var(--pd-font); color: var(--pd-on-field); background: color-mix(in oklab, var(--pd-field-deep) 80%, transparent);
+  border: 1px solid color-mix(in oklab, var(--pd-on-field) 25%, transparent);
+}
+.pd-lang select option { color: var(--pd-ink); background: var(--pd-surface); }
+
+/* Footer (on mist) */
+.pd-footer { margin-top: var(--pd-16); padding: var(--pd-10) 0 var(--pd-12); border-top: var(--pd-hair); font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
+.pd-footer p { margin: 0; }
+.pd-footer__inner { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--pd-8); max-width: var(--pd-max); margin: 0 auto; padding: 0 var(--pd-gutter); }
+.pd-footer__col { display: flex; flex-direction: column; gap: var(--pd-2); min-width: 0; }
+.pd-footer__strong { font-weight: 600; color: var(--pd-ink); }
+.pd-footer a { color: var(--pd-accent-text); }
+.pd-footer__contracts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--pd-1); }
+.pd-footer__contracts li > span:first-child { display: inline-block; min-width: 64px; }
+.pd-footer__note { color: var(--pd-ink-3); }
+.pd-footer__theme { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: var(--pd-ink-2); }
+.pd-footer__theme.is-on { color: var(--pd-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 719px) {
+  .pd-trybar__inner { grid-template-columns: 1fr auto; }
+  .pd-trybar__clock { display: none; }
+  .pd-trybar__step { grid-column: 2; grid-row: 1; justify-self: end; }
+  .pd-trybar__right { display: none; }
+  .pd-footer__inner { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .pd-trybar__fill { transition: none; } }
+
+/* Header for the pages not yet rebuilt (landing, /pool): the field bar, until their build steps. */
+.pd-header { background: var(--pd-field-bg); color: var(--pd-on-field); }
+.pd-header__inner { display: flex; align-items: center; justify-content: space-between; gap: var(--pd-4); height: 64px; max-width: var(--pd-max); margin: 0 auto; padding: 0 var(--pd-gutter); }
+.pd-header__right { display: flex; align-items: center; gap: var(--pd-4); }
+.pd-header .pd-democlock { color: var(--pd-on-field-2); }
+.pd-header .pd-democlock__day { color: var(--pd-on-field); }
+@media (max-width: 719px) { .pd-header__clock { display: none; } }

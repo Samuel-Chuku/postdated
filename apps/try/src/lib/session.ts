@@ -39,14 +39,14 @@ export interface Session {
   cheque?: WrittenCheque;
   refusal?: Refusal;
   receipts?: SessionReceipt[];
-  /** The visitor moved on from the refusal to Cash now. */
-  atCash?: boolean;
   /** Cash now's two steps, kept so a retry resumes instead of repeating. */
   cash?: CashProgress;
   /** The visitor moved on from Cash now to the due date. */
   atClock?: boolean;
   /** The settle, once it landed (or was found already settled). */
   settled?: SettleResult;
+  /** Ada chose to wait for the date instead of Cash now (or the pool couldn't buy it). */
+  waited?: boolean;
   /** The visitor moved on from the due date to the saver. */
   atSaver?: boolean;
   /** The saver's withdrawal, with what it put in and its slice of the pool at the time. */
@@ -73,7 +73,8 @@ export interface Withdrawal extends WithdrawResult {
   pct?: number;
 }
 
-const KEY = "postdated.try.v2";
+/** v3: Cash now moved before the cancel attempt, so older sessions start over. */
+const KEY = "postdated.try.v3";
 
 export function loadSession(): Session {
   try {

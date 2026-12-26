@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Figure } from "./Figure.tsx";
 import { Id } from "./Id.tsx";
+import "./venue.css";
 
 export interface VenueLogLine {
   key: string;

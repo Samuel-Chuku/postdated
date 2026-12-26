@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Figure } from "./Figure.tsx";
+import "./pool.css";
 
 export interface PoolStat {
   label: string;

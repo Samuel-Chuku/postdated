@@ -1,16 +1,40 @@
 import type { ReactNode } from "react";
 import { Id } from "./Id.tsx";
 import { useThemeChoice, type ThemeChoice } from "./theme.ts";
+import "./shell.css";
 
+/** The mark is the cheque's stub: an apricot ticket with a dotted perforation. On the field only. */
 export function Wordmark({ label }: { label: string }) {
   return (
     <a className="pd-wordmark" href="/" aria-label={label}>
-      <svg width="20" height="12" viewBox="0 0 20 12" aria-hidden="true" fill="none" stroke="currentColor">
-        <rect x="0.5" y="0.5" width="19" height="11" rx="1" />
-        <path d="M6 1.5v9" strokeDasharray="1 2" />
+      <svg width="24" height="16" viewBox="0 0 24 16" aria-hidden="true">
+        <rect width="24" height="16" rx="3" fill="var(--pd-signal)" />
+        <path d="M7 2.5v11" stroke="var(--pd-field)" strokeWidth="1.25" strokeDasharray="1 2" />
       </svg>
       <span>Postdated</span>
     </a>
+  );
+}
+
+/**
+ * The try bar (S2): wordmark, "Step 4 of 8", the demo clock and the language, on the field; a 3 px progress
+ * line under it. On a phone the clock moves under the page title, so the bar's items never overlap.
+ */
+export function TryBar({ home, step, progress, clock, language }: { home: string; step: string; progress: number; clock: ReactNode; language: ReactNode }) {
+  return (
+    <header className="pd-trybar pd-field">
+      <div className="pd-trybar__inner">
+        <Wordmark label={home} />
+        <p className="pd-trybar__step" aria-live="polite">{step}</p>
+        <div className="pd-trybar__right">
+          <div className="pd-trybar__clock">{clock}</div>
+          {language}
+        </div>
+      </div>
+      <div className="pd-trybar__track" aria-hidden="true">
+        <span className="pd-trybar__fill" style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%` }} />
+      </div>
+    </header>
   );
 }
 

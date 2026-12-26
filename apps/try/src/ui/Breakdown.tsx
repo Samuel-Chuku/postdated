@@ -1,13 +1,18 @@
 import type { ReactNode } from "react";
 import { Figure } from "./Figure.tsx";
+import "./breakdown.css";
 
-/** A small ledger of figures that add up: the Quote, the saver's position. The last row is the total. */
-export function Breakdown({ label, corner, rows, total, note }: {
+/**
+ * The quote and the saver's position: rows of figures that add up, then the result row.
+ * The Cash now quote shows its result at 44 px (`big`); the saver's position at 22 px.
+ */
+export function Breakdown({ label, corner, rows, total, note, big }: {
   label: string;
   corner?: ReactNode;
   rows: { label: ReactNode; units?: bigint }[];
   total?: { label: ReactNode; units?: bigint };
   note?: ReactNode;
+  big?: boolean;
 }) {
   return (
     <section className="pd-breakdown" aria-label={label}>
@@ -16,13 +21,13 @@ export function Breakdown({ label, corner, rows, total, note }: {
         {rows.map((r, i) => (
           <div key={i} className="pd-breakdown__row">
             <dt>{r.label}</dt>
-            <dd>{r.units !== undefined ? <Figure units={r.units} size="small" tab unit={false} /> : "—"}</dd>
+            <dd>{r.units !== undefined ? <Figure units={r.units} size="body" tab unit={false} /> : "—"}</dd>
           </div>
         ))}
         {total && (
           <div className="pd-breakdown__row pd-breakdown__row--total">
             <dt>{total.label}</dt>
-            <dd>{total.units !== undefined ? <Figure units={total.units} size="body" tab /> : "—"}</dd>
+            <dd>{total.units !== undefined ? <Figure units={total.units} size={big ? "quote" : "strip"} tab /> : "—"}</dd>
           </div>
         )}
       </dl>

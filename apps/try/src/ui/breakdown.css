@@ -1,0 +1,10 @@
+/* Quote (and the saver's position): 40 px rows, then the result row with its figure on the right. */
+.pd-breakdown { display: flex; flex-direction: column; gap: var(--pd-2); }
+.pd-breakdown p { margin: 0; }
+.pd-breakdown__corner { align-self: flex-end; font-size: 12px; line-height: 16px; color: var(--pd-ink-3); }
+.pd-breakdown__rows { margin: 0; }
+.pd-breakdown__row { display: flex; justify-content: space-between; align-items: center; gap: var(--pd-4); min-height: 40px; border-bottom: var(--pd-hair); font-size: 15px; }
+.pd-breakdown__row dt { color: var(--pd-ink-2); }
+.pd-breakdown__row dd { margin: 0; color: var(--pd-ink); }
+.pd-breakdown__row--total { align-items: baseline; padding-top: var(--pd-4); border-bottom: 0; }
+.pd-breakdown__note { font-size: 12px; line-height: 18px; color: var(--pd-ink-3); }

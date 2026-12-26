@@ -1,0 +1,21 @@
+/* Pool panel: three figures in a row, rules between; "In cheques" in the lock colour when each is linked. */
+.pd-pool { display: flex; flex-direction: column; gap: var(--pd-5); }
+.pd-pool p { margin: 0; }
+.pd-pool__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pd-1) var(--pd-3); }
+.pd-pool__title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
+.pd-pool__rate { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
+.pd-pool__stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; }
+.pd-pool__stat { display: flex; flex-direction: column; gap: var(--pd-1); min-width: 0; padding: 0 var(--pd-4); }
+.pd-pool__stat:first-child { padding-left: 0; }
+.pd-pool__stat + .pd-pool__stat { border-left: var(--pd-hair); }
+.pd-pool__stat dt { font-size: 12px; line-height: 16px; color: var(--pd-ink-3); }
+.pd-pool__stat dd { margin: 0; }
+.pd-pool__stat .pd-figure--stat { font-size: 28px; line-height: 34px; }
+.pd-pool__stat.is-locked .pd-figure { color: var(--pd-lock); }
+.pd-pool__help { font-size: 12px; line-height: 16px; color: var(--pd-ink-3); }
+.pd-pool__reading { font-size: 14px; line-height: 34px; color: var(--pd-ink-3); }
+@media (max-width: 719px) {
+  .pd-pool__stats { grid-auto-flow: row; grid-template-columns: 1fr; gap: var(--pd-3); }
+  .pd-pool__stat { padding: 0; }
+  .pd-pool__stat + .pd-pool__stat { border-left: 0; border-top: var(--pd-hair); padding-top: var(--pd-3); }
+}

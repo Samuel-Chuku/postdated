@@ -30,7 +30,8 @@ import { clearSession, loadSession, saveSession, type Session, type SessionRecei
 export const CHEQUE_AMOUNT = usdc(2000);
 export const CHEQUE_DAYS = 30;
 
-export const STEP_IDS = ["accounts", "write", "cancel", "cash", "clock", "settle", "saver", "guardian"] as const;
+/** Cash now comes right after the cheque is written: it is what sets Postdated apart, so it is the first thing a visitor does with it. */
+export const STEP_IDS = ["accounts", "write", "cash", "cancel", "clock", "settle", "saver", "guardian"] as const;
 export type StepId = (typeof STEP_IDS)[number];
 
 export interface Run {
@@ -171,7 +172,7 @@ export function useTry(memo: string) {
     }
   }, [demo, memo, update, refresh, beginStep]);
 
-  // ---- 3. the payer's cancel, refused -----------------------------------------------------
+  // ---- 4. the payer's cancel, refused (whoever holds the cheque now, it isn't the payer) ------
   const [cancelling, setCancelling] = useState<Run>(session.refusal ? { state: "done" } : idle);
   const tryCancel = useCallback(async () => {
     if (!demo || !cheque) return;
@@ -194,7 +195,7 @@ export function useTry(memo: string) {
     }
   }, [demo, cheque, update, beginStep]);
 
-  // ---- 4. Cash now --------------------------------------------------------------------------
+  // ---- 3. Cash now --------------------------------------------------------------------------
   const [cashing, setCashing] = useState<Record<CashStep, Run>>(
     () => Object.fromEntries(CASH_STEPS.map((s) => [s, session.cash?.[s] ? { state: "done", hash: session.cash[s]!.hash } : idle])) as Record<CashStep, Run>,
   );
@@ -223,8 +224,8 @@ export function useTry(memo: string) {
       /* reported through onEvent */
     }
   }, [demo, cheque, update, refresh, beginStep]);
-  /** Ada waits instead: straight to the clock. */
-  const skipCash = useCallback(() => update((s) => ({ ...s, atClock: true })), [update]);
+  /** Ada waits instead: on to the cancel attempt, with Ada still the holder. */
+  const skipCash = useCallback(() => update((s) => ({ ...s, waited: true })), [update]);
 
   // ---- 5. the clock -------------------------------------------------------------------------
   const runClock = useCallback(() => {
@@ -302,10 +303,10 @@ export function useTry(memo: string) {
     ? "accounts"
     : !cheque
       ? "write"
-      : !session.refusal
-        ? "cancel"
-        : !cashed && !session.atClock
-          ? "cash"
+      : !cashed && !session.waited
+        ? "cash"
+        : !session.refusal
+          ? "cancel"
           : !settled && (!session.atClock || !isDue)
             ? "clock"
             : !settled
@@ -364,7 +365,9 @@ export function useTry(memo: string) {
 
   // ---- 8. the Blend pool goes on ice ---------------------------------------------------------------
   const onGuardian = current === "guardian";
-  const { venue, failed: venueFailed, refresh: refreshVenue } = useVenue(onGuardian, 2000);
+  // The pool panel shows from the clock on; the guardian step reads faster, to catch the guardian's move.
+  const poolOnScreen = onGuardian || current === "clock" || current === "settle" || current === "saver";
+  const { venue, failed: venueFailed, refresh: refreshVenue } = useVenue(poolOnScreen, onGuardian ? 2000 : 5000);
   const [icing, setIcing] = useState<Run>(session.guardian ? { state: "done", hash: session.guardian.iceTx } : idle);
   const [activating, setActivating] = useState<Run>(idle);
   /** Seconds until the demo admin takes another change, after a 429. */

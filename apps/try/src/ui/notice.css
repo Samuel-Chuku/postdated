@@ -1,0 +1,18 @@
+/* Notice: status in the region it concerns. Refusals get the engraving band, never an alarm colour. */
+.pd-notice { position: relative; display: flex; flex-direction: column; gap: 6px; border-radius: 12px; font-size: 14px; line-height: 20px; }
+.pd-notice p { margin: 0; }
+.pd-notice__title { font-weight: 600; color: var(--pd-ink); }
+.pd-notice__body { color: var(--pd-ink); }
+.pd-notice__foot { overflow-wrap: anywhere; font-family: var(--pd-mono); font-size: 12px; line-height: 18px; color: var(--pd-ink-2); }
+.pd-notice__foot a { color: var(--pd-accent-text); }
+.pd-notice--pending { padding: 12px 16px; border: 1px dashed var(--pd-rule-strong); color: var(--pd-ink-2); }
+.pd-notice--pending .pd-notice__title, .pd-notice--pending .pd-notice__body { font-weight: 400; color: var(--pd-ink-2); }
+.pd-notice--info { padding: 12px 16px; border: 1px solid var(--pd-rule); }
+.pd-notice--refused { padding: 14px 16px 14px 24px; overflow: hidden; border: 1px solid var(--pd-ink-3); background: var(--pd-surface); }
+.pd-notice--refused::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 6px;
+  background: repeating-linear-gradient(-28deg, var(--pd-ink-3) 0 1px, transparent 1px 4px);
+}
+.pd-notice--failed { padding: 14px 16px; background: var(--pd-no-tint); }
+.pd-notice--failed .pd-notice__title { color: var(--pd-no-ink); }
+.pd-notice__action { margin-top: 2px; }

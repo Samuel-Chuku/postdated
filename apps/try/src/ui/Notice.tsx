@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import "./notice.css";
 
 /** Status in the region it concerns. Never a toast, never a modal, never an alarm colour. */
 export function Notice({ kind, title, children, foot, action }: {

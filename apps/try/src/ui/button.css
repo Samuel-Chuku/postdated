@@ -1,0 +1,47 @@
+/* Ticket button (B2). The face is masked into a ticket; the shell around it carries the focus ring. */
+.pd-btn-wrap { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--pd-2); max-width: 100%; }
+.pd-btn-wrap--block { display: flex; width: 100%; }
+.pd-btn { display: inline-flex; max-width: 100%; border-radius: var(--pd-r-ticket); }
+.pd-btn--block { display: flex; width: 100%; }
+.pd-btn:has(.pd-btn__face:focus-visible) { outline: 2px solid var(--pd-accent-text); outline-offset: 3px; }
+.pd-field .pd-btn:has(.pd-btn__face:focus-visible) { outline-color: var(--pd-signal); }
+
+.pd-btn__face {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0; width: 100%;
+  height: 48px; padding: 0 28px; border: 0; border-radius: var(--pd-r-ticket);
+  -webkit-mask: var(--pd-ticket-mask); mask: var(--pd-ticket-mask);
+  font: 600 15px/1 var(--pd-font); white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: background-color var(--pd-d-fast) var(--pd-ease-out), opacity var(--pd-d-fast) var(--pd-ease-out);
+}
+.pd-btn__face:focus-visible { outline: none; }
+.pd-btn--md .pd-btn__face { height: 40px; padding: 0 22px; font-size: 14px; }
+.pd-btn__labels { display: inline-grid; }
+.pd-btn__labels > span { grid-area: 1 / 1; text-align: center; }
+.pd-btn__hidden { visibility: hidden; }
+.pd-btn__tail { white-space: pre; }
+.pd-btn__arrow { display: inline-block; transition: transform var(--pd-d-fast) var(--pd-ease-out); }
+.pd-btn__face:hover .pd-btn__arrow { transform: translateX(4px); }
+
+.pd-btn--primary .pd-btn__face { background: var(--pd-field); color: var(--pd-on-field); }
+.pd-btn--primary .pd-btn__face:hover:not(:disabled) { background: var(--pd-field-raise); }
+.pd-btn--outline .pd-btn__face { background: transparent; color: var(--pd-ink); box-shadow: inset 0 0 0 1.5px var(--pd-rule-strong); }
+.pd-btn--outline .pd-btn__face:hover:not(:disabled) { background: var(--pd-mist-2); }
+.pd-btn--field .pd-btn__face { background: var(--pd-on-field); color: var(--pd-field); }
+.pd-btn--field .pd-btn__face:hover { background: var(--pd-on-field-2); }
+.pd-btn--fieldline .pd-btn__face { background: transparent; color: var(--pd-on-field); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--pd-on-field) 45%, transparent); }
+.pd-btn--signal .pd-btn__face { background: var(--pd-signal); color: var(--pd-on-signal); }
+
+/* Quiet: a text button, no ticket. */
+.pd-btn--quiet { border-radius: 4px; }
+.pd-btn--quiet .pd-btn__face {
+  height: auto; padding: 0; background: none; color: var(--pd-accent-text); -webkit-mask: none; mask: none;
+  font-size: 14px; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+
+.pd-btn.is-off .pd-btn__face { opacity: 0.45; cursor: not-allowed; }
+.pd-btn .pd-btn__face[aria-busy="true"] { cursor: progress; }
+.pd-btn__reason { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pd-btn__face, .pd-btn__arrow { transition: none; }
+}

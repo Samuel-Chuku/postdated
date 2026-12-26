@@ -1,0 +1,35 @@
+/* /try (S2): one centred column. Components carry their own styles; this only places them. */
+.pd-try { min-height: 100vh; display: flex; flex-direction: column; }
+.pd-try p { margin: 0; }
+.pd-try__main { flex: 1; display: flex; flex-direction: column; gap: var(--pd-8); width: 100%; max-width: calc(880px + 2 * var(--pd-gutter)); margin: 0 auto; padding: var(--pd-10) var(--pd-gutter) 0; }
+.pd-try__head { display: flex; flex-direction: column; gap: var(--pd-2); }
+.pd-try__title { margin: 0; font-size: 32px; line-height: 38px; font-weight: 600; letter-spacing: -0.02em; }
+.pd-try__lede { font-size: 16px; line-height: 24px; color: var(--pd-ink-2); }
+.pd-try__phone { display: none; }
+.pd-try__cheque { display: flex; flex-direction: column; gap: 20px; }
+
+/* The current step's card. */
+.pd-try__step { display: flex; flex-direction: column; gap: var(--pd-4); padding: var(--pd-6); border: var(--pd-hair); border-radius: var(--pd-r-card); background: var(--pd-surface); }
+.pd-try__eyebrow { font-family: var(--pd-mono); font-size: 13px; line-height: 16px; color: var(--pd-accent-text); }
+.pd-try__steptitle { margin: -8px 0 0; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
+.pd-try__text { font-size: 16px; line-height: 24px; color: var(--pd-ink-2); max-width: 680px; }
+.pd-try__region { display: flex; flex-direction: column; gap: var(--pd-6); padding: var(--pd-2) 0; }
+.pd-try__action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pd-3) var(--pd-6); }
+.pd-try__reading { font-size: 14px; line-height: 20px; color: var(--pd-ink-3); min-height: 160px; }
+.pd-try__small, .pd-try__confirm { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
+.pd-try__confirm { color: var(--pd-ink-2); }
+.pd-try__pin { display: none; }
+
+@media (max-width: 719px) {
+  .pd-try__main { gap: var(--pd-6); padding-top: var(--pd-6); padding-bottom: 96px; }
+  .pd-try__title { font-size: 28px; line-height: 34px; }
+  .pd-try__phone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pd-2); margin-top: var(--pd-1); }
+  .pd-try__phone .pd-lang select { color: var(--pd-ink); background: var(--pd-surface); border-color: var(--pd-rule-strong); }
+  .pd-try__step { padding: var(--pd-5) var(--pd-4); }
+  .pd-try__pin {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center;
+    height: 72px; padding: 0 var(--pd-gutter); background: var(--pd-mist); border-top: var(--pd-hair);
+  }
+}
+/* The cheque and its rail take the column's full width here. */
+.pd-try__cheque .pd-cheque-wrap, .pd-try__cheque .pd-rail-wrap { max-width: none; }
