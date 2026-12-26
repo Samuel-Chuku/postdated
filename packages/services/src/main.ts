@@ -1,0 +1,25 @@
+// Starts whichever services have keys: the guardian (GUARDIAN_*) and the demo admin (DEMO_ADMIN_*).
+import { Postdated } from "@postdated/sdk";
+import { loadConfig } from "./config.ts";
+import { DemoAdmin } from "./demo-admin.ts";
+import { Guardian } from "./guardian.ts";
+import { say } from "./log.ts";
+import { server } from "./server.ts";
+
+const cfg = loadConfig();
+const pd = new Postdated(cfg.net);
+
+let guardian: Guardian | undefined;
+if (cfg.guardian) {
+  const pool = await pd.pool().config();
+  const expected = (pool.result as { guardian: string; max_venue_bps: number }).guardian;
+  if (expected !== cfg.guardian.publicKey()) throw new Error("the guardian key isn't the pool's guardian");
+  guardian = new Guardian(pd, cfg.guardian, BigInt((pool.result as { max_venue_bps: number }).max_venue_bps));
+  guardian.start();
+}
+const admin = cfg.demoAdmin ? new DemoAdmin(pd, cfg.demoAdmin) : undefined;
+
+server(cfg, guardian, admin).listen(cfg.port, () => {
+  say(`services on :${cfg.port} · guardian ${guardian ? "on" : "off"} · demo admin ${admin ? "on" : "off"} · venue ${cfg.net.venueKind}`);
+});
+for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => process.exit(0));

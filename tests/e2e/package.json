@@ -1,0 +1,19 @@
+{
+  "name": "@postdated/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end runs against testnet and the running services",
+  "scripts": {
+    "test:guardian": "vite-node src/guardian.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@postdated/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22",
+    "typescript": "^5.9.0",
+    "vite-node": "^3.2.4"
+  }
+}
