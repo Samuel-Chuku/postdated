@@ -139,8 +139,9 @@ export const de: Messages = {
   },
   rail: {
     label: "Was der Scheck heute wert ist",
-    today: "Heute · Tag {day}",
-    value: "Wert bei Jetzt einlösen",
+    today: "Heute, Tag {day}",
+    worth: "{amount} wert, wenn jetzt eingelöst",
+    face: "Tag {n} · Nennwert",
     paid: "Gezahlt an Tag {day} an {who}",
   },
   position: {

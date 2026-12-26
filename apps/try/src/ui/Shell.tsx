@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Id } from "./Id.tsx";
 import { useThemeChoice, type ThemeChoice } from "./theme.ts";
-import "./shell.css";
 
 export function Wordmark({ label }: { label: string }) {
   return (

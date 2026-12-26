@@ -1,4 +1,3 @@
-import "./moneypath.css";
 
 export interface MoneyPathText {
   title: string;

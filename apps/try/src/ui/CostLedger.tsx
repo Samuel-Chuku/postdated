@@ -1,4 +1,3 @@
-import "./costs.css";
 
 export interface CostRow {
   id: string;

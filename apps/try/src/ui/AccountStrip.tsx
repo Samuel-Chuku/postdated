@@ -1,6 +1,5 @@
 import { Figure } from "./Figure.tsx";
 import { Id } from "./Id.tsx";
-import "./accounts.css";
 
 export interface AccountCell {
   role: string;

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { formatUsdc } from "./money.ts";
 import { useUiText } from "./text.tsx";
-import "./ladder.css";
 
 export interface LadderItem {
   id: string;

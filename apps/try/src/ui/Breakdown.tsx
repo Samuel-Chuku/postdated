@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Figure } from "./Figure.tsx";
-import "./breakdown.css";
 
 /** A small ledger of figures that add up: the Quote, the saver's position. The last row is the total. */
 export function Breakdown({ label, corner, rows, total, note }: {

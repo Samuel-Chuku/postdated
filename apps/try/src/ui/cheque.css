@@ -1,237 +1,136 @@
-/* The Cheque. Geometry from components.md; every colour from tokens.css. */
+/* The cheque: the signature element. Geometry from components.md; colours only from tokens.css.
+   Stub and face carry their own borders, so the stub can tear away when the pool holds the cheque. */
 
-.pd-cheque-wrap { container-type: inline-size; width: 100%; max-width: 880px; min-width: min(320px, 100%); }
+.pd-cheque-wrap { container-type: inline-size; width: 100%; max-width: 860px; min-width: min(320px, 100%); }
+.pd-cheque p { margin: 0; }
 
 .pd-cheque {
-  /* Per-state: the edge, the amount box and the guilloché. Draft is the default. */
-  --c-edge: var(--pd-dash);
-  --c-box-edge: var(--pd-dash);
+  /* Per state: edge, amount box, amount colour, guilloché, MICR state word. Draft is the default. */
+  --c-edge: 1px dashed var(--pd-rule-strong);
+  --c-box-edge: 1px dashed var(--pd-rule-strong);
   --c-box-bg: transparent;
   --c-figure: var(--pd-ink-3);
   --c-guilloche: transparent;
-
+  --c-state: var(--pd-ink);
   display: grid;
-  grid-template-columns: 160px 1fr;
+  grid-template-columns: 150px 1fr;
   color: var(--pd-ink);
 }
 .pd-cheque--pending { --c-figure: var(--pd-ink-2); }
-.pd-cheque--locked,
-.pd-cheque--held {
-  --c-edge: var(--pd-hair) solid var(--pd-lock);
-  --c-box-edge: var(--pd-hair) solid var(--pd-lock);
+.pd-cheque--locked, .pd-cheque--held {
+  --c-edge: 1px solid var(--pd-lock);
+  --c-box-edge: 1px solid var(--pd-lock);
   --c-box-bg: var(--pd-lock-tint);
   --c-figure: var(--pd-lock);
-  --c-guilloche: var(--pd-lock-guilloche);
+  --c-guilloche: var(--pd-guilloche-lock);
+  --c-state: var(--pd-lock);
 }
-.pd-cheque--paid,
-.pd-cheque--returned {
-  --c-edge: var(--pd-hair) solid var(--pd-rule-strong);
-  --c-box-edge: var(--pd-hair) solid var(--pd-rule-strong);
+.pd-cheque--paid, .pd-cheque--returned {
+  --c-edge: 1px solid var(--pd-rule-strong);
+  --c-box-edge: 1px solid var(--pd-rule-strong);
   --c-figure: var(--pd-ink);
-  --c-guilloche: var(--pd-ink-guilloche);
+  --c-guilloche: var(--pd-guilloche-ink);
 }
-
-.pd-cheque p { margin: 0; }
 
 /* ---- stub ---- */
 .pd-cheque__stub {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pd-2);
-  padding: var(--pd-4);
-  font-size: var(--pd-text-xs);
-  line-height: var(--pd-lh-xs);
-  color: var(--pd-ink-2);
-  background: var(--pd-cheque);
-  border: var(--c-edge);
-  border-right: 0;
-  border-radius: var(--pd-radius) 0 0 var(--pd-radius);
+  position: relative; display: flex; flex-direction: column; gap: var(--pd-2); min-width: 0;
+  padding: 20px 18px; font-size: 13px; line-height: 18px; color: var(--pd-ink-2); overflow-wrap: anywhere;
+  background: var(--pd-cheque-face); border: var(--c-edge); border-right: 0;
+  border-radius: var(--pd-cheque-radius) 0 0 var(--pd-cheque-radius);
   transform-origin: top right;
-  transition: transform var(--pd-dur-slow) var(--pd-ease), border-color var(--pd-dur) var(--pd-ease);
-  min-width: 0;
-  overflow-wrap: anywhere;
+  transition: transform var(--pd-d-slow) var(--pd-ease-out), border-color var(--pd-d) var(--pd-ease-out);
 }
-.pd-cheque__stub::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 4px;
-  background: var(--pd-perforation);
-}
-.pd-cheque__stubno { font-family: var(--pd-font-mono); }
+.pd-cheque__stub::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 4px; background: var(--pd-perforation); }
+.pd-cheque__stubno { font-family: var(--pd-mono); font-size: 12px; color: var(--pd-ink); }
 .pd-cheque__stubsold { display: flex; flex-direction: column; gap: var(--pd-1); }
-.pd-cheque__stubsold .pd-figure { color: var(--pd-ink); }
+.pd-cheque__stubsold .pd-figure { color: var(--pd-ink); font-weight: 600; }
 
-/* Held by pool: the stub is torn off and the ground shows through the gap. */
-.pd-cheque.is-torn .pd-cheque__stub { transform: translateX(-8px) rotate(-1deg); }
-.pd-cheque.is-torn .pd-cheque__face { border-left: var(--c-edge); border-radius: var(--pd-radius); }
+/* Held by pool: the stub is torn off, and the ground shows through the gap. */
+.pd-cheque.is-torn .pd-cheque__stub { transform: translateX(-10px) rotate(-1.5deg); }
+.pd-cheque.is-torn .pd-cheque__face { border-left: var(--c-edge); border-radius: var(--pd-cheque-radius); }
 
 /* ---- face ---- */
 .pd-cheque__face {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pd-4);
-  min-width: 0;
-  padding: var(--pd-6) var(--pd-6) 0;
-  background: var(--pd-cheque);
-  border: var(--c-edge);
-  border-left: 0;
-  border-radius: 0 var(--pd-radius) var(--pd-radius) 0;
-  overflow: hidden;
-  transition: border-color var(--pd-dur) var(--pd-ease);
+  position: relative; display: flex; flex-direction: column; gap: 14px; min-width: 0;
+  padding: 24px 28px 0; overflow: hidden;
+  background: var(--pd-cheque-face); border: var(--c-edge); border-left: 0;
+  border-radius: 0 var(--pd-cheque-radius) var(--pd-cheque-radius) 0;
+  transition: border-color var(--pd-d) var(--pd-ease-out);
 }
 .pd-cheque__face > :not(.pd-cheque__guilloche) { position: relative; }
-.pd-cheque__guilloche {
-  position: absolute;
-  inset: 0 0 auto 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.pd-cheque__guilloche path { stroke: var(--c-guilloche); transition: stroke var(--pd-dur) var(--pd-ease); }
+.pd-cheque__guilloche { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pd-cheque__guilloche path { stroke: var(--c-guilloche); transition: stroke var(--pd-d) var(--pd-ease-out); }
 
 .pd-cheque__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--pd-4); }
-.pd-cheque__brand { font-size: var(--pd-text-caps); line-height: var(--pd-lh-xs); font-weight: var(--pd-weight-strong); letter-spacing: var(--pd-track-caps); }
-.pd-cheque__net { font-size: var(--pd-text-xs); line-height: var(--pd-lh-xs); color: var(--pd-ink-3); }
+.pd-cheque__brand { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--pd-ink); }
+.pd-cheque__net { font-size: 12px; line-height: 16px; color: var(--pd-ink-3); }
 .pd-cheque__date { text-align: right; }
-.pd-cheque__no { font-family: var(--pd-font-mono); font-size: var(--pd-text-mono); line-height: var(--pd-lh-xs); }
-.pd-cheque__day { font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); }
-.pd-cheque__demo { font-size: var(--pd-text-xs); color: var(--pd-ink-3); }
+.pd-cheque__no { font-family: var(--pd-mono); font-size: 13px; line-height: 20px; }
+.pd-cheque__day { font-size: 14px; line-height: 20px; font-weight: 500; }
+.pd-cheque__demo { font-size: 12px; color: var(--pd-ink-3); }
+.pd-cheque__label { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--pd-ink-2); }
 
-.pd-cheque__label {
-  font-size: var(--pd-text-caps);
-  line-height: var(--pd-lh-xs);
-  font-weight: var(--pd-weight-medium);
-  letter-spacing: var(--pd-track-caps);
-  text-transform: uppercase;
-  color: var(--pd-ink-2);
-}
-
-.pd-cheque__payee {
-  display: grid;
-  grid-template-columns: 1fr minmax(240px, max-content);
-  gap: var(--pd-6);
-  align-items: end;
-}
-.pd-cheque__name,
-.pd-cheque__words,
-.pd-cheque__memotext,
-.pd-cheque__signer {
-  font-family: var(--pd-font-script);
-  font-style: italic;
-  font-weight: var(--pd-weight-regular);
-}
+.pd-cheque__payee { display: grid; grid-template-columns: 1fr minmax(220px, max-content); gap: 24px; align-items: end; }
+.pd-cheque__name, .pd-cheque__words, .pd-cheque__memotext, .pd-cheque__signer { font-family: var(--pd-script); font-style: italic; font-weight: 400; }
 .pd-cheque__name {
-  font-size: 30px;
-  line-height: 40px;
-  padding-bottom: var(--pd-1);
-  border-bottom: var(--pd-hair) solid var(--pd-rule-strong);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0; padding-bottom: 4px; font-size: 28px; line-height: 36px;
+  border-bottom: 1px solid var(--pd-rule-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .pd-cheque__box {
-  padding: var(--pd-2) var(--pd-3);
-  text-align: right;
-  color: var(--c-figure);
-  background: var(--c-box-bg);
-  border: var(--c-box-edge);
-  border-radius: var(--pd-radius);
-  transition: color var(--pd-dur) var(--pd-ease), background-color var(--pd-dur) var(--pd-ease), border-color var(--pd-dur) var(--pd-ease);
+  padding: 8px 14px; text-align: right; color: var(--c-figure); background: var(--c-box-bg);
+  border: var(--c-box-edge); border-radius: 6px;
+  transition: color var(--pd-d) var(--pd-ease-out), background-color var(--pd-d) var(--pd-ease-out), border-color var(--pd-d) var(--pd-ease-out);
 }
-.pd-cheque--returned .pd-cheque__box .pd-figure {
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-  text-decoration-color: var(--pd-ink);
-}
+.pd-cheque--returned .pd-cheque__box .pd-figure { text-decoration: line-through 1px var(--pd-ink); }
 
-.pd-cheque__words {
-  font-size: var(--pd-text-md);
-  line-height: var(--pd-lh-md);
-  color: var(--pd-ink-2);
-  padding-bottom: var(--pd-1);
-  border-bottom: var(--pd-hair) solid var(--pd-rule-strong);
-}
+.pd-cheque__words { padding-bottom: 4px; font-size: 17px; line-height: 24px; color: var(--pd-ink-2); border-bottom: 1px solid var(--pd-rule-strong); }
 
-.pd-cheque__foot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: var(--pd-6);
-  align-items: end;
-}
+.pd-cheque__foot { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; align-items: end; }
 .pd-cheque__memo { display: flex; align-items: baseline; gap: var(--pd-2); min-width: 0; }
-.pd-cheque__memotext {
-  font-size: var(--pd-text-md);
-  line-height: var(--pd-lh-md);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.pd-cheque__memotext { min-width: 0; font-size: 17px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pd-cheque__sign { display: flex; flex-direction: column; gap: var(--pd-1); min-width: 0; }
 .pd-cheque__signer {
-  font-size: var(--pd-text-lg);
-  line-height: var(--pd-lh-lg);
-  padding-bottom: var(--pd-1);
-  border-bottom: var(--pd-hair) solid var(--pd-rule-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-bottom: 4px; font-size: 22px; line-height: 28px;
+  border-bottom: 1px solid var(--pd-rule-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.pd-cheque__signid { font-size: var(--pd-text-xs); }
+.pd-cheque .pd-cheque__signid { font-size: 11px; color: var(--pd-ink-3); }
 
 /* ---- MICR line ---- */
 .pd-cheque .pd-cheque__micr {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--pd-1) var(--pd-4);
-  margin: 0 calc(-1 * var(--pd-6));
-  padding: var(--pd-3) var(--pd-6);
-  border-top: var(--pd-hair) solid var(--pd-rule);
-  font-family: var(--pd-font-mono);
-  font-size: var(--pd-text-xs);
-  line-height: var(--pd-lh-xs);
-  letter-spacing: 0.04em;
-  color: var(--pd-ink);
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--pd-1) 18px;
+  margin: 0 -28px; padding: 12px 28px; border-top: 1px solid var(--pd-rule);
+  font-family: var(--pd-mono); font-size: 12px; line-height: 16px; color: var(--pd-ink);
 }
-.pd-cheque__micrids { display: flex; flex-wrap: wrap; gap: var(--pd-1) var(--pd-2); }
+.pd-cheque__micrids { display: flex; flex-wrap: wrap; gap: var(--pd-1) 10px; }
 .pd-cheque__micrids > span { white-space: nowrap; }
 .pd-cheque__micrlabel { color: var(--pd-ink-3); }
 .pd-cheque__micr a { color: inherit; text-decoration: none; }
 .pd-cheque__micr a:hover { text-decoration: underline; }
-.pd-cheque__state { white-space: nowrap; margin-left: auto; }
+.pd-cheque__state { margin-left: auto; white-space: nowrap; font-weight: 600; color: var(--c-state); transition: color var(--pd-d) var(--pd-ease-out); }
 
-/* The phone line that stands in for a torn stub. */
-.pd-cheque__sold { display: none; margin: 0 0 var(--pd-2); font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); color: var(--pd-ink-2); }
-.pd-cheque__sold .pd-figure { color: var(--pd-ink); }
+/* The compact line that stands in for a torn stub. */
+.pd-cheque__sold { display: none; margin: 0 0 var(--pd-2); font-size: 13px; line-height: 20px; color: var(--pd-ink-2); }
+.pd-cheque__sold .pd-figure { color: var(--pd-ink); font-weight: 600; }
 
-/* ---- a mid-width cheque (the landing hero, a tablet): smaller stub and type, so nothing is cut ---- */
-@container (max-width: 719px) {
-  .pd-cheque { grid-template-columns: 120px 1fr; }
-  .pd-cheque__name { font-size: 24px; line-height: 32px; }
-  .pd-cheque__payee { grid-template-columns: 1fr minmax(184px, max-content); gap: var(--pd-4); }
-  .pd-cheque__box .pd-figure--cheque { font-size: 32px; line-height: 40px; }
-  .pd-cheque__foot { grid-template-columns: minmax(0, 1fr) minmax(0, 200px); gap: var(--pd-4); }
-  .pd-cheque__signer { font-size: var(--pd-text-md); line-height: var(--pd-lh-md); }
-}
-
-/* ---- phone: the cheque's own width, not the viewport's ---- */
+/* ---- compact: the cheque's own width, not the viewport's ---- */
 @container (max-width: 559px) {
   .pd-cheque { grid-template-columns: 1fr; }
   .pd-cheque__stub { display: none; }
-  .pd-cheque__face,
-  .pd-cheque.is-torn .pd-cheque__face { border-left: var(--c-edge); border-radius: var(--pd-radius); padding: var(--pd-4) var(--pd-4) 0; }
+  .pd-cheque__face, .pd-cheque.is-torn .pd-cheque__face { border-left: var(--c-edge); border-radius: var(--pd-cheque-radius); padding: 16px 16px 0; }
   .pd-cheque__sold { display: block; }
   .pd-cheque__payee { grid-template-columns: 1fr; gap: var(--pd-3); }
-  .pd-cheque__box .pd-figure--cheque { font-size: 28px; line-height: 36px; }
-  .pd-cheque__words { font-size: var(--pd-text-sm); line-height: var(--pd-lh-sm); }
   .pd-cheque__name { font-size: 24px; line-height: 32px; }
-  .pd-cheque__foot { grid-template-columns: 1fr; gap: var(--pd-4); }
-  .pd-cheque .pd-cheque__micr { margin: 0 calc(-1 * var(--pd-4)); padding: var(--pd-3) var(--pd-4); }
+  .pd-cheque__box .pd-figure--cheque { font-size: 28px; line-height: 36px; }
+  .pd-cheque__words { font-size: 14px; line-height: 20px; }
+  .pd-cheque__memotext { font-size: 15px; }
+  .pd-cheque__foot { grid-template-columns: 1fr; gap: var(--pd-3); }
+  .pd-cheque .pd-cheque__micr { margin: 0 -16px; padding: 12px 16px; }
+  /* Wrapped, the ids sit one after another without separators left dangling at line ends. */
+  .pd-cheque__micrids { column-gap: 14px; }
+  .pd-cheque__micrids > [aria-hidden="true"] { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pd-cheque__stub, .pd-cheque__face, .pd-cheque__box, .pd-cheque__state, .pd-cheque__guilloche path { transition: none; }
 }

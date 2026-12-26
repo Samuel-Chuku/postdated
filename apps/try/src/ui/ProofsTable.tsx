@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Id } from "./Id.tsx";
 import { useUiText } from "./text.tsx";
-import "./proofs.css";
 
 export interface Claim {
   id: string;

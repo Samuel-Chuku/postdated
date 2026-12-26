@@ -21,7 +21,6 @@ import costs from "../content/costs.json";
 import sources from "../content/sources.json";
 import claims from "../generated/claims.json";
 import { useLanding } from "./useLanding.ts";
-import "./landing.css";
 
 const USDC = 10_000_000n;
 /** The spec's test vector: 2,000 due in 30 days at 7% pays 1,988.5589757. Specimens only. */
@@ -152,8 +151,9 @@ export function Landing() {
                     value={d.heroQuote?.price}
                     label={t("rail.label")}
                     todayLabel={t("rail.today", { day: heroDay })}
-                    valueLabel={t("rail.value")}
-                    dayLabel={(n) => t("shell.day", { n })}
+                    worthLabel={t("rail.worth", { amount: "{amount}" })}
+                    startLabel={t("shell.day", { n: 0 })}
+                    dueLabel={t("rail.face", { n: hero.dueDay })}
                   />
                 )}
                 <p className="landing__small">{open ? t("landing.liveNote") : t("landing.specimenNote")}</p>

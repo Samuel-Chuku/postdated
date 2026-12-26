@@ -139,8 +139,9 @@ export const fr: Messages = {
   },
   rail: {
     label: "Ce que vaut le chèque aujourd'hui",
-    today: "Aujourd'hui · jour {day}",
-    value: "Valeur Encaisser maintenant",
+    today: "Aujourd'hui, jour {day}",
+    worth: "vaut {amount} encaissé maintenant",
+    face: "jour {n} · valeur faciale",
     paid: "Payé au jour {day} à {who}",
   },
   position: {

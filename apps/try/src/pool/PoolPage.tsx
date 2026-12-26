@@ -13,8 +13,6 @@ import { PoolPanel } from "../ui/PoolPanel.tsx";
 import { Footer, Header, LanguagePicker } from "../ui/Shell.tsx";
 import { useUiText } from "../ui/text.tsx";
 import { VenuePanel } from "../ui/VenuePanel.tsx";
-import "../landing/landing.css";
-import "./pool.css";
 
 export function PoolPage() {
   const { t, lang, setLang } = useI18n();

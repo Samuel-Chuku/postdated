@@ -19,7 +19,6 @@ import { useUiText } from "../ui/text.tsx";
 import { LANGS, useI18n, type Key } from "../i18n/index.tsx";
 import { deployments, net } from "../lib/net.ts";
 import { CHEQUE_AMOUNT, CHEQUE_DAYS, STEP_IDS, useTry, type Run, type StepId } from "./useTry.ts";
-import "./try.css";
 
 /** An SDK message as a sentence: capital first, full stop last. */
 const sentence = (m?: string) => (m ? `${m.charAt(0).toUpperCase()}${m.slice(1)}${/[.!?]$/.test(m) ? "" : "."}` : "");
@@ -472,8 +471,9 @@ export function TryPage() {
                   value={showQuote ? undefined : s.quote?.q.price}
                   label={t("rail.label")}
                   todayLabel={t("rail.today", { day: day ?? 0 })}
-                  valueLabel={t("rail.value")}
-                  dayLabel={(n) => t("shell.day", { n })}
+                  worthLabel={t("rail.worth", { amount: "{amount}" })}
+                  startLabel={t("shell.day", { n: 0 })}
+                  dueLabel={t("rail.face", { n: dueDay })}
                   paidLine={s.settled ? t("rail.paid", { day: dueDay, who: session.settled?.holder === "receiver" ? names.receiver : names.pool }) : undefined}
                 />
               )}

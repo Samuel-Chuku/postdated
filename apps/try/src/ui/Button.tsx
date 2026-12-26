@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import "./button.css";
 
 /**
  * Primary: the one action the step asks for. Secondary: a second action. Quiet: text only.

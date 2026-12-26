@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Figure } from "./Figure.tsx";
 import { Id } from "./Id.tsx";
-import "./ledger.css";
 
 export interface LedgerRow {
   key: string;

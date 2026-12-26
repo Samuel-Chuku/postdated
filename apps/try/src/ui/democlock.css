@@ -1,2 +1,5 @@
-.pd-democlock { margin: 0; font-family: var(--pd-font-mono); font-size: var(--pd-text-xs); line-height: var(--pd-lh-xs); color: var(--pd-ink-2); }
-.pd-democlock__day { color: var(--pd-ink); }
+/* Demo clock: Martian Mono 12 px; the day in the stronger ink. */
+.pd-democlock { margin: 0; font-family: var(--pd-mono); font-size: 12px; line-height: 16px; color: var(--pd-ink-3); white-space: nowrap; }
+.pd-democlock__day { color: var(--pd-ink); font-weight: 600; }
+.pd-field .pd-democlock { color: var(--pd-on-field-2); }
+.pd-field .pd-democlock__day { color: var(--pd-on-field); }

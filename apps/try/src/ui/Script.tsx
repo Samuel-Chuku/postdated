@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import "./script.css";
 
 export interface ScriptStep {
   id: string;

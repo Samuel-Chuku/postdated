@@ -84,7 +84,7 @@ export function Cheque(p: ChequeProps) {
           {torn ? (
             <span className="pd-cheque__stubsold">
               {tx.soldStub}
-              <Figure units={p.soldFor!} size="sm" unit={false} />
+              <Figure units={p.soldFor!} size="sm" tab unit={false} />
             </span>
           ) : (
             <span>{tx.due(p.dueDay)}</span>

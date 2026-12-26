@@ -10,15 +10,15 @@ importers:
 
   apps/try:
     dependencies:
+      '@fontsource-variable/hanken-grotesk':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource-variable/martian-mono':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource-variable/newsreader':
         specifier: ^5.3.1
         version: 5.3.1
-      '@fontsource-variable/schibsted-grotesk':
-        specifier: ^5.3.1
-        version: 5.3.1
-      '@fontsource/ibm-plex-mono':
-        specifier: ^5.2.0
-        version: 5.3.2
       '@postdated/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -401,14 +401,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@fontsource-variable/hanken-grotesk@6.0.0':
+    resolution: {integrity: sha512-sVO95FnG5UXGia0PJbsV6Gcu5UDbvlSMWw9kBfS2QLZinXQUIdTikhVhK9xZMR7yU61C+nTSFd62bDMJvKbYQg==}
+
+  '@fontsource-variable/martian-mono@6.0.0':
+    resolution: {integrity: sha512-7ceLF9LUp3h1gBft7Ic2mD59zzB/k6sDSg/5+0yY8Z0oZdAisJeZAqGcdOdfwK3sLw8YAFHgoFyNPROQMR54fA==}
+
   '@fontsource-variable/newsreader@5.3.1':
     resolution: {integrity: sha512-4Q0C5ZKVhL2s6H89ZGsbqdSkA7mc4mcbjw1281TLggSU5ukNrCmF4Ut+4FQmirV/uXzqJ8bw68oe6xRs+tDf3A==}
-
-  '@fontsource-variable/schibsted-grotesk@5.3.1':
-    resolution: {integrity: sha512-DGwLap+tg8ssTRMU7ih/qbg9HKKWTe9AXGTbrJS9ikk/6YWUpSSiWPhTK0DpaQoTAuMlPoJEmn9RKP7fioBgSQ==}
-
-  '@fontsource/ibm-plex-mono@5.3.2':
-    resolution: {integrity: sha512-FTiS2Eikv25AeMo5qslJhEAV4VWzREQE37VzgXCd3ekccNCGaegEhJdj+rPTvAIxNbshImF1GzOcLFQR9d6T/w==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1280,11 +1280,11 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@fontsource-variable/hanken-grotesk@6.0.0': {}
+
+  '@fontsource-variable/martian-mono@6.0.0': {}
+
   '@fontsource-variable/newsreader@5.3.1': {}
-
-  '@fontsource-variable/schibsted-grotesk@5.3.1': {}
-
-  '@fontsource/ibm-plex-mono@5.3.2': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

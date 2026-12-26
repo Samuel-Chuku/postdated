@@ -139,8 +139,9 @@ export const es: Messages = {
   },
   rail: {
     label: "Lo que vale hoy el cheque",
-    today: "Hoy · día {day}",
-    value: "Valor de Cobrar ya",
+    today: "Hoy, día {day}",
+    worth: "vale {amount} si se cobra ya",
+    face: "día {n} · valor nominal",
     paid: "Pagado el día {day} a {who}",
   },
   position: {

@@ -139,8 +139,9 @@ export const en = {
   },
   rail: {
     label: "What the cheque is worth today",
-    today: "Today · day {day}",
-    value: "Cash now value",
+    today: "Today, day {day}",
+    worth: "worth {amount} if cashed now",
+    face: "day {n} · face value",
     paid: "Paid on day {day} to {who}",
   },
   position: {

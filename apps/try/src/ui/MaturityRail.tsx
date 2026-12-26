@@ -3,32 +3,41 @@ import { Figure } from "./Figure.tsx";
 import "./rail.css";
 
 /**
- * What the cheque is worth today, from written (left) to due (right). The value line is the Cash now
- * price rising to face value; the marker moves once per demo day. The value comes from the SDK's quote.
+ * What a Locked or Held-by-pool cheque is worth today: a track from day 0 to the due day, filled to today,
+ * with the Cash now value above the marker. The value comes from the SDK's quote, never computed here.
  */
-export function MaturityRail({ day, term, value, label, todayLabel, valueLabel, dayLabel, paidLine }: {
+export function MaturityRail({ day, term, value, label, todayLabel, worthLabel, startLabel, dueLabel, paidLine }: {
   day: number;
   term: number;
-  /** The Cash now value today. Left out when a Quote on the same screen already shows it. */
+  /** The Cash now value today. Left out when a quote on the same screen already shows it. */
   value?: bigint;
+  /** Accessible name of the whole rail. */
   label: string;
+  /** "Today, day 12". */
   todayLabel: string;
-  valueLabel: string;
-  dayLabel: (n: number) => string;
+  /** "worth {amount} if cashed now": {amount} becomes the figure. */
+  worthLabel: string;
+  /** "day 0" and "day 30 · face value". */
+  startLabel: string;
+  dueLabel: string;
   /** Once paid, the rail collapses to this one line. */
   paidLine?: ReactNode;
 }) {
   if (paidLine) return <p className="pd-rail-paid">{paidLine}</p>;
   const t = Math.max(0, Math.min(1, term > 0 ? day / term : 0));
   const pct = `${t * 100}%`;
-  const ticks = Array.from({ length: Math.floor(term / 5) + 1 }, (_, i) => (i * 5) / term).filter((x) => x <= 1);
+  // Centred on the marker in the middle of the rail, sliding to left- or right-aligned near the ends.
+  const anchor = t < 0.2 ? (t / 0.2) * 50 : t > 0.8 ? 50 + ((t - 0.8) / 0.2) * 50 : 50;
+  const [before, after] = worthLabel.split("{amount}");
   const text = (
     <>
       {todayLabel}
       {value !== undefined && (
         <>
           {" · "}
-          {valueLabel} <Figure units={value} size="small" unit={false} className="pd-rail__value" />
+          {before}
+          <Figure units={value} size="small" unit={false} className="pd-rail__value" />
+          {after}
         </>
       )}
     </>
@@ -37,19 +46,15 @@ export function MaturityRail({ day, term, value, label, todayLabel, valueLabel, 
     <div className="pd-rail-wrap" role="img" aria-label={`${label}: ${todayLabel}`}>
       <p className="pd-rail__line">{text}</p>
       <div className="pd-rail">
-        <svg className="pd-rail__value-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <line x1="0" y1="60" x2="100" y2="0" vectorEffect="non-scaling-stroke" />
-        </svg>
-        <span className="pd-rail__track" aria-hidden="true" />
-        {ticks.map((x, i) => (
-          <span key={i} className="pd-rail__tick" style={{ left: `${x * 100}%` }} aria-hidden="true" />
-        ))}
-        <span className="pd-rail__end pd-rail__end--start">{dayLabel(0)}</span>
-        <span className="pd-rail__end pd-rail__end--due">{dayLabel(term)}</span>
-        <span className="pd-rail__marker" style={{ left: pct }} aria-hidden="true" />
-        <p className={`pd-rail__label ${t > 0.5 ? "is-left" : ""}`} style={{ left: pct }}>
+        <p className="pd-rail__label" style={{ left: pct, transform: `translateX(-${anchor}%)` }}>
           {text}
         </p>
+        <span className="pd-rail__track" aria-hidden="true">
+          <span className="pd-rail__fill" style={{ width: pct }} />
+        </span>
+        <span className="pd-rail__marker" style={{ left: pct }} aria-hidden="true" />
+        <span className="pd-rail__end pd-rail__end--start">{startLabel}</span>
+        <span className="pd-rail__end pd-rail__end--due">{dueLabel}</span>
       </div>
     </div>
   );
