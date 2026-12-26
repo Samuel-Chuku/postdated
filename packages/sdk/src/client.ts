@@ -355,6 +355,9 @@ export class Postdated {
    * Returns how many it settled.
    */
   async settleDue(caller: Keypair, max: number): Promise<Sent<number>> {
+    // With nothing due, the call changes no state and simulates as a read: send nothing, settle nothing.
+    const due = await this.read("pool", () => this.pool(caller).settle_due({ max }));
+    if (Number(due) === 0) return { hash: "", value: 0 };
     const r = await this.invoke("pool", () => this.pool(caller).settle_due({ max }));
     return { hash: r.hash, value: Number(r.value) };
   }

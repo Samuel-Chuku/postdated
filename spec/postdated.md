@@ -94,7 +94,7 @@ Fallback asset `tusd`, only if the day-1 spike fails: a classic asset issued by 
 ## Guardian and keeper (services)
 - **Keeper:** every 5 s, calls `pool.settle_due(5)` when anything is overdue, and `cheque.settle(id)` for overdue cheques the pool doesn't hold. The idempotency key is the cheque id; a second settle fails with `NotOpen` and is logged, not retried.
 - **Guardian:** every ledger (about 5 s), reads the venue's status and the pool's reserve utilisation. It unparks everything if the status leaves 0 or 1, or if utilisation exceeds 95% for 3 reads in a row. It parks spare cash above a 20% cash buffer when the venue is active. Each action is logged with its reason and transaction hash on `/api/guardian`.
-- **House bot:** once an hour, writes and cashes one small cheque between house accounts, so the public activity feed is never empty.
+- **House bot:** every 10 minutes, writes two 100 USDC cheques between two house accounts at the longest term that fits (178 days, about 12 minutes on testnet), keeps one Locked and cashes the other now, and settles the house's overdue cheques and up to 5 of the pool's. So the landing page always has a Locked, a Held-by-pool and a settled cheque to show. The idempotency key is the 10-minute window, checked against the chain. The second house account is derived from the house key.
 - **Demo admin:** `POST /api/demo/venue-status` sets the testnet Blend pool's status (on ice or back to active) for the try page. Rate-limited to 1 per 30 s per IP; it holds the only admin key, in the container's environment.
 
 ## Prototype mode

@@ -3,6 +3,7 @@ import { Postdated } from "@postdated/sdk";
 import { loadConfig } from "./config.ts";
 import { DemoAdmin } from "./demo-admin.ts";
 import { Guardian } from "./guardian.ts";
+import { House } from "./house.ts";
 import { say } from "./log.ts";
 import { server } from "./server.ts";
 
@@ -18,8 +19,10 @@ if (cfg.guardian) {
   guardian.start();
 }
 const admin = cfg.demoAdmin ? new DemoAdmin(pd, cfg.demoAdmin) : undefined;
+const house = cfg.house ? new House(pd, cfg.house) : undefined;
+house?.start();
 
-server(cfg, guardian, admin).listen(cfg.port, () => {
-  say(`services on :${cfg.port} · guardian ${guardian ? "on" : "off"} · demo admin ${admin ? "on" : "off"} · venue ${cfg.net.venueKind}`);
+server(cfg, guardian, admin, house).listen(cfg.port, () => {
+  say(`services on :${cfg.port} · guardian ${guardian ? "on" : "off"} · demo admin ${admin ? "on" : "off"} · house ${house ? "on" : "off"} · venue ${cfg.net.venueKind}`);
 });
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => process.exit(0));

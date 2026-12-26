@@ -12,6 +12,7 @@ export interface Config {
   trustProxy: boolean;
   guardian?: Keypair;
   demoAdmin?: Keypair;
+  house?: Keypair;
 }
 
 /**
@@ -39,5 +40,6 @@ export function loadConfig(env = process.env): Config {
     trustProxy: env.TRUST_PROXY === "1",
     guardian: keyFrom(env.GUARDIAN_SECRET, env.GUARDIAN_IDENTITY, "guardian"),
     demoAdmin: keyFrom(env.DEMO_ADMIN_SECRET, env.DEMO_ADMIN_IDENTITY, "demo_admin"),
+    house: keyFrom(env.HOUSE_SECRET, env.HOUSE_IDENTITY, "house"),
   };
 }
