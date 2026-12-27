@@ -899,3 +899,32 @@ fn a_token_that_re_enters_settle_cannot_pay_twice() {
     assert!(tok.balance(&ada) <= 4 * U, "holder was paid twice");
     assert!(tok.balance(&cheque_id) >= 100 * U);
 }
+
+#[test]
+fn a_call_renews_the_contract_once_under_30_days_are_left() {
+    use soroban_sdk::testutils::storage::Instance as _;
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(T0);
+    env.ledger().set_max_entry_ttl(MAX_TTL);
+    env.ledger().set_min_persistent_entry_ttl(MAX_TTL);
+    let usdc = env
+        .register_stellar_asset_contract_v2(Address::generate(&env))
+        .address();
+    let id = env.register(Cheques, (usdc.clone(), DAY, 1u32, 180u32));
+    let (payer, ada) = (Address::generate(&env), Address::generate(&env));
+    StellarAssetClient::new(&env, &usdc).mint(&payer, &(10 * U));
+    let ttl = || env.as_contract(&id, || env.storage().instance().get_ttl());
+    let seq = env.ledger().sequence();
+    env.ledger()
+        .set_sequence_number(seq + ttl() - (30 * 17_280 - 1));
+    assert_eq!(ttl(), 30 * 17_280 - 1);
+    ChequesClient::new(&env, &id).write(
+        &payer,
+        &ada,
+        &U,
+        &(T0 + 10 * DAY),
+        &String::from_str(&env, ""),
+    );
+    assert!(ttl() >= MAX_TTL - 1, "ttl {}", ttl());
+}

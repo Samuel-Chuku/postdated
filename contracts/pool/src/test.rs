@@ -1070,7 +1070,209 @@ fn a_pool_cannot_be_deployed_against_a_cheque_contract_in_another_asset() {
     t.env.register(Pool, (t.admin.clone(), i));
 }
 
+// ---------- limits, one step either side ----------
+
+#[test]
+fn a_pool_can_be_deployed_exactly_at_every_limit() {
+    let t = setup();
+    let mut i = init_for(&t, DAY);
+    (i.rate_bps, i.fee_bps, i.max_venue_bps, i.max_cheque) = (2_500, 2_000, 10_000, 1);
+    let id = t.env.register(Pool, (t.admin.clone(), i.clone()));
+    assert_eq!(PoolClient::new(&t.env, &id).config(), i);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #15)")]
+fn a_pool_cannot_be_deployed_with_an_abusive_fee() {
+    let t = setup();
+    let mut i = init_for(&t, DAY);
+    i.fee_bps = 2_001;
+    t.env.register(Pool, (t.admin.clone(), i));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #15)")]
+fn a_pool_cannot_be_deployed_with_a_day_of_no_length() {
+    let t = setup();
+    let i = init_for(&t, 0);
+    t.env.register(Pool, (t.admin.clone(), i));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #15)")]
+fn a_pool_cannot_be_deployed_with_a_cheque_limit_of_zero() {
+    let t = setup();
+    let mut i = init_for(&t, DAY);
+    i.max_cheque = 0;
+    t.env.register(Pool, (t.admin.clone(), i));
+}
+
+#[test]
+fn a_two_day_minimum_lead_is_counted_in_whole_days() {
+    let mut t = setup();
+    let mut i = init_for(&t, DAY);
+    i.min_lead_days = 2;
+    t.pool = t.env.register(Pool, (t.admin.clone(), i));
+    t.fund(10_000 * U);
+    let id = t.write(FACE, 2);
+    t.at(T0 + 1);
+    assert_err!(
+        t.p().try_cash_now(&t.ada, &id, &0),
+        PoolError::TooCloseToDue
+    );
+    t.at(T0);
+    t.p().cash_now(&t.ada, &id, &0);
+}
+
+#[test]
+fn parking_all_the_cash_is_allowed_and_a_little_more_is_not() {
+    let mut t = setup();
+    let mut i = init_for(&t, DAY);
+    i.max_venue_bps = 10_000;
+    t.pool = t.env.register(Pool, (t.admin.clone(), i));
+    t.fund(4_000 * U);
+    // The cheque keeps the pool's value above its cash, so the cap allows more than there is.
+    let id = t.write(FACE, 30);
+    t.p().cash_now(&t.ada, &id, &0);
+    let cash = t.p().state().cash;
+    assert_err!(
+        t.p().try_park(&t.guardian, &(cash + U)),
+        PoolError::InsufficientLiquidity
+    );
+    t.p().park(&t.guardian, &cash);
+    assert_eq!(t.p().state().cash, 0);
+}
+
+// ---------- money moves exactly as much as it should ----------
+
+#[test]
+fn cash_now_pulls_only_the_shortfall_from_the_venue() {
+    let t = setup();
+    t.fund(4_000 * U);
+    t.p().park(&t.guardian, &(2_000 * U));
+    let id = t.write(3_000 * U, 30);
+    t.p().cash_now(&t.ada, &id, &0);
+    let s = t.p().state();
+    assert_eq!(s.cash, 0);
+    assert!(s.venue_value > 1_000 * U, "left {}", s.venue_value);
+}
+
+#[test]
+fn with_no_fee_nothing_is_transferred_to_the_treasury() {
+    let t = setup();
+    t.p().set_fee(&0);
+    t.fund(10_000 * U);
+    let id = t.write(FACE, 30);
+    t.p().cash_now(&t.ada, &id, &0);
+    // One token movement: the price, to the holder.
+    let evs = t.env.events().all().filter_by_contract(&t.usdc);
+    assert_eq!(evs.events().len(), 1);
+}
+
+#[test]
+fn an_empty_venue_position_is_marked_as_nothing_parked() {
+    let t = setup();
+    t.fund(4_000 * U);
+    let parked = || {
+        t.env.as_contract(&t.pool, || {
+            t.env.storage().instance().get::<_, bool>(&Key::Parked)
+        })
+    };
+    t.p().park(&t.guardian, &(1_000 * U));
+    t.p().unpark(&t.guardian, &(400 * U));
+    assert_eq!(parked(), Some(true));
+    t.p().unpark(&t.guardian, &(1_000 * U));
+    assert_eq!(parked(), Some(false));
+}
+
+#[test]
+fn a_settle_that_fails_leaves_the_cheque_held_and_adds_no_cash() {
+    let t = setup();
+    t.fund(10_000 * U);
+    let id = t.write(FACE, 30);
+    t.p().cash_now(&t.ada, &id, &0);
+    let before = t.p().state();
+    t.at(T0 + 30 * DAY);
+    // Empty the cheque contract behind its back, so its payment to the pool fails.
+    let tok = TokenClient::new(&t.env, &t.usdc);
+    tok.transfer(&t.cheque, &t.eve, &FACE);
+    assert_eq!(t.p().settle_due(&5), 0);
+    assert_eq!(t.p().state().cash, before.cash);
+    assert!(t.p().held(&id).is_some());
+    // Once it can pay, the same cheque settles.
+    tok.transfer(&t.eve, &t.cheque, &FACE);
+    assert_eq!(t.p().settle_due(&5), 1);
+    assert_eq!(t.p().state().cash, before.cash + FACE);
+}
+
+// ---------- the due-ordered queue ----------
+
+#[test]
+fn a_cheque_is_never_due_before_itself_and_ties_go_to_the_lower_number() {
+    let item = |due, id| DueItem { due, id };
+    assert!(!before(&item(5, 1), &item(5, 1)));
+    assert!(before(&item(5, 1), &item(5, 2)));
+    assert!(before(&item(4, 9), &item(5, 1)));
+}
+
+#[test]
+fn the_queue_gives_cheques_back_oldest_due_first_in_every_order_bought() {
+    let t = setup();
+    const N: u64 = 6;
+    let mut order: std::vec::Vec<u64> = (1..=N).collect();
+    let mut c = [0usize; N as usize];
+    let check = |order: &[u64]| {
+        t.fresh();
+        t.env.as_contract(&t.pool, || {
+            for &due in order {
+                queue_push(&t.env, DueItem { due, id: due });
+            }
+            for want in 1..=order.len() as u64 {
+                assert_eq!(queue_peek(&t.env).unwrap().due, want, "bought {order:?}");
+                queue_pop(&t.env);
+            }
+            assert!(queue_peek(&t.env).is_none());
+        });
+    };
+    // An order that goes wrong if a slot's parent is off by one; no order of 8 or fewer shows it.
+    check(&[2, 7, 1, 4, 10, 6, 3, 9, 5, 8]);
+    // Heap's algorithm: all 720 orders of six.
+    check(&order);
+    let mut i = 0;
+    while i < N as usize {
+        if c[i] < i {
+            order.swap(if i % 2 == 0 { 0 } else { c[i] }, i);
+            check(&order);
+            c[i] += 1;
+            i = 0;
+        } else {
+            c[i] = 0;
+            i += 1;
+        }
+    }
+}
+
 // ---------- ttl ----------
+
+#[test]
+fn a_call_renews_the_pool_once_under_30_days_are_left() {
+    use soroban_sdk::testutils::storage::Instance as _;
+    const MAX_TTL: u32 = 3_110_400;
+    let t = setup();
+    t.env.ledger().set_min_persistent_entry_ttl(MAX_TTL);
+    let id = t.env.register(Pool, (t.admin.clone(), init_for(&t, DAY)));
+    let ttl = || {
+        t.env
+            .as_contract(&id, || t.env.storage().instance().get_ttl())
+    };
+    let seq = t.env.ledger().sequence();
+    t.env
+        .ledger()
+        .set_sequence_number(seq + ttl() - (30 * 17_280 - 1));
+    assert_eq!(ttl(), 30 * 17_280 - 1);
+    PoolClient::new(&t.env, &id).settle_due(&1);
+    assert!(ttl() >= MAX_TTL - 1, "ttl {}", ttl());
+}
 
 #[test]
 fn a_held_cheque_record_outlives_its_due_date() {

@@ -215,3 +215,62 @@ fn grant_and_cap_are_readable_for_the_try_page() {
     let t = setup(0);
     assert_eq!((t.tap().grant(), t.tap().daily_cap()), (GRANT, CAP));
 }
+
+#[test]
+fn claims_at_different_times_of_one_day_share_the_cap() {
+    let t = setup(100_000 * U);
+    t.tap().claim(&t.someone());
+    t.env.ledger().set_timestamp(T0 + 1);
+    t.tap().claim(&t.someone());
+    t.env.ledger().set_timestamp(T0 + 3_600);
+    assert_err!(t.tap().try_claim(&t.someone()), TapError::DailyCapReached);
+}
+
+#[test]
+fn has_claimed_is_true_only_for_the_account_that_claimed() {
+    let t = setup(100_000 * U);
+    let (a, b) = (t.someone(), t.someone());
+    t.tap().claim(&a);
+    assert!(t.tap().has_claimed(&a));
+    assert!(!t.tap().has_claimed(&b));
+}
+
+#[test]
+fn a_claim_is_remembered_for_60_days_and_the_days_total_for_two() {
+    use soroban_sdk::testutils::storage::{Persistent as _, Temporary as _};
+    let t = setup(100_000 * U);
+    let a = t.someone();
+    t.tap().claim(&a);
+    let (claimed, day) = t.env.as_contract(&t.id, || {
+        let s = t.env.storage();
+        (
+            s.persistent().get_ttl(&Key::Claimed(a.clone())),
+            s.temporary().get_ttl(&Key::PaidOn(T0 / 86_400)),
+        )
+    });
+    // 17,280 ledgers a day.
+    assert_eq!((claimed, day), (1_036_800, 34_560));
+}
+
+#[test]
+fn a_call_renews_the_tap_once_under_30_days_are_left() {
+    use soroban_sdk::testutils::storage::Instance as _;
+    const MAX_TTL: u32 = 3_110_400;
+    let t = setup(0);
+    t.env.ledger().set_max_entry_ttl(MAX_TTL);
+    t.env.ledger().set_min_persistent_entry_ttl(MAX_TTL);
+    let id = t
+        .env
+        .register(Tap, (t.admin.clone(), t.usdc.clone(), GRANT, CAP));
+    let ttl = || {
+        t.env
+            .as_contract(&id, || t.env.storage().instance().get_ttl())
+    };
+    let seq = t.env.ledger().sequence();
+    t.env
+        .ledger()
+        .set_sequence_number(seq + ttl() - (30 * 17_280 - 1));
+    assert_eq!(ttl(), 30 * 17_280 - 1);
+    TapClient::new(&t.env, &id).set_daily_cap(&CAP);
+    assert!(ttl() >= MAX_TTL - 1, "ttl {}", ttl());
+}
