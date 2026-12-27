@@ -1,97 +1,206 @@
+<p align="center">
+  <a href="https://postdated-cyan.vercel.app/try"><img src="docs/images/banner.jpg" alt="Postdated: cheques that can't bounce. A 2,000 USDC cheque to Ada, locked on Stellar testnet." width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Samuel-Chuku/postdated/actions/workflows/check.yml"><img src="https://github.com/Samuel-Chuku/postdated/actions/workflows/check.yml/badge.svg?branch=main" alt="check workflow status"></a>
+  <img src="https://img.shields.io/badge/Stellar-testnet-0E4A3A" alt="Stellar testnet">
+  <img src="https://img.shields.io/badge/contracts-Soroban-0E4A3A" alt="Soroban contracts">
+  <img src="https://img.shields.io/badge/money-test%20USDC%20only-F2A65A" alt="Test USDC only">
+</p>
+
+<h3 align="center"><a href="https://postdated-cyan.vercel.app/try">Try it in your browser</a></h3>
+<p align="center">No wallet, no sign-up. About five minutes.</p>
+
+<!-- FILM_URL: the film's link goes here -->
+
 # Postdated
 
 **A cheque that can't bounce, and that you can cash today for pennies.**
 
-**Try it, no wallet and no sign-up:** https://postdated-cyan.vercel.app/try · **Film (under 3 minutes):** FILM_URL
+A freelancer finishes December's work on the 1st and is told the invoice will be paid on the 30th. Two things can go wrong: the client never pays, and rent is due on the 15th.
 
-A payer locks USDC on Stellar for a payment due later, so the money is provably there. The receiver can wait for the date, or tap **Cash now** and get paid in seconds at about 7% a year. Invoice factoring takes 1% to 5% a month and Fiverr's early payout 1% for two weeks. Savers fund the early payouts and earn the discount, fixed when each cheque is bought.
+**Postdated fixes both.** The payer locks USDC on Stellar when they write the cheque, so the money is provably there and they can't take it back. The receiver waits for the date, or taps **Cash now** and is paid in seconds at about 7% a year. Savers fund those early payouts and earn the discount.
+
+It can be that cheap because the money is already locked. Whoever buys the cheque early isn't betting on the client paying, only waiting for a date.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cost-dark.png">
+  <img src="docs/images/cost.png" alt="Bar chart of what it costs to be paid early, as a simple yearly rate: employer wage advance about 110%, invoice factoring about 38%, Fiverr Early Payout about 26%, Postdated Cash now 7%." width="100%">
+</picture>
+
+<sub>Sources: wage advance, <a href="https://www.consumerfinance.gov/data-research/research-reports/data-spotlight-developments-in-the-paycheck-advance-market/">CFPB</a> · factoring, <a href="https://www.nerdwallet.com/business/loans/learn/invoice-factoring">NerdWallet</a> · Fiverr, <a href="https://www.lilachbullock.com/how-much-does-fiverr-take-fees-and-payouts/">Lilach Bullock</a> · Cash now, <a href="spec/postdated.md#pricing">the pricing in our spec</a></sub>
 
 > Testnet only. Test money only. The contracts are not audited.
 
-## Why this exists
+**Contents:** [Test it](#test-it) · [How it works](#how-it-works) · [What can't happen](#what-cant-happen) · [The app](#the-app) · [Proofs](#proofs) · [Deployments](#deployments) · [Architecture](#architecture) · [Build and run](#build-and-run) · [Limitations](#honest-limitations)
 
-A freelancer finishes December's work on the 1st and is told the invoice will be paid on the 30th. Two things can go wrong: the client never pays, and rent is due on the 15th. Today the fix for the second is expensive, and nothing fixes the first:
+## Test it
 
-| Getting paid early | What it costs | As a yearly rate | Source |
+| | Where | Time | You need |
 |---|---|---|---|
-| Invoice factoring | 1% to 5% per 30 days | about 38% at 3% | [NerdWallet](https://www.nerdwallet.com/business/loans/learn/invoice-factoring) |
-| Fiverr Early Payout, 14-day hold | 1% of the amount | about 26% | [Lilach Bullock](https://www.lilachbullock.com/how-much-does-fiverr-take-fees-and-payouts/) |
-| Employer-partnered wage advance | 3.18 dollar average fee | about 110% | [CFPB](https://www.consumerfinance.gov/data-research/research-reports/data-spotlight-developments-in-the-paycheck-advance-market/) |
-| **Postdated Cash now** | **11.44 on 2,000 for 30 days** | **7%** | [the pricing in the spec](spec/postdated.md#pricing) |
+| **1** | [On the site](#1-on-the-site): play all three sides of a cheque | about 5 min | a browser |
+| **2** | [Ask the live contracts](#2-ask-the-live-contracts): try to cancel someone's cheque | 1 min | the Stellar CLI |
+| **3** | [Run the tests](#3-run-the-tests): contracts, then the whole story on testnet | 2 to 5 min | Rust, Node and pnpm |
 
-Postdated fixes both. The payer can't take the money back once a cheque is written, so it can't bounce. And because the money is already locked, buying the cheque early carries no credit risk, so it can be cheap. The only thing a buyer waits for is the date.
+### 1. On the site
+
+### **[postdated-cyan.vercel.app/try](https://postdated-cyan.vercel.app/try)**
+
+The page makes three throwaway testnet accounts in your tab (their keys never leave it) and gives them test money. Each step that moves money is a real testnet transaction you can open.
+
+| Step | What you do | What to look for |
+|---|---|---|
+| 1 | **Set up three accounts** | Northwind Studio pays, Ada is a freelancer, a saver funds Cash now |
+| 2 | **Northwind writes a cheque** | 2,000 USDC leaves Northwind and is locked, due in 30 days |
+| 3 | **Ada cashes it now** | The quote, then the money in her account in seconds |
+| 4 | **Northwind tries to cancel** | **Refused.** Northwind isn't the holder |
+| 5 | **Run the clock** | One day takes 4 seconds, so 30 days pass in two minutes |
+| 6 | **Settle the cheque** | The contract pays whoever holds it. Anyone can press this |
+| 7 | **The saver withdraws** | Their deposit, plus the discount the pool earned |
+| 8 | **Put the Blend pool on ice** | The guardian pulls the pool's cash out, and the pool **refuses** to put more in |
+| 9 | **Ada withdraws to a bank** | 10 USDC through SDF's test anchor. Any test details will do, or skip it |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/step-cash.png" alt="Step 3: the quote. Face value 2,000.00, discount 10.97, Ada receives 1,989.03 now."><br><b>Step 3.</b> Ada's quote, a day after the cheque was written</td>
+    <td width="50%"><img src="docs/images/step-refused.png" alt="After step 4: refused by the contract, error 5, NotHolder. The 2,000 stays locked until day 30."><br><b>Step 4.</b> The payer tries to cancel, and can't</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/step-ice.png" alt="Step 8: the Blend pool is on ice, the guardian withdrew 7,074.00 and nothing is left parked. Putting more in is refused with VenueNotActive."><br><b>Step 8.</b> Blend goes on ice, and the guardian has the cash out</td>
+    <td><img src="docs/images/step-bank.png" alt="Step 9: signed in to the anchor, form filled in, 10.00 USDC sent, completed with 9.00 paid out after the fee."><br><b>Step 9.</b> From a cheque to a (test) bank</td>
+  </tr>
+</table>
+
+### 2. Ask the live contracts
+
+No key and no clone: these only simulate a call, so nothing is signed or sent. You need the [Stellar CLI](https://developers.stellar.org/docs/tools/cli).
+
+**Read a cheque.** Number 243 is the one in [our recorded run](docs/demo-trace.json). Its `status` is 1, which means paid:
+
+```bash
+stellar contract invoke --network testnet --send=no \
+  --source-account GDKQJXJXCNOULKKSTSNCSRKZIB65LQU3YF7PWSALJF4SC2JJTC6YCTXC \
+  --id CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ \
+  -- get --id 243
+```
+
+**Try to cancel one.** Pick any cheque marked Locked on [the cheques page](https://postdated-cyan.vercel.app/cheques), run the command above with its number, and copy its `payer`. Then ask for the money back as that payer:
+
+```bash
+stellar contract invoke --network testnet --send=no \
+  --source-account PAYER \
+  --id CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ \
+  -- release --id NUMBER --holder PAYER
+```
+
+The contract answers `Error(Contract, #5)`, which is [`NotHolder`](spec/postdated.md). House cheques fall due about 12 minutes after they are written; after that the answer is `#8` (`PastDue`) or `#6` (`NotOpen`) instead.
+
+**Read the pool's books:** its cash, the cheques it holds and what is parked in Blend, in units of 0.0000001 USDC.
+
+```bash
+stellar contract invoke --network testnet --send=no \
+  --source-account GDKQJXJXCNOULKKSTSNCSRKZIB65LQU3YF7PWSALJF4SC2JJTC6YCTXC \
+  --id CABKKM77SUFHJYOOWC3XW54OQHZZ5DPEQKUZR3R5YRDW4JGGGMYZ7CVT \
+  -- state
+```
+
+### 3. Run the tests
+
+```bash
+git clone https://github.com/Samuel-Chuku/postdated.git
+cd postdated
+cargo test -p postdated-acceptance
+```
+
+That runs the spec's rules, written as tests before the contracts were. It needs only [Rust](https://rustup.rs). To go further:
+
+| Run this | What it checks | Needs |
+|---|---|---|
+| `cargo test --workspace` | All 224 contract tests, including attacks on each function | Rust |
+| `pnpm install`, then `pnpm -r test` | The SDK, services and app, including the spec's price example, which the contract is tested against too | Node 22, pnpm |
+| `pnpm --filter @postdated/e2e test:testnet` | A whole cheque on testnet with fresh accounts: write, refused cancel, cash now, settle, withdraw | `pnpm install` |
+| `pnpm --filter @postdated/e2e test:anchor` | Cash now, then a bank withdrawal through SDF's test anchor | `pnpm install` |
+| `SERVICES_URL=https://api-postdated.hirving.dev just demo-guardian` | Puts our Blend pool on ice and times the guardian's exit | `pnpm install`, [just](https://github.com/casey/just) |
+
+None of these needs a key or an `.env` file. The last three use the public testnet, so a slow answer from it can fail a run; run it again. [Proofs](#proofs) lists the command for each single claim.
 
 ## How it works
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-dark.png">
+  <img src="docs/images/flow.png" alt="Money flow. 1: Northwind writes a cheque and 2,000 USDC is locked in the cheque contract. 2: Ada sells it to the Cash now pool, which pays her 1,988.56 today. 3: on day 30 anyone can settle it and the contract pays whoever holds it. 4: savers deposit into the pool and withdraw with their gain. 5: the pool parks up to half its value, spare cash only, in a Blend v2 pool that a guardian watches." width="100%">
+</picture>
+
+1. **Write.** Northwind Studio writes Ada a cheque for 2,000 USDC, due in 30 days. The money moves into the cheque contract at that moment.
+2. **Cash now, or wait.** Ada can wait for day 30, or sell the cheque to the pool today for **1,988.56**. The price is worked out on chain at 7% a year.
+3. **Settle.** On day 30 anyone can call `settle`. The contract pays 2,000 to whoever holds the cheque: Ada if she waited, the pool if she cashed it.
+4. **Save.** Savers own shares of the pool. Of the 11.44 discount they keep **10.30**, and 1.14 is the protocol fee. A held cheque gains value in a straight line until its date, so someone who joins late can't take gains made before them.
+5. **Park spare cash.** The pool may lend idle cash, never cheque money and never more than half its value, to a Blend v2 pool. A guardian watches that pool and pulls the cash out as soon as it stops being active. If the guardian is down, anyone can.
+
+### The life of a cheque
+
+<img src="docs/images/states.png" alt="Four states of one cheque: Draft, not on chain; Locked, with 2,000 USDC in the contract; Held by the pool, after Ada cashed it for 1,990.46; and Paid, with its settlement transaction." width="100%">
+
+<sub>Cheque 356 on testnet, from one run of the try page.</sub>
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Open: write (locks the USDC)
+    Open --> Open: transfer, or Cash now (new holder)
+    Open --> Settled: settle (due date reached, by anyone)
+    Open --> Released: release (before the due date, by the holder)
+    Settled --> [*]: the holder is paid
+    Released --> [*]: the payer is repaid
 ```
-                write                             settle (on the due date, anyone can call it)
-  Northwind ─────────────▶  cheque contract  ──────────────────────────────────────────▶  whoever holds it
-  (payer)     locks 2,000   holds every         pays the face amount, exactly once           (Ada, or the pool)
-                            open cheque's USDC
-                                  │
-                                  │ Cash now: Ada sells the cheque to the pool
-                                  ▼
-  savers ── deposit ──▶  Cash now pool  ── pays 1,988.56 now ──▶ Ada
-         ◀─ withdraw ──   holds cheques,  ── fee 1.14 ──────────▶ treasury
-          (+ discount)    earns 10.30 by the date
-                                  │
-                                  │ spare cash only, capped at half the pool
-                                  ▼
-                           Blend v2 lending pool, watched by the guardian
-```
 
-1. **Write.** Northwind Studio writes Ada a cheque for 2,000 USDC, due in 30 days. The 2,000 moves from Northwind into the cheque contract the moment it is written.
-2. **Hold or Cash now.** Ada can wait for day 30, or sell the cheque to the Cash now pool today. For 2,000 due in 30 days at 7% a year she receives **1,988.56**; the pool pays a 1.14 fee to the treasury out of its discount.
-3. **Settle.** On day 30 anyone can call `settle`. The contract pays the 2,000 to whoever holds the cheque: Ada if she waited, the pool if she cashed it. The pool's savers keep the **10.30** difference.
-4. **Save.** Savers deposit USDC into the pool and get shares. Each cheque the pool holds gains value in a straight line until its date, so a saver who joins late can't take gains earned before they joined.
-5. **Park spare cash.** The pool may lend out idle cash, never cheque money and never more than half its value, to a Blend v2 pool. A guardian service watches the venue every ledger and pulls the cash out the moment it stops being healthy; once the venue isn't active, anyone can pull it out.
+There is no arrow for the payer. Once a cheque is written, only its holder or its date can move it.
 
-The price is `face × YEAR × 10000 / (YEAR × 10000 + rate_bps × seconds_left)`, rounded in the pool's favour. The full rules, errors and events are in [spec/postdated.md](spec/postdated.md).
+<details>
+<summary><b>How the price is worked out</b></summary>
 
-### What can't happen
+`price = face × YEAR × 10000 / (YEAR × 10000 + rate_bps × seconds_left)`, rounded in the pool's favour.
 
-These are the product's promises, each enforced on chain and each covered by a named test (see [Proofs](#proofs)):
+For 2,000 USDC due in 30 days at 700 basis points that is 1,988.56. The fee is a tenth of the discount and is taken when the cheque is cashed, not when it settles. The full rules, errors and events are in [spec/postdated.md](spec/postdated.md).
 
-- **The payer can't cancel.** The cheque contract has no cancel. Only the holder can release a cheque back to the payer; a payer who tries gets `NotHolder`.
-- **Nobody can freeze or take cheque money.** The cheque contract has no admin, no pause and no upgrade path. USDC leaves it only through `settle` (to the holder) or `release` (to the payer, by the holder).
-- **A cheque pays exactly once.** Open → Settled or Open → Released; nothing leaves either state.
-- **A lending failure can't bounce a cheque.** Cheque money never leaves the cheque contract. Only the pool's spare cash is lent, capped at 50% of the pool, and the pool checks the venue's status on chain before it parks anything. A compromised guardian still can't park cash in a venue that is on ice.
-- **Late savers can't skim.** Held cheques are valued by straight-line accrual, not at cost, so depositing just before a settlement earns nothing from it.
-- **No unbounded loops.** Settling overdue cheques is capped per call and valuation uses running sums, so the pool's cost per call doesn't grow with its book.
+</details>
 
 ### Why Stellar
 
-- USDC is native on Stellar, and Soroban contracts can hold and move it directly, so a cheque is just a contract entry with money behind it.
-- Fees are a fraction of a cent, which is what makes a 100 USDC cheque, or Cash now on a 25 USDC invoice, worth doing.
-- Anchors connect USDC to bank accounts through SEP-24, so a freelancer paid in a cheque can end up with money in the bank.
-- Blend gives the pool a place to earn on idle cash, with a status the pool can read on chain before trusting it.
+- **USDC is native**, and Soroban contracts hold and move it directly, so a cheque is a contract entry with money behind it.
+- **Fees are a fraction of a cent**, which makes Cash now worth doing on a 25 USDC invoice.
+- **Anchors reach bank accounts** through SEP-24, so a freelancer paid by cheque can end up with money in the bank.
+- **Blend** gives the pool somewhere to lend idle cash, with a status the pool can read on chain before trusting it.
 
-## Try it
+## What can't happen
 
-The try page runs the whole life of a cheque in a few minutes, in your browser, with no wallet. It makes three throwaway testnet accounts in your tab (their keys never leave it), funds them from Friendbot and our tap of Circle testnet USDC, and every step is a real testnet transaction you can open.
+The product's promises, each enforced on chain:
 
-1. **Set up three accounts.** Northwind Studio pays, Ada is a freelancer, a saver funds Cash now.
-2. **Northwind writes a cheque.** 2,000 USDC for December's work, due in 30 days. The money is locked now.
-3. **Ada cashes it now.** The pool's quote appears; she sells the cheque and is paid in seconds.
-4. **Northwind tries to cancel.** Refused on chain: Northwind isn't the holder.
-5. **Run the clock.** The demo clock runs 1 day = 4 seconds, so 30 days pass in two minutes.
-6. **Settle the cheque.** Anyone can; the contract pays whoever holds it.
-7. **The saver withdraws.** Their deposit back, plus the discount the pool earned.
-8. **The lending venue goes on ice.** Put it on ice yourself and watch the guardian pull the pool's cash out, then the pool refuse to put more in.
-9. **Ada withdraws to a bank.** 10 USDC through SDF's test anchor: its own form, one payment, and its answer when the test bank is paid. You can finish without it.
+| Promise | How the contracts keep it |
+|---|---|
+| **The payer can't cancel** | There is no cancel. Only the holder can release a cheque back; a payer who tries gets `NotHolder` |
+| **Nobody can freeze or take cheque money** | The cheque contract has no admin, no pause and no upgrade path. USDC leaves only through `settle` or `release` |
+| **A cheque can't pay twice** | Open → Settled or Open → Released. Nothing leaves either state |
+| **A lending failure can't bounce a cheque** | Cheque money never leaves the cheque contract. Only the pool's spare cash is lent, capped at half |
+| **A stolen guardian key can't park cash in a frozen venue** | The pool itself reads the venue's status before every deposit |
+| **Late savers can't skim** | Held cheques are valued by straight-line accrual, not at cost |
+| **The pool can't grow too big to use** | Settling is capped per call and valuation uses running sums, so there are no unbounded loops |
 
-The rest of the app reads the same contracts:
+## The app
+
+<img src="docs/images/pages.jpg" alt="The pool page with its cash, cheques by due date and guardian log; the list of recent cheques on testnet; and the try page on a phone." width="100%">
 
 | Page | What it shows |
 |---|---|
-| `/` | The landing page, with a live cheque from testnet and a quote you can play with |
-| `/try` | The guided story above |
-| `/cheques`, `/cheques/:id` | Recent cheques on testnet; each cheque's permanent link, its transactions and what its holder can do |
-| `/pool` | The pool's cash, its cheques by due date, where its spare cash sits, and a saver's deposit and withdraw |
-| `/write` | Write a cheque to Ada or to any Stellar account that can hold USDC |
-| `/proofs` | Every claim on this page, the command that checks it and its evidence |
+| [`/`](https://postdated-cyan.vercel.app/) | A live cheque from testnet and a quote you can play with |
+| [`/try`](https://postdated-cyan.vercel.app/try) | The guided story in nine steps |
+| [`/cheques`](https://postdated-cyan.vercel.app/cheques) | Recent cheques. Each has a permanent page with its transactions and what its holder can do |
+| [`/pool`](https://postdated-cyan.vercel.app/pool) | The pool's cash, its cheques by due date, where spare cash sits, and a saver's deposit and withdraw |
+| [`/write`](https://postdated-cyan.vercel.app/write) | Write a cheque to Ada, or to any Stellar account that can hold USDC |
+| [`/proofs`](https://postdated-cyan.vercel.app/proofs) | Every claim below, with its command and evidence |
 
-A house bot keeps the app alive between visitors: every 10 minutes it writes two 100 USDC cheques, cashes one now, and settles anything overdue, so there is always a Locked, a Held-by-pool and a Paid cheque to look at.
+The app is in English, Spanish, French, Portuguese and German. Its live figures are read from the chain, or labelled as a specimen when testnet doesn't answer. Every 10 minutes a house bot writes two 100 USDC cheques, cashes one and settles what is due, so there is always something to look at.
 
 ## Proofs
 
@@ -100,17 +209,17 @@ Every public claim, the command that checks it and the evidence. Generated from 
 <!-- proofs:start (generated by scripts/gen.mjs; do not edit) -->
 | Claim | Check it yourself | Evidence |
 |---|---|---|
-| A cheque's USDC is locked on chain the moment it is written | `cargo test -p postdated-acceptance write_locks_the_exact_amount` | `write_locks_the_exact_amount_and_numbers_cheques_from_one` |
-| The payer can't cancel a cheque; only its holder can release it | `cargo test -p postdated-acceptance payer_cannot_cancel_a_cheque` | `payer_cannot_cancel_a_cheque` |
-| A 2,000 USDC cheque due in 30 days cashes for 1,988.56 at 7% a year | `cargo test -p postdated-acceptance quote_matches_the_spec_test_vector` | `quote_matches_the_spec_test_vector` |
-| A cheque pays exactly once, to whoever holds it on the due date | `cargo test -p postdated-acceptance settle_pays_the_current_holder_exactly_once` | `settle_pays_the_current_holder_exactly_once` |
-| Across 300 random actions, the cheque contract always holds exactly the sum of open cheques | `cargo test -p postdated-acceptance balance_equals_open_cheques` | `balance_equals_open_cheques_over_random_actions` |
-| A saver who joins half-way through can't take the gain earned before they joined | `cargo test -p postdated-acceptance late_depositor_does_not_capture_earlier_accrual` | `late_depositor_does_not_capture_earlier_accrual` |
-| The pool refuses to put money into a Blend pool that is on ice, even when the guardian asks | `cargo test -p postdated-acceptance parking_in_a_venue_that_is_on_ice_is_refused` | `parking_in_a_venue_that_is_on_ice_is_refused` |
+| A cheque's USDC is locked on chain the moment it is written | `cargo test -p postdated-acceptance write_locks_the_exact_amount` | [the test](tests/acceptance/tests/cheque.rs#L10) |
+| The payer can't cancel a cheque; only its holder can release it | `cargo test -p postdated-acceptance payer_cannot_cancel_a_cheque` | [the test](tests/acceptance/tests/cheque.rs#L68) |
+| A 2,000 USDC cheque due in 30 days cashes for 1,988.56 at 7% a year | `cargo test -p postdated-acceptance quote_matches_the_spec_test_vector` | [the test](tests/acceptance/tests/pool.rs#L13) |
+| A cheque pays exactly once, to whoever holds it on the due date | `cargo test -p postdated-acceptance settle_pays_the_current_holder_exactly_once` | [the test](tests/acceptance/tests/cheque.rs#L108) |
+| Across 300 random actions, the cheque contract always holds exactly the sum of open cheques | `cargo test -p postdated-acceptance balance_equals_open_cheques` | [the test](tests/acceptance/tests/cheque.rs#L156) |
+| A saver who joins half-way through can't take the gain earned before they joined | `cargo test -p postdated-acceptance late_depositor_does_not_capture_earlier_accrual` | [the test](tests/acceptance/tests/pool.rs#L112) |
+| The pool refuses to put money into a Blend pool that is on ice, even when the guardian asks | `cargo test -p postdated-acceptance parking_in_a_venue_that_is_on_ice_is_refused` | [the test](tests/acceptance/tests/pool.rs#L147) |
 | On testnet, the guardian pulled the pool's cash out of a Blend v2 pool (Blend's own contracts, deployed by us) within one ledger of it going on ice | `just demo-guardian` | [tx 8e3afaf8…](https://stellar.expert/explorer/testnet/tx/8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd) |
 | Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24) | `pnpm --filter @postdated/e2e test:anchor` | [tx cacb8904…](https://stellar.expert/explorer/testnet/tx/cacb89047a7cb58dc2c52c5671e531205f001ebf00a06b6e26b247b9a16e77c4) · [docs/bank-trace.json](docs/bank-trace.json) |
 | The whole life of a cheque runs on testnet: write, refused cancel, cash now, settle, saver withdraws | `pnpm --filter @postdated/e2e test:testnet` | [docs/demo-trace.json](docs/demo-trace.json) |
-| At least 300 contract tests, each named for the attack it refuses | `cargo test --workspace -- --list | grep -c ': test'` | pending |
+| 224 contract tests: what must work, and what must be refused | `cargo test --workspace -- --list \| grep -c ': test'` | [contracts](contracts) |
 | On 20 Dec 2026, one account owed 95% of all Blend debt ($11.77M of $12.34M) | `Method and figures in docs/research/blend-2026-12-20.md` | [docs/research/blend-2026-12-20.md](docs/research/blend-2026-12-20.md) |
 <!-- proofs:end -->
 
@@ -130,22 +239,49 @@ Network: testnet, demo clock: 1 day = 4 s. Updated 2026-12-27T08:26:07Z.
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    subgraph Browser
+        App["Try page and app<br/>React, Vite"] --> SDK["TypeScript SDK<br/>+ generated bindings"]
+    end
+    subgraph Stellar["Stellar testnet (Soroban)"]
+        Cheque["Cheque contract<br/>no admin"]
+        Pool["Cash now pool"]
+        Tap["Test USDC tap"]
+        Blend["Blend v2 pool"]
+        Pool -->|buys and settles| Cheque
+        Pool <-->|spare cash| Blend
+    end
+    subgraph Services["Services (one container)"]
+        Guardian
+        House["House bot"]
+        Admin["Demo admin<br/>rate limited"]
+    end
+    Anchor["SDF test anchor<br/>SEP-10, SEP-24"]
+    SDK --> Cheque & Pool & Tap
+    SDK --> Anchor
+    App -.->|put on ice| Admin
+    Admin --> Blend
+    Guardian -->|park, unpark| Pool
+    House --> Cheque & Pool
+```
+
+The services are optional. If they are down, cheques still settle, because anyone can call `settle`; only the guardian's parking, the house bot and the "put on ice" button stop.
+
 | Part | Path | What it does |
 |---|---|---|
-| Cheque contract | [contracts/cheque](contracts/cheque) | Holds every open cheque's USDC. `write`, `transfer`, `settle`, `release`. No admin. |
-| Pool contract | [contracts/pool](contracts/pool) | Savers' shares, Cash now pricing, held cheques with straight-line accrual, parking spare cash in the venue |
-| Tap contract | [contracts/tap](contracts/tap) | Gives each new try-page account test USDC, once per address, with a daily cap |
-| Mock venue | [contracts/mock-venue](contracts/mock-venue) | Blend v2's `submit`, `get_positions`, `get_config` and `get_reserve`, with a status we can set. A test double: on testnet the pool uses a real Blend v2 pool (see below) |
+| Cheque contract | [contracts/cheque](contracts/cheque) | Holds every open cheque's USDC. `write`, `transfer`, `settle`, `release` |
+| Pool contract | [contracts/pool](contracts/pool) | Savers' shares, Cash now pricing, held cheques, parking spare cash |
+| Tap contract | [contracts/tap](contracts/tap) | Test USDC for each new try-page account, once per address, with a daily cap |
+| Mock venue | [contracts/mock-venue](contracts/mock-venue) | A stand-in for Blend with a status tests can set. On testnet the pool uses a real Blend v2 pool |
 | Acceptance tests | [tests/acceptance](tests/acceptance) | The spec's rules as tests, written before the contracts |
-| SDK | [packages/sdk](packages/sdk) | TypeScript client: typed errors, pricing, quotes, recent cheques from events, the demo accounts flow |
-| Bindings | [packages/bindings](packages/bindings) | Generated from the contracts' wasm by `just build`; a check fails if they drift |
-| Services | [packages/services](packages/services) | The guardian, the house bot and a rate-limited demo admin, in one container |
-| App | [apps/try](apps/try) | React and Vite. The landing page, the try page and the app pages, in five languages |
-| End to end | [tests/e2e](tests/e2e) | The whole life of a cheque on testnet, and the guardian's exit |
+| SDK | [packages/sdk](packages/sdk) | Typed errors, pricing, quotes, recent cheques from events, the demo accounts |
+| Bindings | [packages/bindings](packages/bindings) | Generated from the contracts' wasm; a check fails if they drift |
+| Services | [packages/services](packages/services) | The guardian, the house bot and the demo admin |
+| App | [apps/try](apps/try) | The landing page, the try page and the app pages |
+| End to end | [tests/e2e](tests/e2e) | The testnet runs listed under [Run the tests](#3-run-the-tests) |
 
-Every figure in the app is read from the chain, or labelled as a specimen when testnet doesn't answer. The services are optional: if they are down, cheques still settle (anyone can call `settle`), and only the guardian's parking and the "put on ice" button stop.
-
-## Build, test and run
+## Build and run
 
 You need Rust with the `wasm32v1-none` target, the Stellar CLI, Node 22, pnpm and [just](https://github.com/casey/just).
 
@@ -154,13 +290,20 @@ rustup target add wasm32v1-none
 pnpm install
 just build          # contracts, then the TypeScript bindings
 just test           # contract, acceptance and TypeScript tests
-just try            # the app on localhost, against deployments/testnet.json
+just try            # the app on localhost, against the live testnet contracts
 bash scripts/check.sh --fast
 ```
 
-`bash scripts/check.sh --fast` is what runs on every push: formatting, clippy, every test, and drift checks that fail if the bindings, the error lists, the demo clock, the env vars or the generated tables fall out of step with the code. The nightly run adds mutation testing and the testnet end-to-end run, which rewrites [docs/demo-trace.json](docs/demo-trace.json).
+`check.sh --fast` runs on every push: formatting, clippy, every test, and checks that fail if the bindings, error lists, demo clock, env vars or generated tables fall out of step with the code. The nightly run adds mutation testing and the testnet end-to-end run.
 
-To run the services yourself, copy `.env.example` to `.env`, fill in the keys, and run `just services`. `just deploy testnet` deploys or upgrades every contract and rewrites `deployments/testnet.json`; it is safe to rerun after a testnet reset. It keeps the recorded Blend pool while that is live; without one, set `VENUE_ID` to a Blend v2 pool, or it deploys the mock venue and labels it as a mock.
+<details>
+<summary><b>Run the services, or deploy your own copy</b></summary>
+
+Copy `.env.example` to `.env`, fill in the keys, and run `just services`.
+
+`just deploy testnet` deploys or upgrades every contract and rewrites `deployments/testnet.json`. It is safe to rerun after a testnet reset. It keeps the recorded Blend pool while that is live; without one, set `VENUE_ID` to a Blend v2 pool, or it deploys the mock venue and labels it as a mock.
+
+</details>
 
 ## Honest limitations
 
