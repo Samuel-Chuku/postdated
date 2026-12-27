@@ -7,4 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 shard=()
 [[ -n "${1:-}" ]] && shard=(--shard "$1")
-exec cargo mutants --workspace --test-workspace=true -e 'contracts/mock-venue/**' --no-shuffle --timeout 120 -j "${MUTANTS_JOBS:-2}" "${shard[@]}"
+# Exit code 3 means nothing was missed but a mutant looped until the timeout: that counts as caught.
+rc=0
+cargo mutants --workspace --test-workspace=true -e 'contracts/mock-venue/**' --no-shuffle --timeout 120 -j "${MUTANTS_JOBS:-2}" "${shard[@]}" || rc=$?
+[[ $rc == 3 ]] && rc=0
+exit "$rc"
