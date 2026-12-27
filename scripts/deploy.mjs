@@ -10,7 +10,8 @@
 // and funded by Friendbot on first run. The CLI keeps the secrets; this script never prints them.
 //
 // Environment (all optional):
-//   VENUE_ID       a Blend v2 pool to park in. Unset: deploy mock_venue, labelled "mock".
+//   VENUE_ID       a Blend v2 pool to park in. Unset: keep the recorded Blend pool while it is live on
+//                  chain, otherwise deploy mock_venue, labelled "mock".
 //   TAP_GRANT      USDC per claim (default 2500)
 //   TAP_DAILY_CAP  USDC per UTC day across all claims (default 25000)
 import { createHash } from "node:crypto";
@@ -55,17 +56,19 @@ const wasm = (name) => join(wasmDir, `postdated_${name}.wasm`);
 const sha = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 
 const tmp = mkdtempSync(join(tmpdir(), "postdated-deploy-"));
-/** True when `id` exists on chain and runs exactly the wasm with `hash`. */
-function live(id, hash) {
-  if (!id) return false;
+/** The hash of the wasm `id` runs on chain, or null when it isn't there. */
+function chainHash(id) {
+  if (!id) return null;
   const out = join(tmp, `${id}.wasm`);
   try {
     stellar(["contract", "fetch", "--id", id, ...net, "--out-file", out]);
-    return sha(out) === hash;
+    return sha(out);
   } catch {
-    return false;
+    return null;
   }
 }
+/** True when `id` exists on chain and runs exactly the wasm with `hash`. */
+const live = (id, hash) => chainHash(id) === hash;
 
 let changed = false;
 /**
@@ -98,11 +101,15 @@ const day = reg.day_seconds;
 // ---------- contracts, in dependency order ----------
 const cheque = ensure("cheque", "cheque", { asset: usdc, day_seconds: day, min_lead_days: 1, max_term_days: 180 }, { day_seconds: day });
 
-let venue;
-if (process.env.VENUE_ID) {
-  venue = process.env.VENUE_ID;
-  if (reg.contracts.venue.id !== venue) changed = true;
-  reg.contracts.venue = { kind: "blend", id: venue, wasm_hash: "", deploy_tx: "" };
+let venue = process.env.VENUE_ID || (reg.contracts.venue.kind === "blend" ? reg.contracts.venue.id : "");
+const venueHash = chainHash(venue);
+if (process.env.VENUE_ID && !venueHash) throw new Error(`VENUE_ID ${venue} is not on ${network}`);
+if (venueHash) {
+  const entry = reg.contracts.venue;
+  if (entry.id !== venue || entry.wasm_hash !== venueHash) {
+    reg.contracts.venue = { kind: "blend", id: venue, wasm_hash: venueHash, deploy_tx: "" };
+    changed = true;
+  }
   log(`venue: Blend pool ${venue}`);
 } else {
   venue = ensure("venue", "mock_venue", { admin, asset: usdc }, { kind: "mock" });
