@@ -435,7 +435,7 @@ export class Postdated {
     return this.refusal("pool", () => new PoolClient(this.options(this.net.contracts.pool, undefined, guardian)).park({ caller: guardian, amount }));
   }
 
-  /** Venue admin only (the mock venue on testnet): set the Blend pool status. */
+  /** Venue admin only: set the Blend pool status. */
   async setVenueStatus(admin: Keypair, status: number): Promise<Sent<void>> {
     const r = await this.invoke("venue", () => this.venue(admin).set_status({ status }));
     return { hash: r.hash, value: undefined };

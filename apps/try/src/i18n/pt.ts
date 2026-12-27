@@ -321,7 +321,7 @@ export const pt: Messages = {
     savers: {
       eyebrow: "Para poupadores",
       title: "Uma taxa fixa, garantida por dinheiro já bloqueado.",
-      text: "Os poupadores financiam o Receber agora e ganham o desconto de cada cheque, fixado quando o fundo o compra. O caixa ocioso do fundo ainda rende a taxa da Blend. Cada cheque do fundo aparece com a data de vencimento, então você vê exatamente o que garante seu retorno.",
+      text: "Os poupadores financiam o Receber agora e ganham o desconto de cada cheque, fixado quando o fundo o compra. Até metade do dinheiro do fundo pode esperar num fundo da Blend até um cheque precisar dele. Cada cheque do fundo aparece com a data de vencimento, então você vê exatamente o que garante seu retorno.",
       cta: "Ver o fundo",
       blend: "Os poupadores de USDC da Blend ganham uma taxa variável que hoje depende sobretudo de um tomador: em {link} uma conta devia 11,77 mi dos 12,34 mi emprestados pelos fundos ativos. O retorno de um poupador do Postdated vem, em vez disso, de muitos pagamentos pequenos.",
       blendLink: "20 de dezembro de 2026",
@@ -494,7 +494,7 @@ export const pt: Messages = {
     title: "Onde fica o caixa ocioso do fundo",
     intro: "O dinheiro dos cheques nunca vai para cá. Só o caixa ocioso do fundo, até 50%, é aplicado na Blend.",
     mock: "Destino simulado (identificado)",
-    blend: "Fundo da Blend na testnet",
+    blend: "Fundo da Blend v2, implantado por nós na testnet",
     active: "Ativo",
     ice: "Congelado",
     frozen: "Bloqueado",

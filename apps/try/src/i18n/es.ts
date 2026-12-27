@@ -321,7 +321,7 @@ export const es: Messages = {
     savers: {
       eyebrow: "Para ahorradores",
       title: "Una tasa fija, respaldada por dinero ya bloqueado.",
-      text: "Los ahorradores financian Cobrar ya y ganan el descuento de cada cheque, fijado cuando el fondo lo compra. El efectivo sobrante del fondo gana además la tasa de Blend. Cada cheque del fondo aparece con su fecha de cobro, así que ves exactamente qué respalda tu rendimiento.",
+      text: "Los ahorradores financian Cobrar ya y ganan el descuento de cada cheque, fijado cuando el fondo lo compra. Hasta la mitad del dinero del fondo puede esperar en un fondo de Blend hasta que un cheque lo necesite. Cada cheque del fondo aparece con su fecha de cobro, así que ves exactamente qué respalda tu rendimiento.",
       cta: "Ver el fondo",
       blend: "Los ahorradores de USDC en Blend ganan una tasa variable que hoy depende sobre todo de un prestatario: el {link} una cuenta debía 11,77 M de los 12,34 M prestados por los fondos activos. El rendimiento de un ahorrador de Postdated sale en cambio de muchos pagos pequeños.",
       blendLink: "20 de diciembre de 2026",
@@ -494,7 +494,7 @@ export const es: Messages = {
     title: "Dónde está el efectivo sobrante del fondo",
     intro: "El dinero de los cheques nunca va aquí. Solo el efectivo ocioso del fondo, hasta el 50 %, se deposita en Blend.",
     mock: "Destino simulado (etiquetado)",
-    blend: "Fondo de Blend en testnet",
+    blend: "Fondo de Blend v2, desplegado por nosotros en testnet",
     active: "Activo",
     ice: "Congelado",
     frozen: "Bloqueado",

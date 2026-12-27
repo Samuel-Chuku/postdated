@@ -321,7 +321,7 @@ export const fr: Messages = {
     savers: {
       eyebrow: "Pour les épargnants",
       title: "Un taux fixe, adossé à de l'argent déjà bloqué.",
-      text: "Les épargnants financent Encaisser maintenant et gagnent l'escompte de chaque chèque, fixé quand le fonds l'achète. Les liquidités inutilisées du fonds rapportent en plus le taux de Blend. Chaque chèque détenu par le fonds est listé avec son échéance : vous voyez exactement ce qui garantit votre rendement.",
+      text: "Les épargnants financent Encaisser maintenant et gagnent l'escompte de chaque chèque, fixé quand le fonds l'achète. Jusqu'à la moitié de l'argent du fonds peut attendre dans un pool Blend qu'un chèque en ait besoin. Chaque chèque détenu par le fonds est listé avec son échéance : vous voyez exactement ce qui garantit votre rendement.",
       cta: "Voir le fonds",
       blend: "Les épargnants USDC de Blend touchent un taux variable qui repose aujourd'hui surtout sur un emprunteur : le {link}, un compte devait 11,77 M sur les 12,34 M empruntés aux pools actifs. Le rendement d'un épargnant Postdated vient au contraire de nombreux petits paiements.",
       blendLink: "20 décembre 2026",
@@ -494,7 +494,7 @@ export const fr: Messages = {
     title: "Où se trouvent les liquidités inutilisées du fonds",
     intro: "L'argent des chèques n'y va jamais. Seules les liquidités inutilisées du fonds, jusqu'à 50 %, sont placées dans Blend.",
     mock: "Lieu simulé (signalé)",
-    blend: "Pool Blend sur testnet",
+    blend: "Pool Blend v2, déployé par nous sur testnet",
     active: "Actif",
     ice: "Gelé",
     frozen: "Bloqué",

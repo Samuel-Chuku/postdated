@@ -321,7 +321,7 @@ export const en = {
     savers: {
       eyebrow: "For savers",
       title: "A fixed rate, backed by money that's already locked.",
-      text: "Savers fund Cash now and earn each cheque's discount, fixed when the pool buys it. The pool's spare cash earns Blend's rate on top. Every cheque the pool holds is listed with its due date, so you can see exactly what backs your return.",
+      text: "Savers fund Cash now and earn each cheque's discount, fixed when the pool buys it. Up to half of the pool's money can wait in a Blend pool until a cheque needs it. Every cheque the pool holds is listed with its due date, so you can see exactly what backs your return.",
       cta: "See the pool",
       blend: "Blend's USDC savers earn a floating rate that today rests largely on one borrower: on {link} one account owed 11.77M of the 12.34M borrowed from active pools. A Postdated saver's return comes from many small payments instead.",
       blendLink: "20 December 2026",
@@ -494,7 +494,7 @@ export const en = {
     title: "Where the pool's spare cash sits",
     intro: "Cheque money never goes here. Only the pool's idle cash, up to 50%, is supplied to Blend.",
     mock: "Mock venue (labelled)",
-    blend: "Blend testnet pool",
+    blend: "Blend v2 pool, deployed by us on testnet",
     active: "Active",
     ice: "On ice",
     frozen: "Frozen",

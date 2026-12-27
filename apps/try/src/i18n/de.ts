@@ -321,7 +321,7 @@ export const de: Messages = {
     savers: {
       eyebrow: "Für Sparer",
       title: "Ein fester Satz, gedeckt durch bereits gesperrtes Geld.",
-      text: "Sparer finanzieren Jetzt einlösen und verdienen den Abschlag jedes Schecks, festgelegt beim Kauf durch den Pool. Das freie Geld des Pools bringt zusätzlich den Blend-Satz. Jeder Scheck im Pool steht mit Fälligkeit in der Liste, so sehen Sie genau, was Ihre Rendite deckt.",
+      text: "Sparer finanzieren Jetzt einlösen und verdienen den Abschlag jedes Schecks, festgelegt beim Kauf durch den Pool. Bis zur Hälfte des Poolgelds kann in einem Blend-Pool warten, bis ein Scheck es braucht. Jeder Scheck im Pool steht mit Fälligkeit in der Liste, so sehen Sie genau, was Ihre Rendite deckt.",
       cta: "Pool ansehen",
       blend: "Blends USDC-Sparer erhalten einen variablen Satz, der heute vor allem an einem Kreditnehmer hängt: am {link} schuldete ein Konto 11,77 Mio. der 12,34 Mio., die aus aktiven Pools geliehen waren. Die Rendite eines Postdated-Sparers kommt dagegen aus vielen kleinen Zahlungen.",
       blendLink: "20. Dezember 2026",
@@ -494,7 +494,7 @@ export const de: Messages = {
     title: "Wo das freie Geld des Pools liegt",
     intro: "Scheckgeld kommt nie hierher. Nur das freie Geld des Pools, bis zu 50 %, wird bei Blend angelegt.",
     mock: "Simulierter Ort (gekennzeichnet)",
-    blend: "Blend-Pool im Testnet",
+    blend: "Blend-v2-Pool, von uns im Testnet bereitgestellt",
     active: "Aktiv",
     ice: "Eingefroren",
     frozen: "Gesperrt",
