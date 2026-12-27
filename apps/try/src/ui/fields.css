@@ -1,0 +1,24 @@
+/* Fields: label 14 px 600 above a 48 px input on mist; help 13 px; validation one sentence in ink, never red. */
+.pd-input { display: flex; flex-direction: column; gap: var(--pd-2); width: 100%; min-width: 0; }
+.pd-input__label { display: flex; justify-content: space-between; gap: var(--pd-3); font-size: 14px; line-height: 20px; font-weight: 600; color: var(--pd-ink); }
+.pd-input__count { font-family: var(--pd-mono); font-size: 12px; font-weight: 400; color: var(--pd-ink-3); }
+.pd-input__box { position: relative; display: block; width: 100%; max-width: 320px; }
+.pd-input__box.is-wide { max-width: none; }
+.pd-input__box input {
+  width: 100%; height: 48px; padding: 0 16px; border-radius: var(--pd-r-input); border: 1px solid var(--pd-rule-strong); background: var(--pd-mist);
+  font: 500 18px/1 var(--pd-font); color: var(--pd-ink);
+}
+.pd-input__box input.is-amount { padding-right: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.pd-input__box input.is-mono { font: 400 14px/1 var(--pd-mono); }
+.pd-input__box input::placeholder { color: var(--pd-ink-3); }
+.pd-input__box input:focus { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; border-color: var(--pd-accent-text); }
+.pd-input__box input:disabled { opacity: 0.6; }
+.pd-input__unit { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--pd-ink-3); pointer-events: none; }
+.pd-input__help { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
+.pd-input__help.is-problem { color: var(--pd-ink); }
+
+.pd-days { display: flex; flex-wrap: wrap; gap: var(--pd-2); }
+.pd-days__seg { min-width: 52px; height: 40px; padding: 0 var(--pd-3); border-radius: 10px; border: 1px solid var(--pd-rule-strong); background: transparent; cursor: pointer; font: 500 15px/1 var(--pd-font); color: var(--pd-ink); }
+.pd-days__seg.is-on { background: var(--pd-field); border-color: var(--pd-field); color: var(--pd-on-field); }
+.pd-days__seg:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
+.pd-days__seg:disabled { cursor: default; opacity: 0.6; }

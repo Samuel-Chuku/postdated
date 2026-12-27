@@ -1,0 +1,20 @@
+/* /write: the form in the main column; the live cheque in the drawer. */
+.pd-write__head { display: flex; flex-direction: column; gap: var(--pd-2); }
+.pd-write__title { margin: 0; font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -0.02em; }
+.pd-write__lede { max-width: 620px; font-size: 16px; line-height: 24px; color: var(--pd-ink-2); }
+.pd-write__form { display: flex; flex-direction: column; gap: var(--pd-6); max-width: 560px; }
+.pd-write__payee { display: flex; flex-direction: column; gap: var(--pd-3); margin: 0; padding: 0; border: 0; min-width: 0; }
+.pd-write__payee legend { padding: 0; margin-bottom: var(--pd-2); }
+.pd-write__actions { display: flex; flex-wrap: wrap; gap: var(--pd-3); }
+.pd-write__anon { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pd-4); max-width: 560px; }
+.pd-write__anon p { font-size: 16px; line-height: 24px; color: var(--pd-ink-2); }
+.pd-write__drawer { display: flex; flex-direction: column; gap: var(--pd-5); }
+.pd-write__dtitle { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
+.pd-write__hint { font-size: 14px; line-height: 20px; color: var(--pd-ink-3); }
+.pd-write__link { display: flex; flex-direction: column; gap: var(--pd-2); font-size: 15px; line-height: 22px; }
+.pd-write__url { display: flex; align-items: center; gap: var(--pd-3); padding: 10px 12px; border-radius: 8px; background: var(--pd-mist-2); }
+.pd-write__url a { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--pd-mono); font-size: 13px; line-height: 18px; color: var(--pd-accent-text); text-underline-offset: 3px; }
+.pd-write__copy { flex: none; padding: 0; border: 0; background: none; cursor: pointer; font: 600 13px/18px var(--pd-font); color: var(--pd-accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.pd-write__copy:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
+.pd-write__tx { display: flex; flex-wrap: wrap; gap: var(--pd-2); font-size: 13px; color: var(--pd-ink-3); }
+@media (max-width: 719px) { .pd-write__title { font-size: 32px; line-height: 40px; } }

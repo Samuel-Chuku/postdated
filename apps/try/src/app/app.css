@@ -1,0 +1,16 @@
+/* S1 app pages: a main column beside the drawer. */
+.pd-app { min-height: 100vh; }
+.pd-app p { margin: 0; }
+.pd-app__layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 460px; align-items: start; }
+.pd-app__layout.is-wide { grid-template-columns: minmax(0, 1fr); }
+.pd-app__main { display: flex; flex-direction: column; gap: var(--pd-6); width: 100%; max-width: calc(820px + 96px); margin: 0 auto; padding: 40px 48px 96px; }
+.pd-app__main.is-wide { max-width: calc(1120px + 96px); }
+.pd-app__main > .pd-live { margin-bottom: calc(-1 * var(--pd-3)); }
+@media (max-width: 1023px) {
+  .pd-app__layout { grid-template-columns: 1fr; }
+  .pd-app__main { padding: 24px var(--pd-gutter) 64px; }
+  /* Inline: the drawer's content follows the main column instead of opening as a sheet. */
+  .pd-app__layout.is-inline .pd-app__main { padding-bottom: var(--pd-6); }
+  .pd-app__layout.is-inline .pd-drawer { position: static; transform: none; visibility: visible; width: auto; min-height: 0; padding: 28px var(--pd-gutter) 64px; border-top: var(--pd-hair); box-shadow: none; transition: none; }
+  .pd-app__layout.is-inline .pd-drawer__close { display: none; }
+}

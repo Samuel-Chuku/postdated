@@ -5,7 +5,12 @@
     "command": "cargo test -p postdated-acceptance write_locks_the_exact_amount",
     "evidence": {
       "test": "write_locks_the_exact_amount_and_numbers_cheques_from_one"
-    }
+    },
+    "surfaces": [
+      "readme",
+      "try",
+      "submission"
+    ]
   },
   {
     "id": "payer-cannot-cancel",
@@ -13,7 +18,12 @@
     "command": "cargo test -p postdated-acceptance payer_cannot_cancel_a_cheque",
     "evidence": {
       "test": "payer_cannot_cancel_a_cheque"
-    }
+    },
+    "surfaces": [
+      "readme",
+      "try",
+      "submission"
+    ]
   },
   {
     "id": "cash-now-price",
@@ -21,7 +31,47 @@
     "command": "cargo test -p postdated-acceptance quote_matches_the_spec_test_vector",
     "evidence": {
       "test": "quote_matches_the_spec_test_vector"
-    }
+    },
+    "surfaces": [
+      "readme",
+      "try",
+      "submission"
+    ]
+  },
+  {
+    "id": "pays-once",
+    "claim": "A cheque pays exactly once, to whoever holds it on the due date",
+    "command": "cargo test -p postdated-acceptance settle_pays_the_current_holder_exactly_once",
+    "evidence": {
+      "test": "settle_pays_the_current_holder_exactly_once"
+    },
+    "surfaces": [
+      "readme",
+      "submission"
+    ]
+  },
+  {
+    "id": "money-conserved",
+    "claim": "Across 300 random actions, the cheque contract always holds exactly the sum of open cheques",
+    "command": "cargo test -p postdated-acceptance balance_equals_open_cheques",
+    "evidence": {
+      "test": "balance_equals_open_cheques_over_random_actions"
+    },
+    "surfaces": [
+      "readme"
+    ]
+  },
+  {
+    "id": "fair-to-savers",
+    "claim": "A saver who joins half-way through can't take the gain earned before they joined",
+    "command": "cargo test -p postdated-acceptance late_depositor_does_not_capture_earlier_accrual",
+    "evidence": {
+      "test": "late_depositor_does_not_capture_earlier_accrual"
+    },
+    "surfaces": [
+      "readme",
+      "submission"
+    ]
   },
   {
     "id": "guardian-refuses",
@@ -29,20 +79,69 @@
     "command": "cargo test -p postdated-acceptance parking_in_a_venue_that_is_on_ice_is_refused",
     "evidence": {
       "test": "parking_in_a_venue_that_is_on_ice_is_refused"
-    }
+    },
+    "surfaces": [
+      "readme",
+      "try",
+      "submission"
+    ]
   },
   {
     "id": "guardian-exits",
-    "claim": "On testnet, the guardian pulled the pool's cash out of Blend within one ledger of the pool going on ice",
+    "claim": "On testnet, the guardian pulled the pool's cash out of the venue (a labelled mock of Blend's interface) within one ledger of it going on ice",
     "command": "just demo-guardian",
     "evidence": {
       "tx": "f6e61c8f1561b40b04434121aebf7fa37afeac1f81b1721008d01722ec628316"
-    }
+    },
+    "surfaces": [
+      "readme",
+      "try",
+      "submission"
+    ]
   },
   {
     "id": "bank-withdrawal",
     "claim": "Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24)",
     "command": "pnpm --filter @postdated/e2e test:anchor",
-    "evidence": {}
+    "evidence": {},
+    "surfaces": [
+      "readme",
+      "try",
+      "submission"
+    ]
+  },
+  {
+    "id": "full-life-on-testnet",
+    "claim": "The whole life of a cheque runs on testnet: write, refused cancel, cash now, settle, saver withdraws",
+    "command": "pnpm --filter @postdated/e2e test:testnet",
+    "evidence": {
+      "file": "docs/demo-trace.json"
+    },
+    "surfaces": [
+      "readme",
+      "submission"
+    ]
+  },
+  {
+    "id": "test-count",
+    "claim": "At least 300 contract tests, each named for the attack it refuses",
+    "command": "cargo test --workspace -- --list | grep -c ': test'",
+    "evidence": {},
+    "surfaces": [
+      "readme",
+      "submission"
+    ]
+  },
+  {
+    "id": "blend-concentration",
+    "claim": "On 20 Dec 2026, one account owed 95% of all Blend debt ($11.77M of $12.34M)",
+    "command": "Method and figures in docs/research/blend-2026-12-20.md",
+    "evidence": {
+      "file": "docs/research/blend-2026-12-20.md"
+    },
+    "surfaces": [
+      "readme",
+      "submission"
+    ]
   }
 ]

@@ -51,6 +51,8 @@ export interface Session {
   atSaver?: boolean;
   /** The saver's withdrawal, with what it put in and its slice of the pool at the time. */
   withdrawn?: Withdrawal;
+  /** The pool page's record of what the saver has put in and not taken out (USDC units). */
+  saverBook?: { deposited: string };
   /** Step 8: the Blend pool on ice, the guardian's pull-out and the pool's refusal to park again. */
   guardian?: GuardianStep;
 }

@@ -1,0 +1,13 @@
+/* /pool: the ladder section and the saver's drawer. The frame is app/app.css. */
+.pd-poolpage__ladder { display: flex; flex-direction: column; gap: var(--pd-3); }
+.pd-poolpage__h { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
+.pd-poolpage__note { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
+.pd-poolpage__drawer { display: flex; flex-direction: column; gap: var(--pd-5); }
+.pd-poolpage__dtitle { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
+.pd-poolpage__remit { font-size: 15px; line-height: 22px; color: var(--pd-ink-2); }
+.pd-poolpage__move { display: flex; flex-direction: column; gap: var(--pd-3); padding-top: var(--pd-5); border-top: var(--pd-hair); }
+.pd-poolpage__move .pd-input__box { max-width: none; }
+.pd-poolpage__all { padding: 0; border: 0; background: none; cursor: pointer; font: 500 13px/18px var(--pd-font); color: var(--pd-accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.pd-poolpage__all:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
+.pd-poolpage__done { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pd-2); font-size: 14px; line-height: 20px; color: var(--pd-ink); }
+.pd-poolpage__done .pd-id { font-size: 12px; }

@@ -33,6 +33,8 @@ export function Ladder({ items, span = 60, empty, todayLabel, dayLabel, itemLabe
   const stacks = new Map<number, LadderItem[]>();
   for (const i of shown) stacks.set(Math.round(i.dueIn), [...(stacks.get(Math.round(i.dueIn)) ?? []), i]);
   const pos = (d: number) => `${(d / span) * 100}%`;
+  // A label every 10 days over 60; every 30 when the ladder stretches to a longer cheque.
+  const step = span <= 60 ? 10 : 30;
   return (
     <div className="pd-ladder" style={{ height }}>
       <div className="pd-ladder__area" style={{ height: area + 16 }}>
@@ -65,9 +67,9 @@ export function Ladder({ items, span = 60, empty, todayLabel, dayLabel, itemLabe
         {shown.length === 0 && <p className="pd-ladder__empty">{empty}</p>}
       </div>
       <div className="pd-ladder__axis">
-        {Array.from({ length: span / 10 + 1 }, (_, k) => (
-          <span key={k} className="pd-ladder__day" style={{ left: pos(k * 10) }}>
-            {dayLabel(k * 10)}
+        {Array.from({ length: span / step + 1 }, (_, k) => (
+          <span key={k} className="pd-ladder__day" style={{ left: pos(k * step) }}>
+            {dayLabel(k * step)}
           </span>
         ))}
       </div>

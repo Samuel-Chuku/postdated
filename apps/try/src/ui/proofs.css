@@ -1,0 +1,26 @@
+/* Proofs table: claim, network, evidence, command (mono in a mist block with Copy). Cards on a phone. */
+.pd-proofs { border: var(--pd-hair); border-radius: var(--pd-r-card); background: var(--pd-surface); overflow: hidden; }
+.pd-proofs__table { width: 100%; border-collapse: collapse; }
+.pd-proofs__table th { padding: 14px 20px; text-align: left; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--pd-ink-3); border-bottom: var(--pd-hair); }
+.pd-proofs__table td { padding: 16px 20px; vertical-align: top; border-bottom: var(--pd-hair); font-size: 14px; line-height: 20px; color: var(--pd-ink); }
+.pd-proofs__table tr:last-child td { border-bottom: 0; }
+.pd-proofs__claim { width: 34%; }
+.pd-proofs__net { width: 11%; white-space: nowrap; color: var(--pd-ink-2); }
+.pd-proofs__ev { width: 20%; min-width: 0; overflow-wrap: break-word; }
+.pd-proofs__ev code { font-family: var(--pd-mono); font-size: 12px; line-height: 18px; color: var(--pd-ink-2); }
+.pd-proofs__ev a { color: var(--pd-accent-text); font-family: var(--pd-mono); font-size: 12px; text-underline-offset: 3px; }
+.pd-proofs__pending { color: var(--pd-ink-3); }
+.is-pending .pd-proofs__claim { color: var(--pd-ink-2); }
+.pd-proofs__command { display: flex; align-items: flex-start; gap: var(--pd-2); padding: 8px 10px; border-radius: 8px; background: var(--pd-mist-2); }
+.pd-proofs__command code { flex: 1; min-width: 0; font-family: var(--pd-mono); font-size: 12px; line-height: 18px; color: var(--pd-ink); overflow-wrap: break-word; }
+.pd-proofs__copy { flex: none; padding: 0; border: 0; background: none; cursor: pointer; font: 600 12px/18px var(--pd-font); color: var(--pd-accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.pd-proofs__copy:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
+@media (max-width: 879px) {
+  .pd-proofs__table thead { display: none; }
+  .pd-proofs__table, .pd-proofs__table tbody, .pd-proofs__table tr, .pd-proofs__table td { display: block; width: auto; }
+  .pd-proofs__table tr { padding: 16px; border-bottom: var(--pd-hair); }
+  .pd-proofs__table tr:last-child { border-bottom: 0; }
+  .pd-proofs__table td { padding: 4px 0; border: 0; }
+  .pd-proofs__table td:not(.pd-proofs__claim)::before { content: attr(data-label); display: block; font-size: 12px; line-height: 16px; color: var(--pd-ink-3); }
+  .pd-proofs__claim { font-weight: 600; padding-bottom: 8px !important; }
+}

@@ -2,21 +2,20 @@
 // story so far) and the drawer with the selected cheque. /cheques/:id is each cheque's shareable link.
 import { useEffect, useState, type ReactNode } from "react";
 import { Status } from "@postdated/sdk";
-import { AppBar, LiveLine, type AppRole } from "../ui/AppBar.tsx";
+import { LiveLine, type AppRole } from "../ui/AppBar.tsx";
+import { AppFrame } from "../app/AppFrame.tsx";
 import { Breakdown } from "../ui/Breakdown.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Cheque, type ChequeProps } from "../ui/Cheque.tsx";
 import { ChequeList, type ChequeListRow, type ChipKind } from "../ui/ChequeList.tsx";
-import { Drawer } from "../ui/Drawer.tsx";
 import { Id, shortId } from "../ui/Id.tsx";
 import { LifeTrack } from "../ui/LifeTrack.tsx";
 import { Notice } from "../ui/Notice.tsx";
-import { LanguagePicker } from "../ui/Shell.tsx";
 import { StatSentence } from "../ui/StatSentence.tsx";
 import { StoryLog } from "../ui/StoryLog.tsx";
 import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
-import { LANGS, useI18n, type Key } from "../i18n/index.tsx";
+import { useI18n, type Key } from "../i18n/index.tsx";
 import { useChainNow } from "../lib/hooks.ts";
 import { net, pd } from "../lib/net.ts";
 import { storyRows } from "../try/story.ts";
@@ -26,7 +25,7 @@ import "./cheques.css";
 const idFromPath = () => /^\/cheques\/(\d+)\/?$/.exec(location.pathname)?.[1];
 
 export function ChequesPage() {
-  const { t, lang, setLang } = useI18n();
+  const { t } = useI18n();
   const ui = useUiText();
   const fig = (u: bigint) => formatUsdc(u, ui.group, ui.decimal);
   const { now, synced } = useChainNow();
@@ -161,63 +160,58 @@ export function ChequesPage() {
   );
 
   return (
-    <div className="pd-chq">
-      <AppBar
-        home={t("shell.home")}
-        env={t("app.env")}
-        run={t("app.run")}
-        role={me ? role : undefined}
-        roles={me ? (["payer", "holder", "saver", "guardian"] as AppRole[]).map((id) => ({ id, label: roleLabel(id) })) : undefined}
-        roleLabel={t("app.viewAs")}
-        onRole={(r) => {
-          setRole(r);
-          setTab("open");
-        }}
-        language={<LanguagePicker label={t("shell.language")} value={lang} options={LANGS} onChange={setLang} />}
-      />
-      <div className="pd-chq__layout">
-        <main className="pd-chq__main">
-          <LiveLine live={synced && !!c.recent} text={c.recent ? t("app.live", { s: ds }) : t("app.reading")} />
-          <StatSentence text={stat.text} figures={stat.figures} reading={t("cheques.stat.reading")} />
-          <ChequeList
-            title={me ? t("cheques.title") : t("cheques.recent")}
-            tabs={[
-              { id: "open", label: t("cheques.tabs.open"), count: mine.filter(isOpen).length },
-              { id: "paid", label: t("cheques.tabs.paid"), count: mine.filter((r) => r.cheque.status === Status.Settled).length },
-              { id: "all", label: t("cheques.tabs.all"), count: mine.length },
-            ]}
-            tab={tab}
-            onTab={setTab}
-            rows={rows}
-            selected={selectedId}
-            onSelect={(id) => select(id)}
-            empty={t("cheques.empty")}
-            status={
-              c.failed && !c.recent ? (
-                <Notice kind="failed" title={t("notice.failed")} action={<Button kind="quiet" onClick={c.refresh}>{t("cheques.retry")}</Button>}>
-                  {t("cheques.failed")}
-                </Notice>
-              ) : !c.recent ? (
-                t("cheques.reading")
-              ) : undefined
+    <AppFrame
+      page="cheques"
+      role={me ? role : undefined}
+      onRole={
+        me
+          ? (r) => {
+              setRole(r);
+              setTab("open");
             }
-          />
-          {c.session.receipts?.length ? (
-            <StoryLog
-              title={t("try.story")}
-              rows={storyRows(c.session, t, fig, c.session.cheque?.days ?? 30, t("names.receiver"))}
-              empty={t("story.empty")}
-              attempt={t("story.attempt")}
-              showAll={(n) => t("story.showAll", { n })}
-              showFewer={t("story.showFewer")}
-            />
-          ) : null}
-        </main>
-        <Drawer open={!!selectedId} onClose={() => select(undefined)} closeLabel={t("cheques.drawer.close")} label={selectedId ? t("cheques.drawer.title", { id: selectedId }) : t("cheques.title")}>
-          {drawer}
-        </Drawer>
-      </div>
-    </div>
+          : undefined
+      }
+      drawer={drawer}
+      drawerOpen={!!selectedId}
+      onDrawerClose={() => select(undefined)}
+      drawerLabel={selectedId ? t("cheques.drawer.title", { id: selectedId }) : t("cheques.title")}
+    >
+      <LiveLine live={synced && !!c.recent} text={c.recent ? t("app.live", { s: ds }) : t("app.reading")} />
+      <StatSentence text={stat.text} figures={stat.figures} reading={t("cheques.stat.reading")} />
+      <ChequeList
+        title={me ? t("cheques.title") : t("cheques.recent")}
+        tabs={[
+          { id: "open", label: t("cheques.tabs.open"), count: mine.filter(isOpen).length },
+          { id: "paid", label: t("cheques.tabs.paid"), count: mine.filter((r) => r.cheque.status === Status.Settled).length },
+          { id: "all", label: t("cheques.tabs.all"), count: mine.length },
+        ]}
+        tab={tab}
+        onTab={setTab}
+        rows={rows}
+        selected={selectedId}
+        onSelect={(id) => select(id)}
+        empty={t("cheques.empty")}
+        status={
+          c.failed && !c.recent ? (
+            <Notice kind="failed" title={t("notice.failed")} action={<Button kind="quiet" onClick={c.refresh}>{t("cheques.retry")}</Button>}>
+              {t("cheques.failed")}
+            </Notice>
+          ) : !c.recent ? (
+            t("cheques.reading")
+          ) : undefined
+        }
+      />
+      {c.session.receipts?.length ? (
+        <StoryLog
+          title={t("try.story")}
+          rows={storyRows(c.session, t, fig, c.session.cheque?.days ?? 30, t("names.receiver"))}
+          empty={t("story.empty")}
+          attempt={t("story.attempt")}
+          showAll={(n) => t("story.showAll", { n })}
+          showFewer={t("story.showFewer")}
+        />
+      ) : null}
+    </AppFrame>
   );
 }
 

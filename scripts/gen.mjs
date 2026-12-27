@@ -49,8 +49,9 @@ const submissionProofs = proofs.claims
   .map((c) => `- ${c.claim} (${evidenceCell(c)})`)
   .join("\n");
 
+// Every public claim, for the app's /proofs page; `surfaces` says where else it is shown.
 const tryClaims = JSON.stringify(
-  proofs.claims.filter((c) => c.surfaces.includes("try")).map(({ id, claim, command, evidence }) => ({ id, claim, command, evidence })),
+  proofs.claims.filter((c) => c.surfaces.length).map(({ id, claim, command, evidence, surfaces }) => ({ id, claim, command, evidence, surfaces })),
   null,
   2,
 ) + "\n";
