@@ -153,6 +153,16 @@ export class Postdated {
 
   /** USDC held by an account or contract. 0 for an account with no trustline. */
   async usdcBalance(address: string): Promise<bigint> {
+    return (await this.usdcRead(address)) ?? 0n;
+  }
+
+  /** Whether `address` can be paid USDC: a G-account needs a trustline, or settling its cheque would fail. */
+  async canReceiveUsdc(address: string): Promise<boolean> {
+    return (await this.usdcRead(address)) !== undefined;
+  }
+
+  /** The USDC balance, or undefined when the account has no trustline (or doesn't exist). */
+  private async usdcRead(address: string): Promise<bigint | undefined> {
     const tx = new TransactionBuilder(new Account(NULL_ACCOUNT, "0"), { fee: BASE_FEE, networkPassphrase: this.net.passphrase })
       .addOperation(new Contract(this.net.usdc.contract).call("balance", new Address(address).toScVal()))
       .setTimeout(TX_TIMEOUT_S)
@@ -164,7 +174,7 @@ export class Postdated {
       throw toPostdatedError(undefined, e);
     }
     if (rpc.Api.isSimulationError(sim)) {
-      if (/trustline|Error\(Contract, #13\)/i.test(sim.error)) return 0n;
+      if (/trustline|Error\(Contract, #13\)/i.test(sim.error)) return undefined;
       throw toPostdatedError(undefined, sim.error);
     }
     return BigInt(scValToNative(sim.result!.retval) as bigint);
