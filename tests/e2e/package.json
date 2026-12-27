@@ -6,6 +6,7 @@
   "description": "End-to-end runs against testnet and the running services",
   "scripts": {
     "test:guardian": "vite-node src/guardian.ts",
+    "test:testnet": "vite-node src/testnet.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -16,14 +16,35 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - uses: cargo-bins/cargo-binstall@main
-      - run: cargo binstall -y stellar-cli cargo-mutants
+      - run: cargo binstall -y stellar-cli
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
       - run: bash scripts/check.sh
         env:
-          E2E_SECRET: ${{ secrets.E2E_SECRET }}
+          SKIP_MUTANTS: 1
+
+  # Mutation testing in 8 shards side by side; each fails if a mutant in its share survives.
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: cargo-bins/cargo-binstall@main
+      - run: cargo binstall -y cargo-mutants
+      - run: bash scripts/mutants.sh ${{ matrix.shard }}/8
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants-${{ matrix.shard }}
+          path: mutants.out
+          if-no-files-found: ignore

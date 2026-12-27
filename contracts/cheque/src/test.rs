@@ -203,6 +203,18 @@ fn write_due_one_second_inside_the_minimum_lead_is_refused() {
 }
 
 #[test]
+fn a_two_day_lead_refuses_a_cheque_due_in_one_day_so_the_lead_is_counted_in_days() {
+    let t = setup();
+    let id = t.env.register(Cheques, (t.usdc.clone(), DAY, 2u32, 180u32));
+    let c = ChequesClient::new(&t.env, &id);
+    assert_err!(
+        c.try_write(&t.payer, &t.ada, &U, &(T0 + 2 * DAY - 1), &t.memo()),
+        ChequeError::DueTooSoon
+    );
+    c.write(&t.payer, &t.ada, &U, &(T0 + 2 * DAY), &t.memo());
+}
+
+#[test]
 fn write_due_now_is_refused_so_a_cheque_is_never_instantly_payable() {
     let t = setup();
     assert_err!(

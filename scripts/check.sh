@@ -2,11 +2,14 @@
 # One check for the Stop hook, CI and local runs.
 #   bash scripts/check.sh --fast   format, lint, tests, drift (Stop hook and every push)
 #   bash scripts/check.sh          adds mutation testing, testnet end to end, external links (nightly)
+#   bash scripts/check.sh --release  also fails while any public claim has no evidence (before submitting)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 FAST=0
+RELEASE=0
 [[ "${1:-}" == "--fast" ]] && FAST=1
+[[ "${1:-}" == "--release" ]] && RELEASE=1
 failed=()
 
 run() {
@@ -32,10 +35,14 @@ run "generated blocks fresh" node scripts/gen.mjs --check
 run "typescript tests"       pnpm -r --silent test
 
 if [[ $FAST -eq 0 ]]; then
-  run "mutation testing"     cargo mutants --workspace --no-shuffle --timeout 120 -- --quiet
+  # The mock venue is a test double; every other contract's mutants must be caught by the workspace's tests.
+  # CI runs this as parallel shards in its own job (SKIP_MUTANTS=1 here); locally it takes hours.
+  [[ "${SKIP_MUTANTS:-0}" == 1 ]] || run "mutation testing" bash scripts/mutants.sh
   run "testnet end to end"   pnpm --filter @postdated/e2e test:testnet
   run "demo trace fresh"     node scripts/drift.mjs demo-trace
   run "all links, strict"    node scripts/drift.mjs links --external --strict
+fi
+if [[ $RELEASE -eq 1 ]]; then
   run "proofs have evidence" node scripts/gen.mjs --check --strict
 fi
 

@@ -1,0 +1,83 @@
+{
+  "generated_at": "2026-12-26T17:56:46.941Z",
+  "network": "testnet",
+  "day_seconds": 4,
+  "contracts": {
+    "cheque": "CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ",
+    "pool": "CBXZ4CWW5PRHNRYKBNBLNCAGCWIOFQXFS5VGJBYRAUKLPJWWZYJBORLL",
+    "tap": "CB7XU3HYL44JYXAE3R7NJ76X3SIE3NG7VX45NUBZIDXJ5UMWBIK26K3L",
+    "venue": "CCJUEVTLOK2ORGIHOH5ILA46CZVX37JJQ2W55GD6F35Q54A5NY3YBY4X"
+  },
+  "wasm": {
+    "cheque": "a1dfbbcaf7a23a69687d6570783d862a5ce193b2691d9bccffa541ddf2cff97f",
+    "pool": "6cda1106f9779f68815428fbe5734f203e338891769d5325ffa8275d76767f85",
+    "tap": "1f1cb6c07afc1c0ab90f9ddd7849c66b4fe7ac649b3ce0c4ae31e301870087a0",
+    "venue": "cbe0c3a1936a6f2416066fae0680749f00270fe35d119695a17c4f121368d886"
+  },
+  "accounts": {
+    "payer": "GDXB3VYLIOOKI2ZTHO5B7EVS37UID3OZJ322XULTGE2BBBNR7HZGXW74",
+    "receiver": "GBH6SRLHDGS5OUKDDVSBB4QG5FCLPZTE246MJFSMYBTNMMC4YLYJ5DMO",
+    "saver": "GCKNQNG3CNSRUK3Y6RJ3D2RX5JVHMYYYI3S6BRPJK576GFLL3PDZU3O3"
+  },
+  "cheque": "62",
+  "steps": [
+    {
+      "step": "fund",
+      "tx": "70c811f862eabb69b210044204c61a59296928203362e02ee6c2f9adc7231001",
+      "ledger": 6456816,
+      "note": "Friendbot funds the payer"
+    },
+    {
+      "step": "open",
+      "tx": "9c0378285bc53ec05025a77cf4fc7d52a5534df10609fd22d4996cd34cb0a2e7",
+      "ledger": 6456817,
+      "note": "payer opens the receiver and saver, with USDC trustlines"
+    },
+    {
+      "step": "claim-payer",
+      "tx": "963c9458d2407e17989f879a2bc58af7052fb77afb7742dfb551bff8822aa700",
+      "ledger": 6456818,
+      "note": "payer takes 25000000000 units from the tap"
+    },
+    {
+      "step": "claim-saver",
+      "tx": "331c998b32e74d61ff744ce1105a9fd062b1cf21269cd8f536a833c4f0b509b3",
+      "ledger": 6456818,
+      "note": "saver takes 25000000000 units from the tap"
+    },
+    {
+      "step": "write",
+      "tx": "affb1191ac1391ef50b801c315c9ed281941359a3230b36671b7647baebb9600",
+      "ledger": 6456820,
+      "note": "cheque 62: 2500000000 units locked, due in 7 demo days"
+    },
+    {
+      "step": "cancel",
+      "note": "payer's release refused in simulation: NotHolder; nothing was sent"
+    },
+    {
+      "step": "deposit",
+      "tx": "fd26f78640edaa32a392ab773c192d5c12b4bb7729d119bd7fc7661a4a89ccc4",
+      "ledger": 6456821,
+      "note": "saver deposits 25000000000 units"
+    },
+    {
+      "step": "cash-now",
+      "tx": "383816876f68a3ced95d55f307e32a1182f16a2db10cae9ef0745958dff87001",
+      "ledger": 6456822,
+      "note": "receiver paid 2498442751 units for a 2500000000 face cheque (fee 275381)"
+    },
+    {
+      "step": "settle",
+      "tx": "9267292633102d2619f84a3594452d8e48377d9ff27d9791a914d059f85bdc2a",
+      "ledger": 6456827,
+      "note": "face 2500000000 units paid to the pool"
+    },
+    {
+      "step": "withdraw",
+      "tx": "c2fcc58092d282d6b8a0e31a612917de2d400d28e8021dea0dca5502084271fe",
+      "ledger": 6456829,
+      "note": "saver withdraws 25000254181 units for 25000000000 deposited"
+    }
+  ]
+}
