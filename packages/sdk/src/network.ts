@@ -22,6 +22,8 @@ export interface Network {
   usdc: { code: string; issuer: string; contract: string };
   contracts: { cheque: string; pool: string; tap: string; venue: string };
   venueKind: "mock" | "blend";
+  /** The SEP-24 anchor's home domain, where there is one. */
+  anchor?: string;
 }
 
 const FRIENDBOT: Record<string, string> = { testnet: "https://friendbot.stellar.org" };
@@ -45,6 +47,7 @@ export function networkFrom(dep: Deployments): Network {
     usdc: { code, issuer, contract: dep.usdc.contract },
     contracts: { cheque: need("cheque"), pool: need("pool"), tap: need("tap"), venue: need("venue") },
     venueKind: dep.contracts.venue?.kind === "blend" ? "blend" : "mock",
+    anchor: dep.anchor?.home_domain,
   };
 }
 

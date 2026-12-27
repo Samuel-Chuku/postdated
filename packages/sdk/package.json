@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Postdated protocol client: accounts, the tap, cheques and the pool on Stellar",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./bank": "./src/bank.ts"
   },
   "scripts": {
     "test": "tsc --noEmit && vitest run",
@@ -13,6 +14,7 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^16.4.1",
+    "@stellar/typescript-wallet-sdk": "6.0.0",
     "buffer": "6.0.3"
   },
   "devDependencies": {
