@@ -4,7 +4,7 @@
 //   node scripts/gen.mjs            write the generated blocks
 //   node scripts/gen.mjs --check    fail if any generated block is stale
 //   node scripts/gen.mjs --strict   also fail if a public claim has no evidence yet
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 
 const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
@@ -16,11 +16,21 @@ const proofs = JSON.parse(read("proofs.json"));
 const dep = JSON.parse(read("deployments/testnet.json"));
 const explorer = `https://stellar.expert/explorer/${dep.network}`;
 
-const evidenceCell = (c) => {
+// An acceptance test's name -> a link to the line it starts on.
+const testDir = "tests/acceptance/tests";
+const testLinks = {};
+for (const f of readdirSync(join(root, testDir)).filter((n) => n.endsWith(".rs"))) {
+  read(`${testDir}/${f}`).split("\n").forEach((line, i) => {
+    const name = line.match(/^fn (\w+)\(/)?.[1];
+    if (name) testLinks[name] = `[the test](${testDir}/${f}#L${i + 1})`;
+  });
+}
+
+const evidenceCell = (c, { link = false } = {}) => {
   const e = c.evidence ?? {};
   const parts = [];
   if (e.tx) parts.push(`[tx ${e.tx.slice(0, 8)}…](${explorer}/tx/${e.tx})`);
-  if (e.test) parts.push(`\`${e.test}\``);
+  if (e.test) parts.push((link && testLinks[e.test]) || `\`${e.test}\``);
   if (e.file) parts.push(`[${e.file}](${e.file})`);
   return parts.length ? parts.join(" · ") : "pending";
 };
@@ -28,7 +38,7 @@ const evidenceCell = (c) => {
 const readmeProofs = [
   "| Claim | Check it yourself | Evidence |",
   "|---|---|---|",
-  ...proofs.claims.filter((c) => c.surfaces.includes("readme")).map((c) => `| ${c.claim} | \`${c.command}\` | ${evidenceCell(c)} |`),
+  ...proofs.claims.filter((c) => c.surfaces.includes("readme")).map((c) => `| ${c.claim} | \`${c.command.replaceAll("|", "\\|")}\` | ${evidenceCell(c, { link: true })} |`),
 ].join("\n");
 
 const deployRows = Object.entries(dep.contracts).map(([name, c]) => {

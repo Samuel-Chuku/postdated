@@ -129,9 +129,11 @@
     },
     {
       "id": "test-count",
-      "claim": "At least 300 contract tests, each named for the attack it refuses",
+      "claim": "224 contract tests: what must work, and what must be refused",
       "command": "cargo test --workspace -- --list | grep -c ': test'",
-      "evidence": {},
+      "evidence": {
+        "file": "contracts"
+      },
       "surfaces": [
         "readme",
         "submission"

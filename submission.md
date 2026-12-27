@@ -18,6 +18,6 @@ ONE_PARAGRAPH_PITCH
 - On testnet, the guardian pulled the pool's cash out of a Blend v2 pool (Blend's own contracts, deployed by us) within one ledger of it going on ice ([tx 8e3afaf8…](https://stellar.expert/explorer/testnet/tx/8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd))
 - Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24) ([tx cacb8904…](https://stellar.expert/explorer/testnet/tx/cacb89047a7cb58dc2c52c5671e531205f001ebf00a06b6e26b247b9a16e77c4) · [docs/bank-trace.json](docs/bank-trace.json))
 - The whole life of a cheque runs on testnet: write, refused cancel, cash now, settle, saver withdraws ([docs/demo-trace.json](docs/demo-trace.json))
-- At least 300 contract tests, each named for the attack it refuses (pending)
+- 224 contract tests: what must work, and what must be refused ([contracts](contracts))
 - On 20 Dec 2026, one account owed 95% of all Blend debt ($11.77M of $12.34M) ([docs/research/blend-2026-12-20.md](docs/research/blend-2026-12-20.md))
 <!-- proofs:end -->
