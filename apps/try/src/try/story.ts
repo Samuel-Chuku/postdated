@@ -41,6 +41,8 @@ export function storyRows(session: Session, t: T, fig: (u: bigint) => string, du
         return row("ice");
       case "unpark":
         return row("unpark", { amount });
+      case "bank":
+        return row("bank", { amount });
     }
   });
   if (session.refusal)

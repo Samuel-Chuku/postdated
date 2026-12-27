@@ -103,7 +103,10 @@
     "id": "bank-withdrawal",
     "claim": "Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24)",
     "command": "pnpm --filter @postdated/e2e test:anchor",
-    "evidence": {},
+    "evidence": {
+      "tx": "50c6aa422f3792a0bcbbf0ee41fef4453fde6ecd934a7358d65e607b9cc27fc8",
+      "file": "docs/bank-trace.json"
+    },
     "surfaces": [
       "readme",
       "try",

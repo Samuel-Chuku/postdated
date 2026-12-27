@@ -28,7 +28,7 @@ const STATES: { title: string; props: ChequeProps; rail?: boolean }[] = [
   { title: "Held by pool, with its rail", props: { ...base, state: "held", soldFor: 19_885_589_757n }, rail: true },
   { title: "Paid", props: { ...base, state: "paid", closeTx: "91be4d2c8a7f6e5d4c3b2a19f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a10a2c" } },
   { title: "Returned", props: { ...base, state: "returned", closeTx: "c3d40e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b377ab" } },
-  { title: "Lock rule: Locked without its write tx renders as Pending", props: { ...base, state: "locked", writeTx: undefined } },
+  { title: "Lock rule: Locked without its write tx is drawn plain, never apricot", props: { ...base, state: "locked", writeTx: undefined } },
   { title: "Specimen: the landing page's fallback, intended Held by pool", props: { ...base, state: "held", specimen: true, soldFor: 19_885_589_757n } },
 ];
 

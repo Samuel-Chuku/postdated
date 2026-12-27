@@ -343,7 +343,7 @@ export function Landing() {
                 stats={[
                   { label: t("pool.cash"), units: d.pool ? BigInt(d.pool.cash) : undefined, help: t("pool.cashHelp") },
                   { label: t("pool.inCheques"), units: inCheques, help: t("pool.inChequesHelp"), locked: !!d.pool && d.pool.held > 0 && ladder.length === d.pool.held },
-                  { label: t("pool.parked"), units: d.pool ? BigInt(d.pool.venue_value) : undefined, help: net.venueKind === "mock" ? t("pool.parkedMock") : t("pool.parkedHelp") },
+                  { label: t(net.venueKind === "mock" ? "pool.parkedInMock" : "pool.parked"), units: d.pool ? BigInt(d.pool.venue_value) : undefined, help: net.venueKind === "mock" ? t("pool.parkedMock") : t("pool.parkedHelp") },
                 ]}
               >
                 {d.poolFailed && <Notice kind="info">{t("pool.failed")}</Notice>}

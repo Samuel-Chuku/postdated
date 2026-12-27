@@ -1,0 +1,7 @@
+/* Bank withdrawal: a flat status list in the step's card. */
+.pd-bank { display: flex; flex-direction: column; gap: var(--pd-3); padding: var(--pd-4) 0; border-top: var(--pd-hair); border-bottom: var(--pd-hair); }
+.pd-bank__note { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
+.pd-bank__lines { display: flex; flex-direction: column; gap: var(--pd-2); margin: 0; padding: 0; list-style: none; font-family: var(--pd-mono); font-size: 12px; line-height: 20px; color: var(--pd-ink); }
+.pd-bank__line { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--pd-2); }
+.pd-bank__line.is-later { color: var(--pd-ink-3); }
+.pd-bank__line .pd-id { font-size: 12px; color: var(--pd-accent-text); }

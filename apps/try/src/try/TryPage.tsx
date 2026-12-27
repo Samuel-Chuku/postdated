@@ -1,8 +1,9 @@
 // /try (S2 focused flow): a judge with no wallet plays all three sides of one cheque on testnet, in about
 // three minutes. One column: the cheque, the current step's card, the accounts, the story so far.
 import { useEffect, useState, type ReactNode } from "react";
-import { SETUP_STEPS, CASH_STEPS, venueState } from "@postdated/sdk";
+import { SETUP_STEPS, CASH_STEPS, usdc, venueState } from "@postdated/sdk";
 import { AccountStrip } from "../ui/AccountStrip.tsx";
+import { BankStatus } from "../ui/BankStatus.tsx";
 import { Breakdown } from "../ui/Breakdown.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Cheque, type ChequeState } from "../ui/Cheque.tsx";
@@ -42,11 +43,11 @@ export function TryPage() {
     document.title = t("meta.title");
   }, [t]);
   const [confirming, setConfirming] = useState(false);
-  const finished = !!session.guardian?.refusal;
-  // Ticks the 30-second wait and the auto-restore countdown once a second while step 8 is on screen.
+  const finished = !!session.bank?.completed || !!session.bankSkipped;
+  // Ticks the 30-second wait and the auto-restore countdown once a second while the guardian panel is on screen.
   const [clockMs, setClockMs] = useState(() => Date.now());
   useEffect(() => {
-    if (current !== "guardian") return;
+    if (current !== "guardian" && current !== "bank") return;
     const timer = setInterval(() => setClockMs(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [current]);
@@ -111,7 +112,7 @@ export function TryPage() {
       stats={[
         { label: t("pool.cash"), units: v?.cash, help: t("pool.cashHelp") },
         { label: t("pool.inCheques"), units: v ? v.value - v.cash - v.parked : undefined, help: t("pool.inChequesHelp"), locked: !!v && v.held > 0 && v.held === ladder.length },
-        { label: t("pool.parked"), units: v?.parked, help: net.venueKind === "mock" ? t("pool.parkedMock") : t("pool.parkedHelp") },
+        { label: t(net.venueKind === "mock" ? "pool.parkedInMock" : "pool.parked"), units: v?.parked, help: net.venueKind === "mock" ? t("pool.parkedMock") : t("pool.parkedHelp") },
       ]}
     >
       {s.venueFailed && !v && <Notice kind="info">{t("pool.failed")}</Notice>}
@@ -307,17 +308,73 @@ export function TryPage() {
         </>
       ),
     }),
-    guardian: () =>
-      finished
-        ? {
-            text: t("try.finished"),
-            region: guardianPanel,
-            action: (
-              <Button kind="outline" href={REPO}>
-                {t("try.readContracts")}
+    guardian: () => ({
+      text: (
+        <>
+          {s.deposited === undefined && !session.guardian && <>{t("steps.saver.none")} </>}
+          {session.guardian ? t("steps.guardian.waiting") : t("steps.guardian.text")}
+        </>
+      ),
+      region: guardianPanel,
+      action: !session.guardian && (
+        <Button busy={s.icing.state === "running"} busyLabel={t("steps.guardian.busy")} onClick={s.actions.putOnIce} disabled={waitLeft > 0} reason={t("steps.guardian.limited", { s: waitLeft })}>
+          {t("steps.guardian.cta")}
+        </Button>
+      ),
+      notices: (
+        <>
+          {(s.icing.state === "running" || s.activating.state === "running") && <Notice kind="pending" title={t("notice.pending")} />}
+          {failed(s.icing, s.actions.putOnIce, t("steps.guardian.offline"))}
+        </>
+      ),
+    }),
+    bank: () => {
+      const b = session.bank;
+      const running = s.banking.state === "running";
+      const started = running || !!b;
+      const needsForm = running && !!b?.url && !b.pay && (b.status === "incomplete" || b.status === undefined);
+      const sent = b?.pay ? fig(BigInt(b.pay.amount)) : fig(usdc(10));
+      const status = (
+        <BankStatus
+          label={t("steps.bank.title")}
+          note={t("steps.bank.note")}
+          lines={[
+            { text: t("steps.bank.signedIn"), done: !!b?.id },
+            { text: t("steps.bank.form"), done: !!b?.pay || !!b?.completed || (!!b?.status && b.status !== "incomplete") },
+            { text: t("steps.bank.sent", { amount: sent }), done: !!b?.paid, tx: b?.paid ? b.pay?.hash : undefined },
+            { text: b?.completed && b.out ? t("steps.bank.completed", { amount: fig(usdc(b.out)) }) : t("steps.bank.completing"), done: !!b?.completed },
+          ]}
+          running={running}
+        />
+      );
+      if (finished)
+        return {
+          text: t("try.finished"),
+          region: b?.completed ? status : undefined,
+          action: (
+            <Button kind="outline" href={REPO}>
+              {t("try.readContracts")}
+            </Button>
+          ),
+        };
+      return {
+        text: t("steps.bank.text"),
+        region: started ? status : guardianPanel,
+        action: (
+          <>
+            <Button busy={running} busyLabel={t("steps.bank.busy")} onClick={s.actions.toBank} external>
+              {t("steps.bank.cta")}
+            </Button>
+            {!b?.pay && (
+              <Button kind="quiet" onClick={s.actions.skipBank}>
+                {t("steps.bank.skip")}
               </Button>
-            ),
-            notices: (
+            )}
+          </>
+        ),
+        notices: (
+          <>
+            {!started && s.banking.state !== "failed" && (
               <Notice
                 kind="refused"
                 title={t("notice.refused")}
@@ -332,28 +389,25 @@ export function TryPage() {
               >
                 {t("notice.parkRefused")}
               </Notice>
-            ),
-          }
-        : {
-            text: (
-              <>
-                {s.deposited === undefined && !session.guardian && <>{t("steps.saver.none")} </>}
-                {session.guardian ? t("steps.guardian.waiting") : t("steps.guardian.text")}
-              </>
-            ),
-            region: guardianPanel,
-            action: !session.guardian && (
-              <Button busy={s.icing.state === "running"} busyLabel={t("steps.guardian.busy")} onClick={s.actions.putOnIce} disabled={waitLeft > 0} reason={t("steps.guardian.limited", { s: waitLeft })}>
-                {t("steps.guardian.cta")}
-              </Button>
-            ),
-            notices: (
-              <>
-                {(s.icing.state === "running" || s.activating.state === "running") && <Notice kind="pending" title={t("notice.pending")} />}
-                {failed(s.icing, s.actions.putOnIce, t("steps.guardian.offline"))}
-              </>
-            ),
-          },
+            )}
+            {needsForm && (
+              <Notice
+                kind={s.formBlocked ? "failed" : "pending"}
+                title={t(s.formBlocked ? "steps.bank.blockedTitle" : "steps.bank.fillTitle")}
+                action={
+                  <Button kind="quiet" href={b!.url!}>
+                    {t("steps.bank.openForm")}
+                  </Button>
+                }
+              >
+                {t("steps.bank.fillBody")}
+              </Notice>
+            )}
+            {failed(s.banking, s.actions.toBank, s.banking.errorName && s.banking.errorName !== "AnchorTimeout" ? t("steps.bank.stopped") : t("steps.bank.failed"))}
+          </>
+        ),
+      };
+    },
   };
   const card = cards[current]();
 
@@ -396,7 +450,7 @@ export function TryPage() {
   ) : null;
 
   const language = <LanguagePicker label={t("shell.language")} value={lang} options={LANGS} onChange={setLang} />;
-  const pinned = !(current === "guardian" && (finished || !!session.guardian)) && !(current === "settle" && !s.isDue);
+  const pinned = !(current === "guardian" && !!session.guardian) && !(current === "bank" && (finished || !!session.bank || s.banking.state === "running")) && !(current === "settle" && !s.isDue);
 
   return (
     <div className="pd-try">
@@ -554,5 +608,7 @@ function PinnedAction({ id, s, t }: { id: StepId; s: ReturnType<typeof useTry>; 
       return b(s.withdrawing.state === "running", "steps.saver.busy", a.withdraw, "steps.saver.cta");
     case "guardian":
       return b(s.icing.state === "running", "steps.guardian.busy", a.putOnIce, "steps.guardian.cta");
+    case "bank":
+      return b(s.banking.state === "running", "steps.bank.busy", a.toBank, "steps.bank.cta");
   }
 }

@@ -1,5 +1,6 @@
 // This tab's demo state. Keys are throwaway testnet keys and stay in sessionStorage:
 // they survive a reload of this tab and disappear when it closes.
+import type { BankProgress } from "@postdated/sdk/bank";
 import type { CashProgress, DemoSecrets, SettleResult, SetupProgress, WithdrawResult } from "@postdated/sdk";
 
 export interface WrittenCheque {
@@ -22,7 +23,7 @@ export interface Refusal {
   at: number;
 }
 
-export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "deposit" | "cash" | "settle" | "withdraw" | "ice" | "unpark";
+export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "deposit" | "cash" | "settle" | "withdraw" | "ice" | "unpark" | "bank";
 
 export interface SessionReceipt {
   kind: ReceiptKind;
@@ -55,6 +56,10 @@ export interface Session {
   saverBook?: { deposited: string };
   /** Step 8: the Blend pool on ice, the guardian's pull-out and the pool's refusal to park again. */
   guardian?: GuardianStep;
+  /** Step 9: Ada's withdrawal to a test bank, saved as it goes so a reload never pays twice. */
+  bank?: BankProgress;
+  /** The visitor finished without the bank step. */
+  bankSkipped?: boolean;
 }
 
 export interface GuardianStep {

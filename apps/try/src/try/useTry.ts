@@ -20,6 +20,7 @@ import {
   type SetupStep,
   type WithdrawEvent,
 } from "@postdated/sdk";
+import type { BankWithdrawal } from "@postdated/sdk/bank";
 import { useChainNow } from "../lib/hooks.ts";
 import { changeVenue, restoreAt as readRestoreAt } from "../lib/services.ts";
 import { useVenue } from "../lib/useVenue.ts";
@@ -31,7 +32,7 @@ export const CHEQUE_AMOUNT = usdc(2000);
 export const CHEQUE_DAYS = 30;
 
 /** Cash now comes right after the cheque is written: it is what sets Postdated apart, so it is the first thing a visitor does with it. */
-export const STEP_IDS = ["accounts", "write", "cash", "cancel", "clock", "settle", "saver", "guardian"] as const;
+export const STEP_IDS = ["accounts", "write", "cash", "cancel", "clock", "settle", "saver", "guardian", "bank"] as const;
 export type StepId = (typeof STEP_IDS)[number];
 
 export interface Run {
@@ -313,7 +314,9 @@ export function useTry(memo: string) {
               ? "settle"
               : !withdrawn && deposited !== undefined
                 ? "saver"
-                : "guardian";
+                : !session.guardian?.refusal
+                  ? "guardian"
+                  : "bank";
   const clockRunning = current === "clock" && !!session.atClock;
 
   // ---- live reads: the Cash now quote while the cheque is open, the saver's position in step 7 -----
@@ -365,8 +368,10 @@ export function useTry(memo: string) {
 
   // ---- 8. the Blend pool goes on ice ---------------------------------------------------------------
   const onGuardian = current === "guardian";
+  // The guardian's panel stays up into step 9, until the bank withdrawal starts.
+  const venueOnScreen = onGuardian || (current === "bank" && !session.bank && !session.bankSkipped);
   // The pool panel shows from the clock on; the guardian step reads faster, to catch the guardian's move.
-  const poolOnScreen = onGuardian || current === "clock" || current === "settle" || current === "saver";
+  const poolOnScreen = venueOnScreen || current === "clock" || current === "settle" || current === "saver";
   const { venue, failed: venueFailed, refresh: refreshVenue } = useVenue(poolOnScreen, onGuardian ? 2000 : 5000);
   const [icing, setIcing] = useState<Run>(session.guardian ? { state: "done", hash: session.guardian.iceTx } : idle);
   const [activating, setActivating] = useState<Run>(idle);
@@ -405,9 +410,9 @@ export function useTry(memo: string) {
   }, [beginStep, change, update]);
   const makeActive = useCallback(() => void change("active", setActivating), [change]);
   useEffect(() => {
-    if (!onGuardian || restoreAt !== undefined) return;
+    if (!venueOnScreen || restoreAt !== undefined) return;
     readRestoreAt().then((t) => t && setRestoreAt(t));
-  }, [onGuardian, restoreAt]);
+  }, [venueOnScreen, restoreAt]);
 
   // Once the venue is on ice and empty, find the guardian's unpark and ask the pool for a park on its behalf.
   const guardianAddr = useRef<string | undefined>(undefined);
@@ -439,7 +444,78 @@ export function useTry(memo: string) {
     })();
   }, [onGuardian, g, venue, update, refresh]);
 
+  // ---- 9. Ada withdraws to a bank --------------------------------------------------------------------
+  const [banking, setBanking] = useState<Run>(session.bank?.completed ? { state: "done" } : idle);
+  /** The browser blocked the anchor's window; its form is opened from a link instead. */
+  const [formBlocked, setFormBlocked] = useState(false);
+  const bankRun = useRef<BankWithdrawal | undefined>(undefined);
+  const bankBusy = useRef(false);
+  /** `window_`: the anchor's window, opened by the click itself (browsers block it any later). */
+  const runBank = useCallback(
+    async (window_: Window | null | undefined) => {
+      if (!demo || !net.anchor || bankBusy.current) return;
+      bankBusy.current = true;
+      let mine: BankWithdrawal | undefined;
+      setBanking({ state: "running" });
+      try {
+        const { BankWithdrawal, testAnchor } = await import("@postdated/sdk/bank");
+        const key = demo.keys.receiver;
+        mine = new BankWithdrawal(pd, key, testAnchor(key, net.anchor), loadSession().bank ?? {}, (bank) => {
+          update((s) => ({
+            ...s,
+            bank,
+            receipts:
+              bank.paid && bank.pay && !(s.receipts ?? []).some((r) => r.hash === bank.pay!.hash)
+                ? [...(s.receipts ?? []), { kind: "bank", hash: bank.pay.hash, at: Date.now(), amount: bank.pay.amount }]
+                : s.receipts,
+          }));
+          if (bank.paid) refresh();
+        });
+        bankRun.current = mine;
+        const url = await mine.open();
+        if (window_ && !window_.closed) window_.location.replace(url);
+        const end = await mine.finish();
+        if (end.completed) setBanking({ state: "done" });
+      } catch (e) {
+        if (bankRun.current !== mine) return; // started over meanwhile
+        const err = toPostdatedError(undefined, e);
+        setBanking({ state: "failed", error: err.message, errorName: err.errorName, network: true });
+        // The anchor closed this withdrawal: the next try is a new one.
+        if (err.errorName && err.errorName !== "AnchorTimeout") update((s) => ({ ...s, bank: undefined }));
+      } finally {
+        if (bankRun.current === mine) bankBusy.current = false;
+      }
+    },
+    [demo, update, refresh],
+  );
+  const toBank = useCallback(() => {
+    beginStep();
+    if (loadSession().bank?.paid) return void runBank(undefined); // only the anchor's answer is missing
+    const w = window.open("", "pd-anchor", "popup,width=520,height=780");
+    setFormBlocked(!w);
+    if (w) {
+      try {
+        w.opener = null; // the anchor's page gets no handle on this one
+      } catch {
+        /* a window left from an earlier try, already on the anchor's site */
+      }
+    }
+    void runBank(w);
+  }, [beginStep, runBank]);
+  const skipBank = useCallback(() => update((s) => ({ ...s, bankSkipped: true })), [update]);
+  // After a reload mid-withdrawal, carry on watching. The form's own link is on screen if it is still needed.
+  useEffect(() => {
+    const b = loadSession().bank;
+    if (current === "bank" && b?.id && !b.completed && !bankBusy.current) void runBank(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const startOver = useCallback(() => {
+    bankRun.current?.stop();
+    bankRun.current = undefined;
+    bankBusy.current = false;
+    setBanking(idle);
+    setFormBlocked(false);
     clearSession();
     setSession({ progress: {} });
     setSetup(Object.fromEntries(SETUP_STEPS.map((s) => [s, idle])) as Record<SetupStep, Run>);
@@ -498,7 +574,9 @@ export function useTry(memo: string) {
     activating,
     waitUntil,
     restoreAt,
-    actions: { openAccounts, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, putOnIce, makeActive, startOver },
+    banking,
+    formBlocked,
+    actions: { openAccounts, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, putOnIce, makeActive, toBank, skipBank, startOver },
   };
 }
 

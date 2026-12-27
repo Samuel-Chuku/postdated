@@ -45,13 +45,17 @@ const STATE_WORD: Record<ChequeState, string> = {
 
 /**
  * The look a cheque may take. Anything past Pending needs its id and write tx on screen;
- * without them it is Pending, whatever the app believes. A specimen is always drawn as a Draft.
+ * without them it is drawn as Pending, whatever the app believes. A specimen is always drawn as a Draft.
  */
 export function shownState(p: Pick<ChequeProps, "state" | "number" | "writeTx" | "specimen">): ChequeState {
   if (p.specimen) return "draft";
   if (p.state === "draft" || p.state === "pending") return p.state;
   return p.number !== undefined && p.number !== "" && p.writeTx ? p.state : "pending";
 }
+
+/** The state in words. A numbered cheque older than testnet's event history has no write tx to show: drawn plain, still named truly. */
+const wordState = (p: Pick<ChequeProps, "state" | "number">, look: ChequeState): ChequeState =>
+  look === "pending" && p.state !== "draft" && p.number !== undefined && p.number !== "" ? p.state : look;
 
 const chequeNo = (n: ChequeProps["number"]) => (n === undefined || n === "" ? undefined : String(n).padStart(4, "0"));
 
@@ -69,7 +73,7 @@ export function Cheque(p: ChequeProps) {
     payee: p.payee,
     payer: p.payer,
     day: p.dueDay,
-    state: p.specimen ? tx.states.specimen : tx.states[look],
+    state: p.specimen ? tx.states.specimen : tx.states[wordState(p, look)],
   });
 
   return (
@@ -145,14 +149,14 @@ export function Cheque(p: ChequeProps) {
 function Micr(p: ChequeProps & { look: ChequeState; no?: string }) {
   const state = p.specimen ? (
     <>SPECIMEN · {p.state === "draft" ? "NOT ON CHAIN" : STATE_WORD[p.state]}</>
-  ) : p.look === "pending" ? (
+  ) : wordState(p, p.look) === "pending" ? (
     <>PENDING{p.ledger ? <> · LEDGER {groupThousands(BigInt(p.ledger))}</> : null}</>
-  ) : (p.look === "paid" || p.look === "returned") && p.closeTx ? (
+  ) : (p.state === "paid" || p.state === "returned") && p.closeTx ? (
     <>
-      {STATE_WORD[p.look]} · TX <MicrLink kind="tx" value={p.closeTx} />
+      {STATE_WORD[p.state]} · TX <MicrLink kind="tx" value={p.closeTx} />
     </>
   ) : (
-    STATE_WORD[p.look]
+    STATE_WORD[wordState(p, p.look)]
   );
   return (
     <p className="pd-cheque__micr">

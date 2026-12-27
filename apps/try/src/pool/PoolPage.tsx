@@ -98,7 +98,7 @@ export function PoolPage() {
         stats={[
           { label: t("pool.cash"), units: v?.cash, help: t("pool.cashHelp") },
           { label: t("pool.inCheques"), units: inCheques, help: t("pool.inChequesHelp"), locked: allLinked },
-          { label: t("pool.parked"), units: v?.parked, help: state ? t(`venue.${state}` as Key) : t("pool.parkedHelp") },
+          { label: t(net.venueKind === "mock" ? "pool.parkedInMock" : "pool.parked"), units: v?.parked, help: state ? t(`venue.${state}` as Key) : t("pool.parkedHelp") },
         ]}
       >
         {p.failed && !v && <Notice kind="failed" title={t("notice.failed")}>{t("pool.failed")}</Notice>}
