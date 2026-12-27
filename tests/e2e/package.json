@@ -8,6 +8,7 @@
     "test:guardian": "vite-node src/guardian.ts",
     "test:testnet": "vite-node src/testnet.ts",
     "test:anchor": "vite-node src/anchor.ts",
+    "test:judge": "vite-node src/judge.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -15,6 +16,7 @@
   },
   "devDependencies": {
     "@types/node": "22",
+    "playwright-core": "^1.57.0",
     "typescript": "^5.9.0",
     "vite-node": "^3.2.4"
   }
