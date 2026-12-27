@@ -2,7 +2,7 @@
 
 **A cheque that can't bounce, and that you can cash today for pennies.**
 
-Try it with no wallet: TRY_URL
+Try it with no wallet: https://postdated-cyan.vercel.app/try
 
 ONE_PARAGRAPH_PITCH
 

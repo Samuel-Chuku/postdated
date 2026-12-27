@@ -2,7 +2,7 @@
 
 **A cheque that can't bounce, and that you can cash today for pennies.**
 
-**Try it, no wallet and no sign-up:** TRY_URL · **Film (under 3 minutes):** FILM_URL
+**Try it, no wallet and no sign-up:** https://postdated-cyan.vercel.app/try · **Film (under 3 minutes):** FILM_URL
 
 A payer locks USDC on Stellar for a payment due later, so the money is provably there. The receiver can wait for the date, or tap **Cash now** and get paid in seconds at about 7% a year. Invoice factoring takes 1% to 5% a month and Fiverr's early payout 1% for two weeks. Savers fund the early payouts and earn the discount, fixed when each cheque is bought.
 
