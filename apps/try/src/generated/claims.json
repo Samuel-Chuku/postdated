@@ -88,10 +88,10 @@
   },
   {
     "id": "guardian-exits",
-    "claim": "On testnet, the guardian pulled the pool's cash out of the venue (a labelled mock of Blend's interface) within one ledger of it going on ice",
+    "claim": "On testnet, the guardian pulled the pool's cash out of a Blend v2 pool (Blend's own contracts, deployed by us) within one ledger of it going on ice",
     "command": "just demo-guardian",
     "evidence": {
-      "tx": "f6e61c8f1561b40b04434121aebf7fa37afeac1f81b1721008d01722ec628316"
+      "tx": "8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd"
     },
     "surfaces": [
       "readme",
@@ -104,7 +104,7 @@
     "claim": "Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24)",
     "command": "pnpm --filter @postdated/e2e test:anchor",
     "evidence": {
-      "tx": "50c6aa422f3792a0bcbbf0ee41fef4453fde6ecd934a7358d65e607b9cc27fc8",
+      "tx": "cacb89047a7cb58dc2c52c5671e531205f001ebf00a06b6e26b247b9a16e77c4",
       "file": "docs/bank-trace.json"
     },
     "surfaces": [

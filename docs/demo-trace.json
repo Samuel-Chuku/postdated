@@ -1,55 +1,55 @@
 {
-  "generated_at": "2026-12-26T17:56:46.941Z",
+  "generated_at": "2026-12-27T08:30:01.282Z",
   "network": "testnet",
   "day_seconds": 4,
   "contracts": {
     "cheque": "CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ",
-    "pool": "CBXZ4CWW5PRHNRYKBNBLNCAGCWIOFQXFS5VGJBYRAUKLPJWWZYJBORLL",
+    "pool": "CABKKM77SUFHJYOOWC3XW54OQHZZ5DPEQKUZR3R5YRDW4JGGGMYZ7CVT",
     "tap": "CB7XU3HYL44JYXAE3R7NJ76X3SIE3NG7VX45NUBZIDXJ5UMWBIK26K3L",
-    "venue": "CCJUEVTLOK2ORGIHOH5ILA46CZVX37JJQ2W55GD6F35Q54A5NY3YBY4X"
+    "venue": "CCMWNPBPIMLAJ7J3WUDQPFQ2JILUOQZAZC5A4PW55RPCBCSQMPU5JYVK"
   },
   "wasm": {
     "cheque": "a1dfbbcaf7a23a69687d6570783d862a5ce193b2691d9bccffa541ddf2cff97f",
     "pool": "6cda1106f9779f68815428fbe5734f203e338891769d5325ffa8275d76767f85",
     "tap": "1f1cb6c07afc1c0ab90f9ddd7849c66b4fe7ac649b3ce0c4ae31e301870087a0",
-    "venue": "cbe0c3a1936a6f2416066fae0680749f00270fe35d119695a17c4f121368d886"
+    "venue": "a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e"
   },
   "accounts": {
-    "payer": "GDXB3VYLIOOKI2ZTHO5B7EVS37UID3OZJ322XULTGE2BBBNR7HZGXW74",
-    "receiver": "GBH6SRLHDGS5OUKDDVSBB4QG5FCLPZTE246MJFSMYBTNMMC4YLYJ5DMO",
-    "saver": "GCKNQNG3CNSRUK3Y6RJ3D2RX5JVHMYYYI3S6BRPJK576GFLL3PDZU3O3"
+    "payer": "GBP7ANRN3SOQSWPHW2IFO3ZSBYKR3X7ZVQHSM7P2HUKE7BJVZT5P5FQH",
+    "receiver": "GBIPKDU4ZPS7Z6OYHPVMP7S6LBVL3PKRONVL2BTG7KRSM34H4JX3OYVN",
+    "saver": "GDKQJXJXCNOULKKSTSNCSRKZIB65LQU3YF7PWSALJF4SC2JJTC6YCTXC"
   },
-  "cheque": "62",
+  "cheque": "243",
   "steps": [
     {
       "step": "fund",
-      "tx": "70c811f862eabb69b210044204c61a59296928203362e02ee6c2f9adc7231001",
-      "ledger": 6456816,
+      "tx": "f92e56a0f5efd97d7393d0a14464f4fb2ce52a354b35e7cda6d719425ea22138",
+      "ledger": 6467296,
       "note": "Friendbot funds the payer"
     },
     {
       "step": "open",
-      "tx": "9c0378285bc53ec05025a77cf4fc7d52a5534df10609fd22d4996cd34cb0a2e7",
-      "ledger": 6456817,
+      "tx": "187370f5049dcd9c80bb4093899b81b15ca2f099dbf4fdc674b34dbfe517f320",
+      "ledger": 6467297,
       "note": "payer opens the receiver and saver, with USDC trustlines"
     },
     {
       "step": "claim-payer",
-      "tx": "963c9458d2407e17989f879a2bc58af7052fb77afb7742dfb551bff8822aa700",
-      "ledger": 6456818,
+      "tx": "719abae31d65aa7836063a5c5613f58e237f7fc31cd98ac5485e5a0abbf7753d",
+      "ledger": 6467298,
       "note": "payer takes 25000000000 units from the tap"
     },
     {
       "step": "claim-saver",
-      "tx": "331c998b32e74d61ff744ce1105a9fd062b1cf21269cd8f536a833c4f0b509b3",
-      "ledger": 6456818,
+      "tx": "e43f19bdc0c9316fc20ef5bd7aa4dce90d57ee73be4a0f6aa30d3256a20d20dc",
+      "ledger": 6467298,
       "note": "saver takes 25000000000 units from the tap"
     },
     {
       "step": "write",
-      "tx": "affb1191ac1391ef50b801c315c9ed281941359a3230b36671b7647baebb9600",
-      "ledger": 6456820,
-      "note": "cheque 62: 2500000000 units locked, due in 7 demo days"
+      "tx": "a112d9a5d5be161c2fc80b8bfe433de08ce34b79d61c4a8579d047bdef3fc522",
+      "ledger": 6467299,
+      "note": "cheque 243: 2500000000 units locked, due in 7 demo days"
     },
     {
       "step": "cancel",
@@ -57,27 +57,27 @@
     },
     {
       "step": "deposit",
-      "tx": "fd26f78640edaa32a392ab773c192d5c12b4bb7729d119bd7fc7661a4a89ccc4",
-      "ledger": 6456821,
+      "tx": "3a0b128e49b9b063972b66a80b5e965760abc9cfc32ad9ce22b68136edfbc384",
+      "ledger": 6467301,
       "note": "saver deposits 25000000000 units"
     },
     {
       "step": "cash-now",
-      "tx": "383816876f68a3ced95d55f307e32a1182f16a2db10cae9ef0745958dff87001",
-      "ledger": 6456822,
-      "note": "receiver paid 2498442751 units for a 2500000000 face cheque (fee 275381)"
+      "tx": "13ede450263145ef210191c371e3aaec89c82dd20920353067a94f33d3afbad8",
+      "ledger": 6467302,
+      "note": "receiver paid 2498442751 units for a 2500000000 face cheque (fee 335166)"
     },
     {
       "step": "settle",
-      "tx": "9267292633102d2619f84a3594452d8e48377d9ff27d9791a914d059f85bdc2a",
-      "ledger": 6456827,
+      "tx": "3c528bb1c72ba85f2838461442c946ee0e56a9693091b948eed2fe5a42260222",
+      "ledger": 6467307,
       "note": "face 2500000000 units paid to the pool"
     },
     {
       "step": "withdraw",
-      "tx": "c2fcc58092d282d6b8a0e31a612917de2d400d28e8021dea0dca5502084271fe",
-      "ledger": 6456829,
-      "note": "saver withdraws 25000254181 units for 25000000000 deposited"
+      "tx": "fc11f91ece15a4b6131545999aab0d781fc883e966284e0683a2e65b591bbceb",
+      "ledger": 6467308,
+      "note": "saver withdraws 25000441944 units for 25000000000 deposited"
     }
   ]
 }
