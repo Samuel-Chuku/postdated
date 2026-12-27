@@ -1,20 +1,31 @@
 name: judge-watch
-# Opens the live try page every 30 minutes, runs the whole judge flow in a real browser,
-# and alerts Discord if anything on the first screen is loading, empty, stale or erroring.
+# Checks the live site the way a judge would meet it, and alerts Discord when it isn't ready.
+#   often       every page in a real browser, the services and the tap; claims nothing
+#   once a day  also plays all nine steps of the try page, which takes 5,000 test USDC from the tap
+# GitHub starts scheduled runs when it has room: "every 30 minutes" has meant every 4 to 7 hours here.
 # Disable the schedule once judging results are out.
 on:
   schedule:
     - cron: "*/30 * * * *"
+    - cron: "43 5 * * *"
   workflow_dispatch:
+    inputs:
+      full:
+        description: Also play the nine steps
+        type: boolean
+        default: false
+
+concurrency: judge-watch-${{ github.event.schedule || 'manual' }}
 
 jobs:
   watch:
-    # Skipped until the try page is live and TRY_URL is set in the repo variables.
+    # Skipped until TRY_URL is set in the repo variables.
     if: vars.TRY_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+      FULL: ${{ (github.event.schedule == '43 5 * * *' || inputs.full) && '--full' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -23,8 +34,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm --filter @postdated/e2e test:judge
+      # Uses the Chrome that comes with the runner.
+      - run: pnpm --filter @postdated/e2e test:judge $FULL
         env:
           TRY_URL: ${{ vars.TRY_URL }}
           SERVICES_URL: ${{ vars.SERVICES_URL }}
