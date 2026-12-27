@@ -78,6 +78,7 @@ The try page runs the whole life of a cheque in a few minutes, in your browser, 
 6. **Settle the cheque.** Anyone can; the contract pays whoever holds it.
 7. **The saver withdraws.** Their deposit back, plus the discount the pool earned.
 8. **The lending venue goes on ice.** Put it on ice yourself and watch the guardian pull the pool's cash out, then the pool refuse to put more in.
+9. **Ada withdraws to a bank.** 10 USDC through SDF's test anchor: its own form, one payment, and its answer when the test bank is paid. You can finish without it.
 
 The rest of the app reads the same contracts:
 
@@ -107,7 +108,7 @@ Every public claim, the command that checks it and the evidence. Generated from 
 | A saver who joins half-way through can't take the gain earned before they joined | `cargo test -p postdated-acceptance late_depositor_does_not_capture_earlier_accrual` | `late_depositor_does_not_capture_earlier_accrual` |
 | The pool refuses to put money into a Blend pool that is on ice, even when the guardian asks | `cargo test -p postdated-acceptance parking_in_a_venue_that_is_on_ice_is_refused` | `parking_in_a_venue_that_is_on_ice_is_refused` |
 | On testnet, the guardian pulled the pool's cash out of the venue (a labelled mock of Blend's interface) within one ledger of it going on ice | `just demo-guardian` | [tx f6e61c8f…](https://stellar.expert/explorer/testnet/tx/f6e61c8f1561b40b04434121aebf7fa37afeac1f81b1721008d01722ec628316) |
-| Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24) | `pnpm --filter @postdated/e2e test:anchor` | pending |
+| Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24) | `pnpm --filter @postdated/e2e test:anchor` | [tx 50c6aa42…](https://stellar.expert/explorer/testnet/tx/50c6aa422f3792a0bcbbf0ee41fef4453fde6ecd934a7358d65e607b9cc27fc8) · [docs/bank-trace.json](docs/bank-trace.json) |
 | The whole life of a cheque runs on testnet: write, refused cancel, cash now, settle, saver withdraws | `pnpm --filter @postdated/e2e test:testnet` | [docs/demo-trace.json](docs/demo-trace.json) |
 | At least 300 contract tests, each named for the attack it refuses | `cargo test --workspace -- --list | grep -c ': test'` | pending |
 | On 20 Dec 2026, one account owed 95% of all Blend debt ($11.77M of $12.34M) | `Method and figures in docs/research/blend-2026-12-20.md` | [docs/research/blend-2026-12-20.md](docs/research/blend-2026-12-20.md) |
@@ -166,7 +167,7 @@ To run the services yourself, copy `.env.example` to `.env`, fill in the keys, a
 - **Testnet only, not audited.** Tests and mutation testing are not an audit. Mainnet would need one, and real keys behind the pool's admin and guardian roles (today they are single testnet keys).
 - **The lending venue is a mock.** The pool talks to Blend v2's interface, but the testnet venue is our own contract implementing those calls, because the demo needs to put the venue on ice on demand and we can't change a real Blend pool's status. It is labelled as a mock everywhere it shows. The pool code that parks and unparks is the same either way.
 - **The demo clock.** On testnet one day is 4 seconds, so a 30-day cheque settles in two minutes. Each contract takes the day length at deploy (86,400 on mainnet), and prices are identical at either value.
-- **Bank withdrawal is not in the try page yet.** We completed a SEP-24 withdrawal of Circle testnet USDC through SDF's test anchor in a spike, but the step isn't wired into the app; its proof stays pending until it is.
+- **The bank is a test bank.** The last step runs a real SEP-24 withdrawal against SDF's test anchor, which takes at most 10 USDC at a time and pays no real bank. A live product would need an agreement with a licensed anchor.
 - **No standalone keeper.** Settling is permissionless and the house bot settles overdue pool cheques every 10 minutes; a cheque held by a person is settled when anyone calls `settle`.
 - **The tap is restocked by hand.** New accounts get test USDC from our tap, which we refill from testnet liquidity.
 - **One borrower.** Blend's lending on Stellar today is concentrated: on 20 Dec 2026 one account owed 95% of all Blend debt ([our numbers](docs/research/blend-2026-12-20.md)). That is why the pool lends only spare cash, caps it at half, and leaves as soon as a venue stops being active.
