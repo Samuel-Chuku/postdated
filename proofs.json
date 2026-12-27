@@ -90,7 +90,7 @@
     },
     {
       "id": "guardian-exits",
-      "claim": "On testnet, the guardian pulled the pool's cash out of Blend within one ledger of the pool going on ice",
+      "claim": "On testnet, the guardian pulled the pool's cash out of the venue (a labelled mock of Blend's interface) within one ledger of it going on ice",
       "command": "just demo-guardian",
       "evidence": {
         "tx": "f6e61c8f1561b40b04434121aebf7fa37afeac1f81b1721008d01722ec628316"
