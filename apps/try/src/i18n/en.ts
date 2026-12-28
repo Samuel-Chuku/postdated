@@ -11,6 +11,7 @@ export const en = {
     day: "day {n}",
     testnet: "Testnet only. Not audited.",
     github: "Source on GitHub",
+    film: "Watch the 3-minute film",
     contracts: "Contracts",
     mock: "(mock)",
     theme: "Theme",

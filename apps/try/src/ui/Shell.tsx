@@ -81,10 +81,11 @@ export function LanguagePicker<L extends string>({ label, value, options, onChan
   );
 }
 
-export function Footer({ labels, contracts, github }: {
-  labels: { testnet: string; github: string; contracts: string; theme: string; system: string; light: string; dark: string };
+export function Footer({ labels, contracts, github, film }: {
+  labels: { testnet: string; github: string; film: string; contracts: string; theme: string; system: string; light: string; dark: string };
   contracts: { name: string; id: string; note?: string }[];
   github: string;
+  film: string;
 }) {
   const [choice, setChoice] = useThemeChoice();
   const themes: ThemeChoice[] = ["system", "light", "dark"];
@@ -96,6 +97,11 @@ export function Footer({ labels, contracts, github }: {
           <p>
             <a href={github} target="_blank" rel="noreferrer">
               {labels.github} <span className="pd-out" aria-hidden="true">{"↗\uFE0E"}</span>
+            </a>
+          </p>
+          <p>
+            <a href={film} target="_blank" rel="noreferrer">
+              {labels.film} <span className="pd-out" aria-hidden="true">{"↗\uFE0E"}</span>
             </a>
           </p>
         </div>

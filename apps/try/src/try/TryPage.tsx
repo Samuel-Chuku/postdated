@@ -16,6 +16,7 @@ import { StoryLog, type StoryRow } from "../ui/StoryLog.tsx";
 import { AgentPulse } from "../agent/AgentPulse.tsx";
 import { VenuePanel } from "../ui/VenuePanel.tsx";
 import { PageNav } from "../app/PageNav.tsx";
+import sources from "../content/sources.json";
 import { Footer, LanguagePicker, TryBar } from "../ui/Shell.tsx";
 import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
@@ -596,6 +597,7 @@ export function TryPage() {
 
       <Footer
         github={REPO}
+        film={sources.film}
         contracts={[
           { name: t("shell.names.cheque"), id: net.contracts.cheque },
           { name: t("shell.names.pool"), id: net.contracts.pool },
@@ -605,6 +607,7 @@ export function TryPage() {
         labels={{
           testnet: t("shell.testnet"),
           github: t("shell.github"),
+          film: t("shell.film"),
           contracts: t("shell.contracts"),
           theme: t("shell.theme"),
           system: t("shell.system"),

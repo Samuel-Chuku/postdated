@@ -438,6 +438,10 @@ export function Landing() {
           <Button kind="signal" href="/try" arrow>
             {t("landing.closing.cta")}
           </Button>
+          <a className="pd-closing__film" href={sources.film} target="_blank" rel="noreferrer">
+            {t("shell.film")}
+            {OUT}
+          </a>
         </div>
         <p className="pd-closing__word" aria-hidden="true">
           {t("landing.closing.word")}
