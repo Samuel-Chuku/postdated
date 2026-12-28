@@ -50,7 +50,7 @@ function expect(ok: boolean, what: string) {
   console.log(`ok    ${what}`);
 }
 const TX_MS = 60_000;
-let page: Page;
+let page!: Page;
 const shot = async (name: string) => {
   if (!shots) return;
   await page.screenshot({ path: `${shots}/${name}.png` });
@@ -106,7 +106,7 @@ try {
   await bobReady;
   const write = async (amount: string, days: string) => {
     await page.getByPlaceholder("G…").fill(bob.publicKey());
-    await page.getByPlaceholder("250.00").fill(amount);
+    await page.getByPlaceholder("Enter amount").fill(amount);
     await page.getByRole("radio", { name: days, exact: true }).click();
     await page.locator(".pd-write__actions .pd-btn__face").first().click();
   };
@@ -132,7 +132,7 @@ try {
   // The payer opens it: nothing to cash and no way to take it back.
   await page.goto(`${site}/cheques/${first}`);
   await page.getByText("Using your wallet").waitFor();
-  await page.locator(".pd-chq__sentence").waitFor({ timeout: 20_000 });
+  await page.locator(".pd-chq__sentence").first().waitFor({ timeout: 20_000 });
   expect((await button("Return to payer").count()) === 0 && (await button("Cash now").count()) === 0, "the payer's wallet is offered no way to cancel");
 
   // Bob's wallet holds it: the page follows the change of account.
@@ -167,7 +167,7 @@ try {
 
   await page.goto(`${site}/pool`);
   await page.getByText("Your wallet holds").waitFor({ timeout: 20_000 });
-  await page.getByPlaceholder("100.00").fill("100");
+  await page.getByPlaceholder("Enter amount").first().fill("100");
   await button("Deposit").click();
   await page.getByText("Deposited 100.00.").waitFor({ timeout: TX_MS });
   expect((await pd.sharesOf(bob.publicKey())) > 0n, "the wallet deposited 100 USDC into the pool");
@@ -196,6 +196,19 @@ try {
   await page.getByRole("heading", { name: /^You've been paid 24\d\.\d\d USDC$/ }).waitFor({ timeout: TX_MS });
   const got = (await pd.usdcBalance(bob.publicKey())) - had;
   expect(got > usdc(240) && got < usdc(250), "and the wallet cashed it early");
+  // The wallet pays Ada, whose key this tab holds: the page says who is paid and who is acting.
+  await page.goto(`${site}/write`);
+  await page.getByRole("radio", { name: "My wallet", exact: true }).first().click({ timeout: 20_000 });
+  await page.getByRole("radio", { name: "Ada", exact: true }).click();
+  await page.getByPlaceholder("Enter amount").fill("20");
+  await button("Write cheque").click();
+  const toAda = await written();
+  await page.getByRole("link", { name: "Open the cheque" }).click();
+  await page.getByText("Ada receives now").waitFor({ timeout: 20_000 });
+  await page.getByText("You're acting as Ada here.").waitFor();
+  await page.getByText("You wrote this cheque.").waitFor();
+  await shot("9-acting");
+  expect((await pd.getCheque(toAda)).payer === bob.publicKey(), "a cheque to Ada says who is paid, and that this tab acts for Ada");
   await page.goto(`${site}/try`);
   await page.getByRole("heading", { name: "Set up three accounts" }).waitFor({ state: "detached", timeout: 10_000 });
   expect(true, "the story carries on from the accounts the Write page made");
@@ -210,7 +223,7 @@ try {
   console.log(`\nAll passed. The wallet signed ${wallet.signed} transactions.`);
 } catch (e) {
   await shot("failed").catch(() => undefined);
-  for (const n of await page.locator(".pd-notice--failed").allInnerTexts().catch(() => [])) console.error(`page  ${n.replace(/\s+/g, " ")}`);
+  for (const n of (await page?.locator(".pd-notice--failed").allInnerTexts().catch(() => [])) ?? []) console.error(`page  ${n.replace(/\s+/g, " ")}`);
   console.error(`FAIL  ${e instanceof Error ? e.message.split("\n").slice(0, 3).join(" ") : String(e)}`);
   process.exitCode = 1;
 } finally {
