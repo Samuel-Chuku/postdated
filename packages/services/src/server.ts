@@ -4,11 +4,12 @@ import type { Config } from "./config.ts";
 import type { DemoAdmin, Wanted } from "./demo-admin.ts";
 import type { Guardian } from "./guardian.ts";
 import type { House } from "./house.ts";
+import type { Keeper } from "./keeper.ts";
 import type { Watch } from "./watch.ts";
 
 const MAX_BODY = 1024;
 
-export function server(cfg: Config, guardian: Guardian | undefined, admin: DemoAdmin | undefined, house?: House, watch?: Watch) {
+export function server(cfg: Config, guardian: Guardian | undefined, admin: DemoAdmin | undefined, house?: House, watch?: Watch, keeper?: Keeper) {
   return createServer(async (req, res) => {
     cors(cfg, req, res);
     if (req.method === "OPTIONS") return send(res, 204);
@@ -22,6 +23,7 @@ export function server(cfg: Config, guardian: Guardian | undefined, admin: DemoA
           guardian: guardian ? { lastLoopAt: v?.lastLoopAt, lastError: v?.lastError } : "off",
           demoAdmin: admin ? "on" : "off",
           house: house ? { accounts: house.accounts, lastRunAt: house.lastRunAt, lastError: house.lastError, log: house.log.latest(10) } : "off",
+          keeper: keeper ? { account: keeper.account, lastRunAt: keeper.lastRunAt, lastError: keeper.lastError, waiting: keeper.waiting, log: keeper.log.latest(10) } : "off",
           watch: watch ? { lastRunAt: watch.lastRunAt, problems: watch.problems, alerts: watch.alerts } : "off",
           venue: { id: cfg.net.contracts.venue, kind: cfg.net.venueKind, status: v?.status },
         });

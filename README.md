@@ -266,7 +266,7 @@ flowchart LR
     House --> Cheque & Pool
 ```
 
-The services are optional. If they are down, cheques still settle, because anyone can call `settle`; only the guardian's parking, the house bot and the "put on ice" button stop.
+The services are optional. If they are down, cheques still settle, because anyone can call `settle`; only the guardian's parking, the automatic settling, the house bot and the "put on ice" button stop.
 
 | Part | Path | What it does |
 |---|---|---|
@@ -277,7 +277,7 @@ The services are optional. If they are down, cheques still settle, because anyon
 | Acceptance tests | [tests/acceptance](tests/acceptance) | The spec's rules as tests, written before the contracts |
 | SDK | [packages/sdk](packages/sdk) | Typed errors, pricing, quotes, recent cheques from events, the demo accounts |
 | Bindings | [packages/bindings](packages/bindings) | Generated from the contracts' wasm; a check fails if they drift |
-| Services | [packages/services](packages/services) | The guardian, the house bot and the demo admin |
+| Services | [packages/services](packages/services) | The guardian, the keeper that settles due cheques, the house bot and the demo admin |
 | App | [apps/try](apps/try) | The landing page, the try page and the app pages |
 | End to end | [tests/e2e](tests/e2e) | The testnet runs listed under [Run the tests](#3-run-the-tests) |
 
@@ -311,6 +311,6 @@ Copy `.env.example` to `.env`, fill in the keys, and run `just services`.
 - **The Blend pool is our own deployment.** It runs Blend v2's published pool contract, unmodified (its wasm hash under [Deployments](#deployments) is `lendingPoolV2` in [Blend's own list](https://github.com/blend-capital/blend-utils/blob/main/testnet.contracts.json)), created through a pool factory and backstop we also deployed from Blend's published wasm. We run it ourselves because the demo has to put it on ice on demand, which only a pool's admin can do, and because activating a pool on Blend's official testnet deployment needs more test BLND than its faucet gives. Its backstop deposit is a test token we issued. Nobody borrows from it, so the parked cash earns no interest today.
 - **The demo clock.** On testnet one day is 4 seconds, so a 30-day cheque settles in two minutes. Each contract takes the day length at deploy (86,400 on mainnet), and prices are identical at either value.
 - **The bank is a test bank.** The last step runs a real SEP-24 withdrawal against SDF's test anchor, which takes at most 10 USDC at a time and pays no real bank. A live product would need an agreement with a licensed anchor.
-- **No standalone keeper.** Settling is permissionless and the house bot settles overdue pool cheques every 10 minutes; a cheque held by a person is settled when anyone calls `settle`.
+- **The keeper is a convenience.** It settles every cheque about a minute after its due date, so visitors still get to press **Settle cheque** themselves. It holds no special right: `settle` is open to anyone and always pays the holder.
 - **The tap is restocked by hand.** New accounts get test USDC from our tap, which we refill from testnet liquidity.
 - **One borrower.** Blend's lending on Stellar today is concentrated: on 20 Dec 2026 one account owed 95% of all Blend debt ([our numbers](docs/research/blend-2026-12-20.md)). That is why the pool lends only spare cash, caps it at half, and leaves as soon as a venue stops being active.

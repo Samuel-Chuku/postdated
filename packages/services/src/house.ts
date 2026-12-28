@@ -20,9 +20,13 @@ export interface HouseEntry {
   tx?: string;
 }
 
-export function holderKey(house: Keypair): Keypair {
-  return Keypair.fromRawEd25519Seed(createHash("sha256").update(house.rawSecretKey()).update("postdated-house-holder").digest());
+/** A second account of the house's, so the services need no other secret. */
+function derivedKey(house: Keypair, label: string): Keypair {
+  return Keypair.fromRawEd25519Seed(createHash("sha256").update(house.rawSecretKey()).update(label).digest());
 }
+export const holderKey = (house: Keypair) => derivedKey(house, "postdated-house-holder");
+/** The keeper sends from its own account, so its sequence numbers never clash with the house bot's. */
+export const keeperKey = (house: Keypair) => derivedKey(house, "postdated-keeper");
 
 export class House {
   readonly log = new Ring<HouseEntry>(100);

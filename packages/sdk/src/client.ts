@@ -484,6 +484,39 @@ export class Postdated {
     }
   }
 
+  // ---- cheque events, followed from a cursor ------------------------------
+
+  /**
+   * Cheques written and closed since `cursor` (or in about the last day without one), oldest first.
+   * Pass the returned cursor next time. `caughtUp` is false when more pages are waiting.
+   */
+  async chequeEvents(cursor?: string): Promise<ChequeEvents> {
+    try {
+      const filters = [{ type: "contract" as const, contractIds: [this.net.contracts.cheque], topics: [[topic("written"), "*"], [topic("settled"), "*"], [topic("released"), "*"]] }];
+      const out: ChequeEvents = { written: [], closed: [], cursor, caughtUp: false };
+      for (let n = 0; n < RECENT_PAGES && !out.caughtUp; n++) {
+        let from: { cursor: string } | { startLedger: number };
+        if (out.cursor) from = { cursor: out.cursor };
+        else {
+          const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
+          from = { startLedger: Math.max(health.oldestLedger, health.latestLedger - RECENT_WINDOW_LEDGERS) };
+        }
+        const page = await withTimeout(this.server.getEvents({ ...from, filters, limit: 200 }), RPC_TIMEOUT_MS, "cheque events read");
+        for (const e of page.events) {
+          const id = BigInt(scValToNative(e.topic[1]!) as bigint);
+          if (String(scValToNative(e.topic[0]!)) === "written") out.written.push({ id, due: Number((scValToNative(e.value) as { due: bigint }).due) });
+          else out.closed.push(id);
+        }
+        if (!page.cursor) break;
+        out.cursor = page.cursor;
+        out.caughtUp = Number(BigInt(page.cursor.split("-")[0] ?? "0") >> 32n) >= page.latestLedger;
+      }
+      return out;
+    } catch (e) {
+      throw toPostdatedError("cheque", e);
+    }
+  }
+
   // ---- recent cheques ---------------------------------------------------
 
   /** Recent cheques, newest first, as `pd.cheques.recent({ state: "open" })`. */
@@ -563,6 +596,14 @@ const topic = (name: string) => nativeToScVal(name, { type: "symbol" }).toXDR("b
 /** About a day of testnet ledgers (5 s each), clamped to the RPC's retention window. */
 const RECENT_WINDOW_LEDGERS = 17_280;
 const RECENT_PAGES = 12;
+
+export interface ChequeEvents {
+  written: { id: bigint; /** Unix seconds. */ due: number }[];
+  /** Settled or released. */
+  closed: bigint[];
+  cursor?: string;
+  caughtUp: boolean;
+}
 
 export type ChequeState = "open" | "held" | "settled" | "released" | "any";
 
