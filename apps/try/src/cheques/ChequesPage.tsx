@@ -1,16 +1,13 @@
-// /cheques and /cheques/:id (S1): the app bar, a main column (live line, stat sentence, cheque list, the
-// story so far) and the drawer with the selected cheque. /cheques/:id is each cheque's shareable link.
-import { useEffect, useState, type ReactNode } from "react";
-import { PostdatedError, Status, type Signer } from "@postdated/sdk";
+// /cheques (S1): the live line, the stat sentence, the cheque list and the story so far, with the payments in
+// the side panel. A cheque opens on its
+// own page, /cheques/:id (ChequePage), drawn from the same reads.
+import { useEffect, useState } from "react";
+import { Status } from "@postdated/sdk";
 import { LiveLine, type AppRole } from "../ui/AppBar.tsx";
 import { AppFrame } from "../app/AppFrame.tsx";
-import { walletError } from "../app/WalletStrip.tsx";
-import { Breakdown } from "../ui/Breakdown.tsx";
 import { Button } from "../ui/Button.tsx";
-import { Cheque, type ChequeProps } from "../ui/Cheque.tsx";
 import { ChequeList, type ChequeListRow, type ChipKind } from "../ui/ChequeList.tsx";
 import { Id, shortId } from "../ui/Id.tsx";
-import { LifeTrack } from "../ui/LifeTrack.tsx";
 import { Notice } from "../ui/Notice.tsx";
 import { StatSentence } from "../ui/StatSentence.tsx";
 import { StoryLog } from "../ui/StoryLog.tsx";
@@ -18,8 +15,10 @@ import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
 import { useI18n, type Key } from "../i18n/index.tsx";
 import { useChainNow } from "../lib/hooks.ts";
-import { net, pd } from "../lib/net.ts";
+import { net } from "../lib/net.ts";
 import { storyFilter, storyRows } from "../try/story.ts";
+import { ChequePage } from "./ChequePage.tsx";
+import { Payments, paymentsOf } from "./Payments.tsx";
 import { useCheques, type Row } from "./useCheques.ts";
 import "./cheques.css";
 
@@ -45,6 +44,7 @@ export function ChequesPage() {
   const select = (id?: string) => {
     setSelectedId(id);
     history.pushState(null, "", id ? `/cheques/${id}` : "/cheques");
+    scrollTo(0, 0);
   };
 
   // ---- who is looking, and which cheques are theirs ------------------------------------------------
@@ -72,10 +72,14 @@ export function ChequesPage() {
     }
   };
   const mine = all.filter(forRole);
-  const tabbed = mine.filter((r) => (tab === "open" ? isOpen(r) : tab === "paid" ? r.cheque.status === Status.Settled : true));
+  // A cheque the holder cashed early is paid to them, though the pool still waits for its date.
+  const cashedByMe = (r: Row) => !!me && role === "holder" && r.payee === me.holder && r.soldFor !== undefined;
+  const inOpen = (r: Row) => isOpen(r) && !cashedByMe(r);
+  const inPaid = (r: Row) => r.cheque.status === Status.Settled || cashedByMe(r);
+  const tabbed = mine.filter((r) => (tab === "open" ? inOpen(r) : tab === "paid" ? inPaid(r) : true));
 
   const chipOf = (r: Row): ChipKind =>
-    r.cheque.status === Status.Settled
+    inPaid(r)
       ? "paid"
       : r.cheque.status === Status.Released
         ? "returned"
@@ -91,10 +95,11 @@ export function ChequesPage() {
       id: r.cheque.id.toString(),
       counterparty: me && role === "payer" ? t("cheques.toFrom", { name: nameOf(other) }) : nameOf(other),
       sub: [r.cheque.memo, due !== undefined ? t("cheques.due", { n: due }) : ""].filter(Boolean).join(" · "),
-      units: BigInt(r.cheque.amount),
-      locked: isOpen(r) && !!r.writeTx,
+      href: `/cheques/${r.cheque.id}`,
+      units: cashedByMe(r) ? r.soldFor! : BigInt(r.cheque.amount),
+      locked: inOpen(r) && !!r.writeTx,
       chip: chipOf(r),
-      chipLabel: t(`cheques.chip.${chipOf(r)}` as Key),
+      chipLabel: t(cashedByMe(r) ? "cheques.chip.early" : (`cheques.chip.${chipOf(r)}` as Key)),
     };
   });
 
@@ -131,22 +136,52 @@ export function ChequesPage() {
     }
   }
 
-  // ---- the drawer ----------------------------------------------------------------------------------
-  const sel = c.selected;
-  const roleLabel = (r: AppRole) => t(`app.roles.${r}` as Key);
-  const drawer: ReactNode = c.notFound ? (
-    <div className="pd-chq__missing">
-      <h2 className="pd-chq__drawertitle">{t("cheques.notFound", { id: selectedId ?? "" })}</h2>
-      <Id value={net.contracts.cheque} kind="contract" copy={false} />
-      <Button kind="outline" size="md" onClick={() => select(undefined)}>
-        {t("cheques.latest")}
-      </Button>
-    </div>
-  ) : sel ? (
-    <SelectedCheque row={sel} me={me} role={role} now={now} names={nameOf} dueDayOf={dueDayOf} refresh={c.refresh} demo={c.demo} wallet={c.wallet} />
-  ) : selectedId ? (
-    <p className="pd-chq__reading">{t("cheques.reading")}</p>
-  ) : (
+  const noHistory = (
+    <Notice kind="failed" title={t("notice.failed")} action={<Button kind="quiet" onClick={c.refresh}>{t("cheques.retry")}</Button>}>
+      {t("cheques.failed")}
+    </Notice>
+  );
+
+  // ---- one cheque's own page -----------------------------------------------------------------------
+  if (selectedId) {
+    const head = (
+      <div className="pd-chq__back">
+        <a
+          href="/cheques"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+            e.preventDefault();
+            select(undefined);
+          }}
+        >
+          <span aria-hidden="true">← </span>
+          {t(me ? "cheques.title" : "cheques.recent")}
+        </a>
+        <LiveLine live={synced && !!c.recent} text={c.recent ? t("app.live", { s: ds }) : t("app.reading")} />
+      </div>
+    );
+    if (c.selected && !c.notFound)
+      return <ChequePage key={selectedId} head={<>{head}{!c.recent && noHistory}</>} history={!!c.recent} row={c.selected} now={now} names={nameOf} dueDayOf={dueDayOf} refresh={c.refresh} demo={c.demo} wallet={c.wallet} />;
+    return (
+      <AppFrame page="cheques">
+        {head}
+        {c.notFound ? (
+          <div className="pd-chq__missing">
+            <h1 className="pd-chq__headline">{t("cheques.notFound", { id: selectedId })}</h1>
+            <Id value={net.contracts.cheque} kind="contract" copy={false} />
+          </div>
+        ) : c.failed ? (
+          noHistory
+        ) : (
+          <p className="pd-chq__reading">{t("cheques.reading")}</p>
+        )}
+      </AppFrame>
+    );
+  }
+
+  // ---- the side panel: who you are here, and the money that moved --------------------------------
+  const paidList = mine.flatMap((r) => paymentsOf(r).reverse()).filter((p) => (!me ? p.kind !== "locked" : role === "holder" ? p.kind !== "locked" && p.kind !== "returned" && p.who === me.holder : role === "payer" ? true : p.who === c.poolAddress || p.kind === "early"));
+  const drawer = (
     <div className="pd-chq__remit">
       <p>{t(`cheques.drawer.remit.${me ? role : "anon"}` as Key)}</p>
       {!me ? (
@@ -158,6 +193,7 @@ export function ChequesPage() {
           {t("cheques.drawer.pool")}
         </Button>
       ) : null}
+      {c.recent && <Payments list={paidList.slice(0, 8)} names={nameOf} numbered />}
     </div>
   );
 
@@ -174,13 +210,12 @@ export function ChequesPage() {
           : undefined
       }
       drawer={drawer}
-      drawerOpen={!!selectedId}
-      onDrawerClose={() => select(undefined)}
-      drawerLabel={selectedId ? t("cheques.drawer.title", { id: selectedId }) : t("cheques.title")}
+      drawerLabel={t("cheques.payments.title")}
+      inline
     >
       <LiveLine live={synced && !!c.recent} text={c.recent ? t("app.live", { s: ds }) : t("app.reading")} />
       <StatSentence text={stat.text} figures={stat.figures} reading={t("cheques.stat.reading")} />
-      {c.wallet && (
+      {c.wallet && role !== "guardian" && (
         <div className="pd-chq__start">
           <Button size="md" href="/write?from=northwind" arrow>
             {t("cheques.getPaid")}
@@ -193,21 +228,18 @@ export function ChequesPage() {
       <ChequeList
         title={me ? t("cheques.title") : t("cheques.recent")}
         tabs={[
-          { id: "open", label: t("cheques.tabs.open"), count: mine.filter(isOpen).length },
-          { id: "paid", label: t("cheques.tabs.paid"), count: mine.filter((r) => r.cheque.status === Status.Settled).length },
+          { id: "open", label: t("cheques.tabs.open"), count: mine.filter(inOpen).length },
+          { id: "paid", label: t("cheques.tabs.paid"), count: mine.filter(inPaid).length },
           { id: "all", label: t("cheques.tabs.all"), count: mine.length },
         ]}
         tab={tab}
         onTab={setTab}
         rows={rows}
-        selected={selectedId}
-        onSelect={(id) => select(id)}
-        empty={t("cheques.empty")}
+        onOpen={select}
+        empty={t(mine.length ? "cheques.emptyTab" : "cheques.empty")}
         status={
           c.failed && !c.recent ? (
-            <Notice kind="failed" title={t("notice.failed")} action={<Button kind="quiet" onClick={c.refresh}>{t("cheques.retry")}</Button>}>
-              {t("cheques.failed")}
-            </Notice>
+            noHistory
           ) : !c.recent ? (
             t("cheques.reading")
           ) : undefined
@@ -225,178 +257,5 @@ export function ChequesPage() {
         />
       ) : null}
     </AppFrame>
-  );
-}
-
-/** The drawer's content for one cheque: the compact cheque, its life track, the facts, and what's possible. */
-function SelectedCheque({ row, me, role, now, names, dueDayOf, refresh, demo, wallet }: {
-  row: Row;
-  me?: { payer: string; holder: string; saver: string };
-  role: AppRole;
-  now: number;
-  names: (a: string) => string;
-  dueDayOf: (r: Row) => number | undefined;
-  refresh: () => void;
-  demo?: ReturnType<typeof useCheques>["demo"];
-  wallet?: ReturnType<typeof useCheques>["wallet"];
-}) {
-  const { t } = useI18n();
-  const ui = useUiText();
-  const fig = (u: bigint) => formatUsdc(u, ui.group, ui.decimal);
-  const ch = row.cheque;
-  const id = ch.id.toString();
-  const open = ch.status === Status.Open;
-  const pool = net.contracts.pool;
-  const due = dueDayOf(row);
-  const isDueNow = open && Number(ch.due) <= now;
-  const heldByPool = open && ch.holder === pool;
-  const amount = BigInt(ch.amount);
-  const state: ChequeProps["state"] = ch.status === Status.Settled ? "paid" : ch.status === Status.Released ? "returned" : heldByPool ? "held" : "locked";
-  const cashed = row.soldFor !== undefined || heldByPool;
-  const done = 2 + (cashed ? 1 : 0) + (ch.status !== Status.Open ? 1 : 0);
-  // Whoever holds it signs: the wallet, or this tab's Ada. Anyone can settle.
-  const holder: Signer | undefined = wallet?.address === ch.holder ? wallet.signer : demo?.address("receiver") === ch.holder ? demo.keys.receiver : undefined;
-  const settler: Signer | undefined = wallet?.signer ?? demo?.keys.payer;
-  const myMove = !!me && role === "holder" && open && !!holder && !isDueNow;
-  const sentence =
-    ch.status === Status.Settled
-      ? t("cheques.drawer.sentence.paid")
-      : ch.status === Status.Released
-        ? t("cheques.drawer.sentence.returned")
-        : isDueNow
-          ? t("cheques.drawer.sentence.due")
-          : heldByPool
-            ? t("cheques.drawer.sentence.held", { due: due ?? "" })
-            : t("cheques.drawer.sentence.open", { due: due ?? "" });
-
-  // Actions: Cash now and Return for the holder; Settle for anyone once due. Signed by the wallet or this tab's keys.
-  const [quote, setQuote] = useState<{ price: bigint; fee: bigint; face: bigint } | undefined>();
-  const [busy, setBusy] = useState<string | undefined>();
-  const [err, setErr] = useState<string | undefined>();
-  const [confirm, setConfirm] = useState(false);
-  const [rateBps, setRateBps] = useState<number | undefined>();
-  useEffect(() => {
-    pd.poolRateBps().then(setRateBps).catch(() => undefined);
-  }, []);
-  useEffect(() => {
-    setQuote(undefined);
-    setErr(undefined);
-    setConfirm(false);
-    if (!myMove) return;
-    pd.quote(ch.id).then(setQuote).catch(() => undefined);
-  }, [id, myMove, ch.id]);
-  const act = async (what: string, f: () => Promise<unknown>) => {
-    setBusy(what);
-    setErr(undefined);
-    try {
-      await f();
-      refresh();
-    } catch (e) {
-      setErr((e instanceof PostdatedError && walletError(t, e.errorName)) || (e instanceof Error ? e.message : String(e)));
-    } finally {
-      setBusy(undefined);
-      setConfirm(false);
-    }
-  };
-
-  return (
-    <div className="pd-chq__sel">
-      <div className="pd-chq__titlerow">
-        <h2 className="pd-chq__drawertitle">{t("cheques.drawer.title", { id })}</h2>
-        <span className="pd-chq__steps">{t("cheques.drawer.steps", { n: done })}</span>
-      </div>
-      <Cheque
-        state={state}
-        number={id}
-        payee={names(row.payee || ch.holder)}
-        payer={names(ch.payer)}
-        payerId={ch.payer}
-        amount={amount}
-        memo={ch.memo}
-        dueDay={due ?? 0}
-        contractId={net.contracts.cheque}
-        writeTx={row.writeTx}
-        closeTx={row.closeTx}
-        soldFor={row.soldFor}
-      />
-      <LifeTrack
-        labels={[t("cheques.drawer.track.written"), t("cheques.drawer.track.locked"), t("cheques.drawer.track.cash"), t("cheques.drawer.track.settles")]}
-        done={done}
-        move={myMove ? 2 : undefined}
-        caption={t("cheques.drawer.steps", { n: done })}
-        showCaption={false}
-      />
-      <dl className="pd-chq__facts">
-        <Fact label={t("cheques.drawer.facts.payer")} value={<Id value={ch.payer} kind="account" />} />
-        <Fact label={t("cheques.drawer.facts.holder")} value={<Id value={ch.holder} kind={ch.holder.startsWith("C") ? "contract" : "account"} />} note={names(ch.holder) === shortId(ch.holder) ? undefined : names(ch.holder)} />
-        {due !== undefined && <Fact label={t("cheques.drawer.facts.due")} value={t("shell.day", { n: due })} note={t("cheque.demo")} />}
-        {row.writeTx && <Fact label={t("cheques.drawer.facts.write")} value={<Id value={row.writeTx} kind="tx" />} />}
-        {row.cashTx && <Fact label={t("cheques.drawer.facts.cash")} value={<Id value={row.cashTx} kind="tx" />} />}
-        {row.closeTx && <Fact label={t("cheques.drawer.facts.close")} value={<Id value={row.closeTx} kind="tx" />} />}
-        <Fact label={t("cheques.drawer.facts.contract")} value={<Id value={net.contracts.cheque} kind="contract" />} />
-      </dl>
-      {!row.writeTx && <p className="pd-chq__note">{t("cheques.drawer.older")}</p>}
-      <p className="pd-chq__sentence">{sentence}</p>
-
-      {myMove && quote && (
-        <Breakdown
-          big
-          label={t("quote.label")}
-          rows={[
-            { label: t("quote.face", { day: due ?? "" }), units: quote.face },
-            { label: t("quote.discount", { days: Math.max(0, Math.round((Number(ch.due) - now) / net.daySeconds)), rate: rateBps !== undefined ? `${(rateBps / 100).toFixed(2).replace(".", ui.decimal)}%` : "…" }), units: -(quote.face - quote.price) },
-          ]}
-          total={{ label: t("quote.receive"), units: quote.price }}
-          note={t("quote.note", { keep: fig(quote.face - quote.price - quote.fee), fee: fig(quote.fee) })}
-        />
-      )}
-      {err && <Notice kind="failed" title={t("notice.failed")}>{err}</Notice>}
-      <div className="pd-chq__actions">
-        {myMove && holder && (
-          <>
-            <Button block busy={busy === "cash"} busyLabel={t("cheques.drawer.busy")} onClick={() => act("cash", async () => pd.cashNow(holder, ch.id, (await pd.quote(ch.id)).price))}>
-              {t("cheques.drawer.cash")}
-            </Button>
-            {confirm ? (
-              <p className="pd-chq__confirm">
-                {t("cheques.drawer.retConfirm", { amount: fig(amount) })}{" "}
-                <Button kind="quiet" onClick={() => act("ret", () => pd.release(holder, ch.id))}>
-                  {t("cheques.drawer.retYes")}
-                </Button>{" "}
-                <Button kind="quiet" onClick={() => setConfirm(false)}>
-                  {t("cheques.drawer.keep")}
-                </Button>
-              </p>
-            ) : (
-              <Button kind="outline" block busy={busy === "ret"} busyLabel={t("cheques.drawer.busy")} onClick={() => setConfirm(true)}>
-                {t("cheques.drawer.ret")}
-              </Button>
-            )}
-          </>
-        )}
-        {isDueNow && settler && (
-          <Button block busy={busy === "settle"} busyLabel={t("cheques.drawer.busy")} onClick={() => act("settle", () => pd.settle(settler, ch.id))}>
-            {t("cheques.drawer.settle")}
-          </Button>
-        )}
-        {!settler && (
-          <Button kind="outline" href="/try" arrow block>
-            {t("app.run")}
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Fact({ label, value, note }: { label: string; value: ReactNode; note?: string }) {
-  return (
-    <div className="pd-chq__fact">
-      <dt>{label}</dt>
-      <dd>
-        {value}
-        {note && <span className="pd-chq__factnote">{note}</span>}
-      </dd>
-    </div>
   );
 }

@@ -1,9 +1,15 @@
-/* /cheques: the drawer's selected cheque. The frame is app/app.css. */
+/* /cheques, and each cheque's own page. The frame is app/app.css. */
 .pd-chq__sel, .pd-chq__remit, .pd-chq__missing { display: flex; flex-direction: column; gap: var(--pd-5); }
 .pd-chq__remit p { font-size: 15px; line-height: 22px; color: var(--pd-ink-2); }
 .pd-chq__titlerow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--pd-3); }
 .pd-chq__drawertitle { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
 .pd-chq__steps { font-size: 13px; color: var(--pd-ink-3); }
+.pd-pay__title { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
+.pd-pay__list { margin: 0; padding: 0; list-style: none; }
+.pd-pay__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--pd-4); padding: 10px 0; border-bottom: var(--pd-hair); font-size: 15px; line-height: 20px; }
+.pd-pay__what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pd-pay__sub { display: flex; flex-wrap: wrap; gap: 2px var(--pd-3); font-size: 13px; color: var(--pd-ink-3); }
+.pd-pay__sub > a:not([class]) { color: var(--pd-accent-text); text-underline-offset: 3px; }
 .pd-chq__facts { margin: 0; }
 .pd-chq__fact { display: flex; justify-content: space-between; align-items: center; gap: var(--pd-4); min-height: 40px; border-bottom: var(--pd-hair); }
 .pd-chq__fact dt { font-size: 15px; color: var(--pd-ink-2); }
@@ -13,6 +19,21 @@
 .pd-chq__note, .pd-chq__reading { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
 .pd-chq__actions { display: flex; flex-direction: column; gap: var(--pd-3); }
 .pd-chq__confirm { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
-@media (max-width: 1023px) {
-    }
 .pd-chq__start { display: flex; flex-wrap: wrap; gap: var(--pd-3); }
+
+/* /cheques/:id: what happened or what to do next, in the main column. */
+.pd-chq__back { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pd-2) var(--pd-4); }
+.pd-chq__back a { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--pd-ink); text-decoration: none; }
+.pd-chq__back a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pd-chq__lead, .pd-chq__ways { display: flex; flex-direction: column; gap: var(--pd-5); min-width: 0; }
+.pd-chq__outcome { display: flex; flex-direction: column; gap: var(--pd-3); }
+.pd-chq__outcome.is-paid { padding: var(--pd-6); border-radius: var(--pd-r-card); background: var(--pd-ok-tint); }
+.pd-chq__eyebrow { font-family: var(--pd-mono); font-size: 13px; line-height: 16px; color: var(--pd-ink-2); }
+.pd-chq__headline { margin: 0; font-size: 36px; line-height: 42px; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+.pd-chq__headline:focus { outline: none; }
+.is-paid .pd-chq__headline { color: var(--pd-ok-ink); }
+.pd-chq__way { display: flex; flex-direction: column; align-items: stretch; gap: var(--pd-4); padding: var(--pd-6); border: var(--pd-hair); border-radius: var(--pd-r-card); background: var(--pd-surface); }
+.pd-chq__waytitle { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; }
+  .pd-chq__headline { font-size: 28px; line-height: 34px; }
+  .pd-chq__way, .pd-chq__outcome.is-paid { padding: var(--pd-5) var(--pd-4); }
+}

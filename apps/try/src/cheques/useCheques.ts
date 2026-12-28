@@ -7,6 +7,9 @@ import { loadSession } from "../lib/session.ts";
 import { useWallet } from "../lib/wallet.ts";
 
 const READ_DEADLINE_MS = 10_000;
+/** A failed read is tried again by itself this many times, this far apart. */
+const RETRIES = 3;
+const RETRY_MS = 3_000;
 
 /** A cheque on screen: a recent one with its transactions, or one read by id without them. */
 export interface Row {
@@ -23,6 +26,7 @@ export function useCheques(selectedId?: string) {
   const session = useMemo(() => loadSession(), []);
   const demo = useMemo(() => (session.secrets ? new DemoAccounts(pd, session.secrets) : undefined), [session.secrets]);
   const { wallet, rev } = useWallet();
+  const mineKey = [wallet?.address, demo?.address("payer"), demo?.address("receiver")].filter(Boolean).join(" ");
   const [recent, setRecent] = useState<Row[] | undefined>();
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
@@ -32,31 +36,42 @@ export function useCheques(selectedId?: string) {
     let live = true;
     setFailed(false);
     const timer = setTimeout(() => live && setFailed((f) => f || true), READ_DEADLINE_MS);
-    pd.cheques
-      .recent({ limit: 24 })
-      .then((r: RecentCheque[]) => {
-        if (!live) return;
-        clearTimeout(timer);
-        setRecent(r);
-        setFailed(false);
-      })
-      .catch(() => live && setFailed(true));
+    let again: ReturnType<typeof setTimeout>;
+    const read = (left: number) =>
+      pd.cheques
+        // The visitor's own cheques and the open one stay, however many others are newer.
+        .recent({ limit: 24, keep: { id: selectedId ? BigInt(selectedId) : undefined, accounts: mineKey ? mineKey.split(" ") : [] } })
+        .then((r: RecentCheque[]) => {
+          if (!live) return;
+          clearTimeout(timer);
+          setRecent(r);
+          setFailed(false);
+        })
+        .catch(() => {
+          if (!live) return;
+          if (left > 0) again = setTimeout(() => read(left - 1), RETRY_MS);
+          else setFailed(true);
+        });
+    void read(RETRIES);
     return () => {
       live = false;
       clearTimeout(timer);
+      clearTimeout(again);
     };
-  }, [tick, rev]);
+    // A cheque picked from the list is already in it.
+  }, [tick, rev, mineKey]);
 
   const [pool, setPool] = useState<PoolState | undefined>();
   useEffect(() => {
     pd.poolState().then(setPool).catch(() => undefined);
   }, [tick, rev]);
 
-  // The selected cheque, when it isn't among the recent ones: read it by id (without its transactions).
+  // The selected cheque, when it isn't among the recent ones or testnet's history is slow: read it by id,
+  // without its transactions.
   const inRecent = recent?.find((r) => r.cheque.id.toString() === selectedId);
   const [extra, setExtra] = useState<{ id: string; row?: Row; missing?: boolean } | undefined>();
   useEffect(() => {
-    if (!selectedId || !recent || inRecent || extra?.id === selectedId) return;
+    if (!selectedId || (!recent && !failed) || inRecent || extra?.id === selectedId) return;
     let live = true;
     pd.getCheque(BigInt(selectedId))
       .then((c) => live && setExtra({ id: selectedId, row: { cheque: c, payee: c.holder } }))
@@ -64,7 +79,7 @@ export function useCheques(selectedId?: string) {
     return () => {
       live = false;
     };
-  }, [selectedId, recent, inRecent, extra?.id]);
+  }, [selectedId, recent, failed, inRecent, extra?.id]);
   const selected: Row | undefined = inRecent ?? (extra?.id === selectedId ? extra?.row : undefined);
   const notFound = !!selectedId && extra?.id === selectedId && extra.missing;
 

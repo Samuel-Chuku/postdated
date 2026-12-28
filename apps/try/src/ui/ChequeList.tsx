@@ -5,6 +5,8 @@ export type ChipKind = "move" | "locked" | "held" | "paid" | "returned";
 
 export interface ChequeListRow {
   id: string;
+  /** The cheque's own page. */
+  href: string;
   counterparty: string;
   sub: string;
   units: bigint;
@@ -14,15 +16,15 @@ export interface ChequeListRow {
   chipLabel: string;
 }
 
-/** The cheque list: tabs for Open, Paid and All; rows never wrap; the selected row is marked. */
-export function ChequeList({ title, tabs, tab, onTab, rows, selected, onSelect, empty, status }: {
+/** The cheque list: tabs for Open, Paid and All; rows never wrap; each opens its cheque's page. */
+export function ChequeList({ title, tabs, tab, onTab, rows, onOpen, empty, status }: {
   title: string;
   tabs: { id: string; label: string; count: number }[];
   tab: string;
   onTab: (id: string) => void;
   rows: ChequeListRow[];
-  selected?: string;
-  onSelect: (id: string) => void;
+  /** A plain click, handled in place; the row is a real link for everything else. */
+  onOpen: (id: string) => void;
   empty: string;
   /** Loading or failed: shown in place of the rows. */
   status?: React.ReactNode;
@@ -47,11 +49,14 @@ export function ChequeList({ title, tabs, tab, onTab, rows, selected, onSelect, 
         <ol className="pd-list__rows">
           {rows.map((r) => (
             <li key={r.id}>
-              <button
-                type="button"
-                className={`pd-list__row${r.id === selected ? (r.locked ? " is-selected is-locked" : " is-selected") : ""}`}
-                aria-current={r.id === selected || undefined}
-                onClick={() => onSelect(r.id)}
+              <a
+                className="pd-list__row"
+                href={r.href}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                  e.preventDefault();
+                  onOpen(r.id);
+                }}
               >
                 <span className="pd-list__no">{r.id.padStart(4, "0")}</span>
                 <span className="pd-list__who">
@@ -64,7 +69,7 @@ export function ChequeList({ title, tabs, tab, onTab, rows, selected, onSelect, 
                 <span className="pd-list__chipcell">
                   <span className={`pd-list__chip pd-list__chip--${r.chip}`}>{r.chipLabel}</span>
                 </span>
-              </button>
+              </a>
             </li>
           ))}
         </ol>
