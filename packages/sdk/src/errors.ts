@@ -46,7 +46,7 @@ const REASONS: Record<string, string> = {
 export class PostdatedError extends Error {
   constructor(
     message: string,
-    readonly kind: "contract" | "network" | "funding",
+    readonly kind: "contract" | "network" | "funding" | "wallet",
     readonly contract?: ContractName,
     readonly code?: number,
     readonly errorName?: string,

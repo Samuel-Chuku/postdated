@@ -21,6 +21,7 @@ import { Client as TapClient } from "../../bindings/tap/src/index.ts";
 import { Client as VenueClient } from "../../bindings/venue/src/index.ts";
 import { PostdatedError, errorFromName, toPostdatedError, type ContractName } from "./errors.ts";
 import type { Network } from "./network.ts";
+import type { Signer } from "./signer.ts";
 
 export { Status, type Cheque, type PoolState };
 
@@ -58,19 +59,19 @@ export class Postdated {
   // ---- contract clients -------------------------------------------------
 
   /** `as` simulates on behalf of an address without its key: for refusals only, never for sending. */
-  private options(contractId: string, signer?: Keypair, as?: string) {
+  private options(contractId: string, signer?: Signer, as?: string) {
     return {
       contractId,
       networkPassphrase: this.net.passphrase,
       rpcUrl: this.net.rpcUrl,
       allowHttp: this.net.rpcUrl.startsWith("http://"),
       publicKey: signer?.publicKey() ?? as,
-      ...(signer ? sc.basicNodeSigner(signer, this.net.passphrase) : {}),
+      ...(!signer ? {} : "signTransaction" in signer ? { signTransaction: signer.signTransaction } : sc.basicNodeSigner(signer, this.net.passphrase)),
     };
   }
-  cheque = (signer?: Keypair) => new ChequeClient(this.options(this.net.contracts.cheque, signer));
-  pool = (signer?: Keypair) => new PoolClient(this.options(this.net.contracts.pool, signer));
-  tap = (signer?: Keypair) => new TapClient(this.options(this.net.contracts.tap, signer));
+  cheque = (signer?: Signer) => new ChequeClient(this.options(this.net.contracts.cheque, signer));
+  pool = (signer?: Signer) => new PoolClient(this.options(this.net.contracts.pool, signer));
+  tap = (signer?: Signer) => new TapClient(this.options(this.net.contracts.tap, signer));
   venue = (signer?: Keypair) => new VenueClient(this.options(this.net.contracts.venue, signer));
 
   /** Simulate, refuse early on a contract error, sign, send and wait for the result. */
@@ -283,10 +284,28 @@ export class Postdated {
     return this.submitClassic(tx);
   }
 
+  /** Let an account hold USDC. A wallet gets five minutes to approve it. */
+  async trustUsdc(who: Signer): Promise<string> {
+    const address = who.publicKey();
+    const account = await withTimeout(this.server.getAccount(address), RPC_TIMEOUT_MS, "account read").catch((e) => {
+      throw toPostdatedError(undefined, e);
+    });
+    const tx = new TransactionBuilder(account, { fee: String(Number(BASE_FEE) * 10), networkPassphrase: this.net.passphrase })
+      .addOperation(Operation.changeTrust({ asset: new Asset(this.net.usdc.code, this.net.usdc.issuer) }))
+      .setTimeout(300)
+      .build();
+    if (!("signTransaction" in who)) {
+      tx.sign(who);
+      return this.submitClassic(tx);
+    }
+    const { signedTxXdr } = await who.signTransaction(tx.toXDR(), { networkPassphrase: this.net.passphrase, address });
+    return this.submitClassic(TransactionBuilder.fromXDR(signedTxXdr, this.net.passphrase) as Transaction);
+  }
+
   // ---- tap --------------------------------------------------------------
 
   /** Take this account's one grant of test USDC from the tap. */
-  async claim(who: Keypair): Promise<Sent<bigint>> {
+  async claim(who: Signer): Promise<Sent<bigint>> {
     const r = await this.invoke("tap", () => this.tap(who).claim({ to: who.publicKey() }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
@@ -303,7 +322,7 @@ export class Postdated {
   }
 
   /** Write a cheque: locks `amount` from the payer until `due`. Returns the cheque id. */
-  async write(payer: Keypair, p: { to: string; amount: bigint; due: bigint; memo: string }): Promise<Sent<bigint>> {
+  async write(payer: Signer, p: { to: string; amount: bigint; due: bigint; memo: string }): Promise<Sent<bigint>> {
     const r = await this.invoke("cheque", () =>
       this.cheque(payer).write({ payer: payer.publicKey(), to: p.to, amount: p.amount, due: p.due, memo: p.memo }),
     );
@@ -311,7 +330,7 @@ export class Postdated {
   }
 
   /** Release a cheque back to its payer. Only the holder can; anyone else gets NotHolder. */
-  async release(holder: Keypair, id: bigint): Promise<Sent<void>> {
+  async release(holder: Signer, id: bigint): Promise<Sent<void>> {
     return this.invoke("cheque", () => this.cheque(holder).release({ id, holder: holder.publicKey() }));
   }
 
@@ -319,12 +338,12 @@ export class Postdated {
    * Ask the live contract whether `signer` may release cheque `id`, without sending anything.
    * Returns the refusal (for a payer: NotHolder), or undefined if the contract would allow it.
    */
-  async releaseRefusal(signer: Keypair, id: bigint): Promise<PostdatedError | undefined> {
+  async releaseRefusal(signer: Signer, id: bigint): Promise<PostdatedError | undefined> {
     return this.refusal("cheque", () => this.cheque(signer).release({ id, holder: signer.publicKey() }));
   }
 
   /** Settle a due cheque: pays the face amount to the current holder. Anyone can call it. */
-  async settle(caller: Keypair, id: bigint): Promise<Sent<void>> {
+  async settle(caller: Signer, id: bigint): Promise<Sent<void>> {
     return this.invoke("cheque", () => this.cheque(caller).settle({ id }));
   }
 
@@ -355,7 +374,7 @@ export class Postdated {
   }
 
   /** Put `amount` into the pool for shares at the current share price. Returns the shares minted. */
-  async deposit(saver: Keypair, amount: bigint): Promise<Sent<bigint>> {
+  async deposit(saver: Signer, amount: bigint): Promise<Sent<bigint>> {
     const r = await this.invoke("pool", () => this.pool(saver).deposit({ saver: saver.publicKey(), amount }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
@@ -364,7 +383,7 @@ export class Postdated {
    * Settle up to `max` overdue cheques the pool holds, oldest due first. Anyone can call it.
    * Returns how many it settled.
    */
-  async settleDue(caller: Keypair, max: number): Promise<Sent<number>> {
+  async settleDue(caller: Signer, max: number): Promise<Sent<number>> {
     // With nothing due, the call changes no state and simulates as a read: send nothing, settle nothing.
     const due = await this.read("pool", () => this.pool(caller).settle_due({ max }));
     if (Number(due) === 0) return { hash: "", value: 0 };
@@ -380,7 +399,7 @@ export class Postdated {
   }
 
   /** Burn `shares` for their value now. Returns the USDC paid out. */
-  async withdraw(saver: Keypair, shares: bigint): Promise<Sent<bigint>> {
+  async withdraw(saver: Signer, shares: bigint): Promise<Sent<bigint>> {
     const r = await this.invoke("pool", () => this.pool(saver).withdraw({ saver: saver.publicKey(), shares }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
@@ -389,7 +408,7 @@ export class Postdated {
    * Sell cheque `id` to the pool now. The contract refuses with BelowMinOut if it would pay less
    * than `minOut`; pass a fresh quote's price. Returns the USDC paid to the holder.
    */
-  async cashNow(holder: Keypair, id: bigint, minOut: bigint): Promise<Sent<bigint>> {
+  async cashNow(holder: Signer, id: bigint, minOut: bigint): Promise<Sent<bigint>> {
     const r = await this.invoke("pool", () => this.pool(holder).cash_now({ holder: holder.publicKey(), id, min_out: minOut }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
