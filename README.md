@@ -343,3 +343,7 @@ Copy `.env.example` to `.env`, fill in the keys, and run `just services`.
 - **The keeper is a convenience.** It settles every cheque about a minute after its due date, so visitors still get to press **Settle cheque** themselves. It holds no special right: `settle` is open to anyone and always pays the holder.
 - **The tap is restocked by hand.** New accounts get test USDC from our tap, which we refill from testnet liquidity.
 - **One borrower.** Blend's lending on Stellar today is concentrated: on 20 Dec 2026 one account owed 95% of all Blend debt ([our numbers](docs/research/blend-2026-12-20.md)). That is why the pool lends only spare cash, refuses loans that would pass half its value, and leaves as soon as a venue stops being active.
+
+## Licence
+
+[MIT](LICENSE)
