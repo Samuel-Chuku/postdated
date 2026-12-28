@@ -189,6 +189,14 @@ export const de: Messages = {
     notYet: "Die Uhr des Testnets hat das Fälligkeitsdatum noch nicht erreicht. In ein paar Sekunden erneut versuchen.",
   },
   story: {
+    filter: {
+      button: "Sortieren und filtern",
+      order: "Reihenfolge",
+      newest: "Neueste zuerst",
+      oldest: "Älteste zuerst",
+      who: "Anzeigen",
+      everyone: "Alle",
+    },
     empty: "Noch nichts. Jeder Schritt landet hier mit seiner Transaktion.",
     fund: { title: "Drei Konten angelegt", text: "Friendbot hat Northwind Studio, Ada und dem Sparer Test-XLM gegeben." },
     open: { title: "USDC-Trustlines hinzugefügt", text: "Jedes Konto kann jetzt USDC halten." },

@@ -189,6 +189,14 @@ export const pt: Messages = {
     notYet: "O relógio da testnet ainda não chegou ao vencimento. Tente de novo em alguns segundos.",
   },
   story: {
+    filter: {
+      button: "Ordenar e filtrar",
+      order: "Ordem",
+      newest: "Mais recentes",
+      oldest: "Mais antigos",
+      who: "Mostrar",
+      everyone: "Todos",
+    },
     empty: "Nada ainda. Cada passo que você dá aparece aqui com a transação.",
     fund: { title: "Três contas criadas", text: "O Friendbot deu XLM de teste para Northwind Studio, Ada e o poupador." },
     open: { title: "Trustlines de USDC adicionadas", text: "Cada conta já pode ter USDC." },

@@ -189,6 +189,14 @@ export const fr: Messages = {
     notYet: "L'horloge de testnet n'a pas encore atteint l'échéance. Réessayez dans quelques secondes.",
   },
   story: {
+    filter: {
+      button: "Trier et filtrer",
+      order: "Ordre",
+      newest: "Plus récent d'abord",
+      oldest: "Plus ancien d'abord",
+      who: "Afficher",
+      everyone: "Tous",
+    },
     empty: "Rien pour l'instant. Chaque étape arrive ici avec sa transaction.",
     fund: { title: "Trois comptes créés", text: "Friendbot a donné des XLM de test à Northwind Studio, Ada et l'épargnant." },
     open: { title: "Lignes de confiance USDC ajoutées", text: "Chaque compte peut désormais détenir des USDC." },

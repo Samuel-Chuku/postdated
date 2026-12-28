@@ -189,6 +189,14 @@ export const en = {
     notYet: "Testnet's clock hasn't reached the due date yet. Retry in a few seconds.",
   },
   story: {
+    filter: {
+      button: "Sort and filter",
+      order: "Order",
+      newest: "Newest first",
+      oldest: "Oldest first",
+      who: "Show",
+      everyone: "Everyone",
+    },
     empty: "Nothing yet. Each step you take lands here with its transaction.",
     fund: { title: "Three accounts created", text: "Friendbot funded Northwind Studio, Ada and the saver with test XLM." },
     open: { title: "USDC trustlines added", text: "Each account can now hold USDC." },

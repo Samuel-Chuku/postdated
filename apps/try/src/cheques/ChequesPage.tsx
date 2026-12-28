@@ -19,7 +19,7 @@ import { useUiText } from "../ui/text.tsx";
 import { useI18n, type Key } from "../i18n/index.tsx";
 import { useChainNow } from "../lib/hooks.ts";
 import { net, pd } from "../lib/net.ts";
-import { storyRows } from "../try/story.ts";
+import { storyFilter, storyRows } from "../try/story.ts";
 import { useCheques, type Row } from "./useCheques.ts";
 import "./cheques.css";
 
@@ -207,6 +207,7 @@ export function ChequesPage() {
         <StoryLog
           title={t("try.story")}
           rows={storyRows(c.session, t, fig, c.session.cheque?.days ?? 30, t("names.receiver"))}
+          filter={storyFilter(t)}
           empty={t("story.empty")}
           attempt={t("story.attempt")}
           showAll={(n) => t("story.showAll", { n })}

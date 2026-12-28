@@ -189,6 +189,14 @@ export const es: Messages = {
     notYet: "El reloj de testnet aún no ha llegado a la fecha. Reintenta en unos segundos.",
   },
   story: {
+    filter: {
+      button: "Ordenar y filtrar",
+      order: "Orden",
+      newest: "Lo más reciente",
+      oldest: "Lo más antiguo",
+      who: "Mostrar",
+      everyone: "Todos",
+    },
     empty: "Nada todavía. Cada paso que des aparece aquí con su transacción.",
     fund: { title: "Tres cuentas creadas", text: "Friendbot dio XLM de prueba a Northwind Studio, Ada y el ahorrador." },
     open: { title: "Líneas de confianza USDC añadidas", text: "Cada cuenta ya puede tener USDC." },

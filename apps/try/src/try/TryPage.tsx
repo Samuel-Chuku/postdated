@@ -20,7 +20,7 @@ import { useUiText } from "../ui/text.tsx";
 import { LANGS, useI18n, type Key } from "../i18n/index.tsx";
 import { net } from "../lib/net.ts";
 import { CHEQUE_AMOUNT, CHEQUE_DAYS, STEP_IDS, useTry, type Run, type StepId } from "./useTry.ts";
-import { storyRows } from "./story.ts";
+import { storyFilter, storyRows } from "./story.ts";
 import "./try.css";
 
 /** An SDK message as a sentence: capital first, full stop last. */
@@ -415,15 +415,15 @@ export function TryPage() {
   const settledTo = session.settled?.holder === "receiver" ? names.receiver : t("names.poolThe");
   const story = storyRows(session, t, fig, dueDay, names.receiver);
   // Sub-steps still running land as waiting rows, then turn into the receipts above.
-  const waiting = (label: string, k: string): StoryRow & { at: number } => ({ key: `wait-${k}`, at: Date.now(), mark: "waiting", title: label, text: t("notice.pending") });
+  const waiting = (label: string, k: string, who: StoryRow["who"]): StoryRow & { at: number } => ({ key: `wait-${k}`, who, at: Date.now(), mark: "waiting", title: label, text: t("notice.pending") });
   if (s.setupRunning)
     for (const k of SETUP_STEPS)
       if (s.setup[k].state === "running")
-        story.push(waiting(k === "fund" ? t("setup.fund") : k === "open" ? t("setup.open") : k === "claim-payer" ? t("setup.claimPayer", { amount: tap(k) }) : t("setup.claimSaver", { amount: tap(k) }), k));
+        story.push(waiting(k === "fund" ? t("setup.fund") : k === "open" ? t("setup.open") : k === "claim-payer" ? t("setup.claimPayer", { amount: tap(k) }) : t("setup.claimSaver", { amount: tap(k) }), k, k === "claim-payer" ? ["payer"] : k === "claim-saver" ? ["saver"] : ["payer", "receiver", "saver"]));
   if (s.cashRunning)
     for (const k of CASH_STEPS)
       if (s.cashing[k].state === "running")
-        story.push(waiting(k === "deposit" ? t("cashing.deposit", { amount: tap("claim-saver") }) : t("cashing.cash", { id: cheque?.id ?? "" }), k));
+        story.push(waiting(k === "deposit" ? t("cashing.deposit", { amount: tap("claim-saver") }) : t("cashing.cash", { id: cheque?.id ?? "" }), k, k === "deposit" ? ["saver"] : ["receiver", "saver"]));
   const refusedCount = (session.refusal ? 1 : 0) + (session.guardian?.refusal ? 1 : 0);
   const txCount = (session.receipts ?? []).filter((r) => r.hash).length;
 
@@ -524,6 +524,7 @@ export function TryPage() {
         <StoryLog
           title={t("try.story")}
           rows={story}
+          filter={storyFilter(t)}
           empty={t("story.empty")}
           attempt={t("story.attempt")}
           showAll={(n) => t("story.showAll", { n })}
