@@ -1,7 +1,7 @@
 // pnpm --filter @postdated/e2e test:wallet: the app pages with a visitor's own wallet, on testnet.
 // Chrome gets a stand-in for the Varial extension that answers the same messages and signs with throwaway keys.
-// It connects, sets up, writes, cashes early, settles, deposits and withdraws, and checks the chain after each.
-// Takes one 2,500 test USDC grant from the tap. Needs Chrome and no secret.
+// It connects, sets up, writes, cashes early, settles, deposits, withdraws and gets paid by Northwind, and checks
+// the chain after each. Takes three 2,500 test USDC grants from the tap. Needs Chrome and no secret.
 //   TRY_URL    the site, default http://localhost:5291
 //   SHOTS_DIR  if set, saves a screenshot of each state there
 import { readFileSync } from "node:fs";
@@ -164,6 +164,30 @@ try {
   await button("Withdraw").click();
   await page.getByText(/^Withdrew /).waitFor({ timeout: TX_MS });
   expect((await pd.sharesOf(bob.publicKey())) === 0n, "and withdrew it all");
+
+  // Northwind pays the wallet: from the Cheques page, with the demo accounts set up on the Write page.
+  await page.goto(`${site}/cheques`);
+  await page.getByRole("link", { name: "Get paid by Northwind" }).click({ timeout: 20_000 });
+  await page.getByText("Want to receive a cheque?").waitFor({ timeout: 20_000 });
+  await shot("7-receive");
+  await button("Set up demo accounts").click();
+  await page.getByText("Northwind holds 2,500.00 USDC.").waitFor({ timeout: 2 * TX_MS });
+  await shot("8-northwind");
+  const signedBefore = wallet.signed;
+  await button("Write cheque").click();
+  const gift = await written();
+  const g = await pd.getCheque(gift);
+  expect(g.holder === bob.publicKey() && g.payer !== bob.publicKey() && BigInt(g.amount) === usdc(250) && wallet.signed === signedBefore, `Northwind wrote cheque ${gift} for 250 USDC to the wallet, which signed nothing`);
+  await page.getByRole("link", { name: "Open the cheque" }).click();
+  const had = await pd.usdcBalance(bob.publicKey());
+  await button("Cash now").click({ timeout: 20_000 });
+  await page.getByText("The Cash now pool holds it").waitFor({ timeout: TX_MS });
+  const got = (await pd.usdcBalance(bob.publicKey())) - had;
+  expect(got > usdc(240) && got < usdc(250), "and the wallet cashed it early");
+  await page.goto(`${site}/try`);
+  await page.getByRole("heading", { name: "Set up three accounts" }).waitFor({ state: "detached", timeout: 10_000 });
+  expect(true, "the story carries on from the accounts the Write page made");
+  await page.goto(`${site}/write`);
 
   await button("Disconnect").click();
   await button("Connect wallet").waitFor();
