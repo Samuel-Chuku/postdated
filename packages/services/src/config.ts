@@ -3,6 +3,15 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { Keypair, networkFrom, type Deployments, type Network } from "@postdated/sdk";
 
+/** The live site to watch, as visitors reach it. */
+export interface WatchConfig {
+  site: string;
+  /** The public address of these services. */
+  services: string;
+  /** A Discord webhook. A secret: never logged or served. */
+  webhook?: string;
+}
+
 export interface Config {
   net: Network;
   port: number;
@@ -13,6 +22,7 @@ export interface Config {
   guardian?: Keypair;
   demoAdmin?: Keypair;
   house?: Keypair;
+  watch?: WatchConfig;
 }
 
 /**
@@ -29,6 +39,13 @@ function keyFrom(secret: string | undefined, identity: string | undefined, what:
   return undefined;
 }
 
+/** On only where TRY_URL is set, so a development run never sends an alert. */
+function watchFrom(env: NodeJS.ProcessEnv): WatchConfig | undefined {
+  if (!env.TRY_URL) return undefined;
+  if (!env.SERVICES_URL) throw new Error("TRY_URL needs SERVICES_URL, the public address of these services");
+  return { site: new URL(env.TRY_URL).origin, services: new URL(env.SERVICES_URL).origin, webhook: env.DISCORD_ALERT_WEBHOOK?.trim() || undefined };
+}
+
 export function loadConfig(env = process.env): Config {
   const path = env.DEPLOYMENTS_FILE || new URL("../../../deployments/testnet.json", import.meta.url).pathname;
   const dep = JSON.parse(readFileSync(path, "utf8")) as Deployments;
@@ -41,5 +58,6 @@ export function loadConfig(env = process.env): Config {
     guardian: keyFrom(env.GUARDIAN_SECRET, env.GUARDIAN_IDENTITY, "guardian"),
     demoAdmin: keyFrom(env.DEMO_ADMIN_SECRET, env.DEMO_ADMIN_IDENTITY, "demo_admin"),
     house: keyFrom(env.HOUSE_SECRET, env.HOUSE_IDENTITY, "house"),
+    watch: watchFrom(env),
   };
 }

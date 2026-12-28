@@ -6,6 +6,7 @@ import { Guardian } from "./guardian.ts";
 import { House } from "./house.ts";
 import { say } from "./log.ts";
 import { server } from "./server.ts";
+import { Watch } from "./watch.ts";
 
 const cfg = loadConfig();
 const pd = new Postdated(cfg.net);
@@ -21,8 +22,10 @@ if (cfg.guardian) {
 const admin = cfg.demoAdmin ? new DemoAdmin(pd, cfg.demoAdmin) : undefined;
 const house = cfg.house ? new House(pd, cfg.house) : undefined;
 house?.start();
+const watch = cfg.watch ? new Watch(pd, cfg.net, cfg.watch) : undefined;
+watch?.start();
 
-server(cfg, guardian, admin, house).listen(cfg.port, () => {
-  say(`services on :${cfg.port} · guardian ${guardian ? "on" : "off"} · demo admin ${admin ? "on" : "off"} · house ${house ? "on" : "off"} · venue ${cfg.net.venueKind}`);
+server(cfg, guardian, admin, house, watch).listen(cfg.port, () => {
+  say(`services on :${cfg.port} · guardian ${guardian ? "on" : "off"} · demo admin ${admin ? "on" : "off"} · house ${house ? "on" : "off"} · watch ${watch ? `on, alerts ${watch.alerts}` : "off"} · venue ${cfg.net.venueKind}`);
 });
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => process.exit(0));
