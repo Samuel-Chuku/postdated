@@ -48,16 +48,51 @@
 .pd-agent .pd-pulse__strip path { stroke: color-mix(in oklab, var(--pd-on-field) 25%, transparent); }
 .pd-agent .pd-pulse:not(.is-off) .is-beat path { stroke: var(--pd-on-field); }
 
-.pd-agent__stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: center; }
-.pd-agent__node { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pd-1) var(--pd-2); min-height: 56px; padding: var(--pd-3) var(--pd-4); border-radius: var(--pd-r-input); border: 1px solid color-mix(in oklab, var(--pd-on-field) 25%, transparent); font-size: 15px; line-height: 20px; font-weight: 600; color: var(--pd-on-field-2); transition: border-color 320ms var(--pd-ease-out), color 320ms var(--pd-ease-out); }
-.pd-agent__node.is-on { border-color: var(--pd-on-field); color: var(--pd-on-field); }
-.pd-agent__node.is-iced { background: repeating-linear-gradient(-28deg, color-mix(in oklab, var(--pd-on-field) 28%, transparent) 0 1px, transparent 1px 6px); }
-.pd-agent__status { margin-left: auto; font-size: 13px; font-weight: 500; }
-.pd-agent__track { position: relative; height: 40px; margin: 0 var(--pd-3); }
+/* Where the cash is now: two tanks filled to their share, and the agent between them. */
+.pd-agent { --pd-cash-fill: #8fe0b6; --pd-lent-fill: #4fb894; --pd-ice: #c4e9f7; --pd-ice-deep: #7fbfd8; }
+.pd-agent__money { display: flex; flex-direction: column; gap: var(--pd-4); }
+.pd-agent__now { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; color: var(--pd-on-field); transition: color 320ms var(--pd-ease-out); }
+.pd-agent__now.is-iced { color: var(--pd-ice); }
+.pd-agent__stage { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr); align-items: end; }
+.pd-tank { display: flex; flex-direction: column; gap: var(--pd-1); min-width: 0; }
+.pd-tank__label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pd-1) var(--pd-2); font-size: 15px; line-height: 22px; font-weight: 500; color: var(--pd-on-field-2); }
+.pd-tank__status { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 1px 8px; border-radius: 6px; font-size: 13px; line-height: 20px; font-weight: 600; background: var(--pd-lent-fill); color: #022b20; }
+.pd-tank__sum { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--pd-on-field); }
+.pd-tank__sum small { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--pd-on-field-2); }
+.pd-tank__glass { position: relative; height: 120px; margin-top: var(--pd-1); overflow: hidden; border-radius: var(--pd-r-input); background: var(--pd-field-deep); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pd-on-field) 25%, transparent); }
+.pd-tank__fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--pd-tone); transition: height 1200ms var(--pd-ease-io), background-color 600ms var(--pd-ease-out); }
+.pd-tank.is-cash { --pd-tone: var(--pd-cash-fill); }
+.pd-tank.is-lent { --pd-tone: var(--pd-lent-fill); }
+/* Two waves wide, sliding by one, so the loop has no seam. */
+.pd-tank__wave { position: absolute; left: 0; bottom: calc(100% - 1px); width: 200%; height: 10px; fill: var(--pd-tone); transition: fill 600ms var(--pd-ease-out), opacity 300ms 1000ms; animation: pd-tank-wave 5s linear infinite; }
+.pd-tank.is-empty .pd-tank__wave { opacity: 0; }
+@keyframes pd-tank-wave { to { transform: translateX(-50%); } }
+/* On ice: the surface stops, what is left turns to ice, and frost grows up the glass with a slow glint. */
+.pd-tank.is-iced { --pd-tone: var(--pd-ice-deep); }
+.pd-tank.is-iced .pd-tank__status { background: var(--pd-ice); }
+.pd-tank.is-iced .pd-tank__wave { animation-play-state: paused; }
+.pd-tank.is-iced .pd-tank__glass { box-shadow: inset 0 0 0 2px var(--pd-ice); }
+.pd-tank__frost {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-evenly; color: #04384a; opacity: 0; clip-path: inset(100% 0 0 0);
+  background: repeating-linear-gradient(62deg, rgb(255 255 255 / 0.5) 0 1px, transparent 1px 15px), repeating-linear-gradient(-58deg, rgb(255 255 255 / 0.4) 0 1px, transparent 1px 21px), color-mix(in oklab, var(--pd-ice) 82%, transparent);
+  transition: clip-path 1100ms var(--pd-ease-io), opacity 500ms var(--pd-ease-out);
+}
+.pd-tank__frost::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 42%, rgb(255 255 255 / 0.65) 50%, transparent 58%); transform: translateX(-100%); }
+.pd-tank__frost svg:nth-child(1) { transform: translateY(14px); }
+.pd-tank__frost svg:nth-child(2) { transform: translateY(-24px); }
+.pd-tank.is-iced .pd-tank__frost { opacity: 1; clip-path: inset(0); }
+.pd-tank.is-iced .pd-tank__frost::after { animation: pd-tank-glint 3.2s var(--pd-ease-io) infinite; }
+@keyframes pd-tank-glint { 60%, 100% { transform: translateX(100%); } }
+.pd-agent.is-away .pd-tank__wave, .pd-agent.is-away .pd-tank__frost::after { animation-play-state: paused; }
+
+.pd-agent__track { position: relative; height: 40px; margin: 0 var(--pd-3) 40px; }
 .pd-agent__track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed color-mix(in oklab, var(--pd-on-field) 45%, transparent); }
 .pd-agent__shield { position: absolute; left: 50%; top: 0; box-sizing: content-box; padding: 10px; border-radius: 50%; transform: translateX(-50%); background: var(--pd-field-deep); color: var(--pd-on-field); }
-.pd-agent__cash { position: absolute; top: 2px; left: 100%; transform: translateX(-100%); padding: 0 var(--pd-3); border-radius: var(--pd-r-chip); background: var(--pd-on-field); color: var(--pd-field); font-size: 14px; line-height: 36px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; transition: left 1000ms var(--pd-ease-io), transform 1000ms var(--pd-ease-io); }
-.pd-agent__cash.is-home { left: 0; transform: none; }
+.pd-agent__track i { position: absolute; top: calc(50% - 5px); left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--pd-cash-fill); opacity: 0; animation: pd-agent-drop 900ms var(--pd-ease-io) 2; }
+.pd-agent__track i:nth-child(2) { animation-delay: 180ms; }
+.pd-agent__track i:nth-child(3) { animation-delay: 360ms; }
+.pd-agent__track.is-home i { animation-direction: reverse; }
+@keyframes pd-agent-drop { 0% { left: 0; opacity: 0; } 15%, 85% { opacity: 1; } 100% { left: calc(100% - 10px); opacity: 0; } }
 
 .pd-agent__drill { display: flex; flex-direction: column; gap: var(--pd-3); }
 .pd-agent__drillhead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--pd-1) var(--pd-4); }
@@ -72,7 +107,7 @@
 .pd-agent__proof .pd-id, .pd-agent__foot .pd-id { font-size: 12px; }
 .pd-agent__foot { font-size: 13px; line-height: 18px; color: var(--pd-on-field-2); }
 
-/* The record: rows of one height, seven a page. */
+/* The record: rows of one height, five a page. */
 .pd-ahist { display: flex; flex-direction: column; gap: var(--pd-4); min-width: 0; }
 .pd-ahist__head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--pd-3) var(--pd-6); }
 .pd-ahist__title { font-size: 20px; line-height: 28px; }
@@ -85,7 +120,7 @@
 .pd-ahist__filters button:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
 /* Contained, so a long row is cut with an ellipsis and never widens the page. */
 .pd-ahist__rows { contain: inline-size; list-style: none; margin: 0; padding: 0 var(--pd-5); border-radius: var(--pd-r-card); border: var(--pd-hair); background: var(--pd-surface); }
-.pd-ahist__rows.is-paged { min-height: calc(7 * 64px + 2px); }
+.pd-ahist__rows.is-paged { min-height: calc(5 * 64px + 2px); }
 .pd-ahist__rows li { display: flex; align-items: center; gap: var(--pd-4); height: 64px; border-top: var(--pd-hair); }
 .pd-ahist__rows li:first-child { border-top-color: transparent; }
 .pd-ahist__icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--pd-tile-c); color: var(--pd-accent-text); }
@@ -111,7 +146,12 @@
   .pd-agent__head { flex-direction: column; }
   .pd-agent__stage { grid-template-columns: 1fr 1fr; gap: var(--pd-3); }
   .pd-agent__track { grid-column: 1 / -1; grid-row: 2; margin: 0; }
-  .pd-agent__status { margin-left: 0; }
+  .pd-tank__label { flex-direction: column; align-items: flex-start; }
+  .pd-tank__label > svg { display: none; }
+  .pd-tank__status { margin-left: 0; }
+  .pd-tank__sum { font-size: 21px; line-height: 28px; }
+  .pd-tank__sum small { font-size: 12px; }
+  .pd-tank__glass { height: 96px; }
   .pd-agent__steps { grid-template-columns: 1fr 1fr; }
   .pd-ahist__rows { padding: 0 var(--pd-4); }
   .pd-ahist__rows li { gap: var(--pd-3); }
@@ -120,5 +160,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .pd-pulse__strip, .pd-pulse__strip .is-beat:last-child path { animation: none; }
-  .pd-replay__cash, .pd-replay__node, .pd-replay__steps li, .pd-agent__cash, .pd-agent__node, .pd-agent__steps li { transition: none; }
+  .pd-replay__cash, .pd-replay__node, .pd-replay__steps li, .pd-agent__now, .pd-agent__steps li, .pd-tank__fill, .pd-tank__wave, .pd-tank__frost { transition: none; }
+  .pd-tank__wave, .pd-tank.is-iced .pd-tank__frost::after, .pd-agent__track i { animation: none; }
 }

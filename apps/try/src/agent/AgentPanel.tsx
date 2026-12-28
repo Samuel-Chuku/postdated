@@ -7,9 +7,9 @@ import { useI18n, type Key } from "../i18n/index.tsx";
 import { net } from "../lib/net.ts";
 import { Button } from "../ui/Button.tsx";
 import { Id } from "../ui/Id.tsx";
-import { formatUsdc } from "../ui/money.ts";
-import { useUiText } from "../ui/text.tsx";
 import { AgentPulse } from "./AgentPulse.tsx";
+import { Tank } from "./Tank.tsx";
+import { useOnScreen } from "./useAgent.ts";
 import "./agent.css";
 
 const STEP_MS = 1_800;
@@ -20,16 +20,15 @@ const reduce = () => typeof matchMedia === "function" && matchMedia("(prefers-re
 
 /** Give `replay` a new `play` to run it again. */
 export function AgentPanel({ venue, record, replay, onLive, control }: {
-  venue?: { status: number; parked: bigint };
+  venue?: { status: number; parked: bigint; cash: bigint };
   record?: AgentRecord;
   replay?: { drill: Drill; play: number };
   onLive: () => void;
   control: ReactNode;
 }) {
   const { t, lang } = useI18n();
-  const ui = useUiText();
-  const fig = (u: bigint) => formatUsdc(u, ui.group, ui.decimal);
   const card = useRef<HTMLDivElement>(null);
+  const seen = useOnScreen(card);
 
   // ---- the replay's own clock ----
   const [played, setPlayed] = useState(0);
@@ -55,19 +54,38 @@ export function AgentPanel({ venue, record, replay, onLive, control }: {
 
   let iced = iceNow;
   let home = !!venue && venue.parked === 0n;
-  let amount = home ? newest?.back?.amount : venue?.parked;
+  let cash = venue?.cash;
+  let lent = venue?.parked;
+  const total = (cash ?? 0n) + (lent ?? 0n);
+  let lentLevel = total > 0n ? Number(((lent ?? 0n) * 1000n) / total) / 1000 : 0;
+  let cashLevel = total > 0n ? 1 - lentLevel : 0;
   if (replay) {
-    const [ice, back, over, lent] = STEPS.map(done);
+    const [ice, back, over, again] = STEPS.map(done);
     iced = !!ice && !over;
-    home = !!back && !lent;
-    amount = lent ? replay.drill.lent?.amount : replay.drill.back?.amount;
+    home = !!back && !again;
+    // A replay follows only the cash the agent moved: the chain events don't say what else the pool held then.
+    const moved = (again ? replay.drill.lent : replay.drill.back)?.amount;
+    cash = home ? moved : 0n;
+    lent = home ? 0n : moved;
+    cashLevel = home ? 1 : 0;
+    lentLevel = home ? 0 : 1;
   }
   const status = replay ? (iced ? "ice" : "active") : venue ? venueState(venue.status) : undefined;
+  const pct = Math.round(lentLevel * 100);
+  const now = !status
+    ? t("venue.reading")
+    : iced
+      ? t(home ? "agent.panel.nowSafe" : "agent.panel.nowComing")
+      : home
+        ? t("agent.panel.nowNone")
+        : replay
+          ? t("agent.panel.nowLent")
+          : t("agent.panel.nowShare", { pct });
   const when = (at: number) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC", hourCycle: "h23" }).format(at * 1000);
   const clock = (at: number) => new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC", hourCycle: "h23" }).format(at * 1000);
 
   return (
-    <div className="pd-agent pd-field" ref={card}>
+    <div className={`pd-agent pd-field${seen ? "" : " is-away"}`} ref={card}>
       <header className="pd-agent__head">
         <div className="pd-agent__what">
           <h2 className="pd-agent__title">{t("names.guardian")}</h2>
@@ -76,23 +94,30 @@ export function AgentPanel({ venue, record, replay, onLive, control }: {
         {control}
       </header>
 
-      <AgentPulse />
+      <AgentPulse brief />
 
-      <div className="pd-agent__stage">
-        <div className={`pd-agent__node${home ? " is-on" : ""}`}>
-          <PiggyBank size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span>{t("agent.replay.pool")}</span>
-        </div>
-        <div className="pd-agent__track">
-          <ShieldCheck className="pd-agent__shield" size={20} strokeWidth={1.75} aria-hidden="true" />
-          {amount !== undefined && <span className={`pd-agent__cash${home ? " is-home" : ""}`}>{fig(amount)} USDC</span>}
-        </div>
-        <div className={`pd-agent__node${home ? "" : " is-on"}${iced ? " is-iced" : ""}`}>
-          <Landmark size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span>{t(net.venueKind === "mock" ? "venue.mock" : "agent.replay.blend")}</span>
-          <span className="pd-agent__status" aria-live="polite">
-            {status ? t(`venue.${status}` as Key) : "…"}
-          </span>
+      <div className="pd-agent__money">
+        <h3 className={`pd-agent__now${iced ? " is-iced" : ""}`} aria-live="polite">
+          {now}
+        </h3>
+        <div className="pd-agent__stage">
+          <Tank icon={<PiggyBank size={18} strokeWidth={1.75} aria-hidden="true" />} label={t(replay ? "agent.panel.cashBack" : "agent.panel.cash")} units={cash} level={cashLevel} tone="cash" />
+          {/* A new key each time the money changes side, so the drops run once in that direction. */}
+          <div className={`pd-agent__track${home ? " is-home" : ""}`} key={home ? "home" : "out"} aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <ShieldCheck className="pd-agent__shield" size={20} strokeWidth={1.75} />
+          </div>
+          <Tank
+            icon={<Landmark size={18} strokeWidth={1.75} aria-hidden="true" />}
+            label={t(net.venueKind === "mock" ? "venue.mock" : "agent.panel.onBlend")}
+            units={lent}
+            level={lentLevel}
+            tone="lent"
+            iced={iced}
+            status={status ? t(`venue.${status}` as Key) : undefined}
+          />
         </div>
       </div>
 

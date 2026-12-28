@@ -12,7 +12,8 @@ const FLAT = "M0 24H48";
 const CHECK = "M0 24H14L18 17L23 34L28 9L32 28L35 24H48";
 const MOVE = "M0 24H10L15 12L21 44L28 2L34 36L38 24H48";
 
-export function AgentPulse() {
+/** `brief` leaves out the sentence about Blend, for a place that already says it. */
+export function AgentPulse({ brief }: { brief?: boolean }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const p = usePulse(useOnScreen(ref));
@@ -41,9 +42,11 @@ export function AgentPulse() {
           ))}
         </div>
       </div>
-      <p className="pd-pulse__doing" aria-live="polite">
-        {doing}
-      </p>
+      {(!brief || p.state === "off") && (
+        <p className="pd-pulse__doing" aria-live="polite">
+          {doing}
+        </p>
+      )}
     </div>
   );
 }

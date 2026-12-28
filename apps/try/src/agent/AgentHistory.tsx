@@ -1,4 +1,4 @@
-// What the Guardian agent has done in the last 7 days, newest first: seven rows a page, with a filter.
+// What the Guardian agent has done in the last 7 days, newest first: five rows a page, with a filter.
 // Every row is one height and every page the same, so paging never moves the page.
 import { useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, ShieldCheck } from "lucide-react";
@@ -11,7 +11,7 @@ import { useUiText } from "../ui/text.tsx";
 import { replayable } from "./useAgent.ts";
 import "./agent.css";
 
-const PER_PAGE = 7;
+const PER_PAGE = 5;
 const FILTERS = ["all", "drills", "loans"] as const;
 type Filter = (typeof FILTERS)[number];
 
