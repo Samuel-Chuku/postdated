@@ -6,10 +6,9 @@ import { LanguagePicker } from "../ui/Shell.tsx";
 import { LANGS, useI18n } from "../i18n/index.tsx";
 import { connectWallet, useWallet } from "../lib/wallet.ts";
 import { Button } from "../ui/Button.tsx";
+import { PageNav, type AppPage } from "./PageNav.tsx";
 import { WalletStrip } from "./WalletStrip.tsx";
 import "./app.css";
-
-export type AppPage = "cheques" | "pool" | "write" | "proofs";
 
 export function AppFrame({ page, role, onRole, drawer, drawerOpen = true, onDrawerClose, drawerLabel, inline, wide, children }: {
   page: AppPage;
@@ -29,15 +28,13 @@ export function AppFrame({ page, role, onRole, drawer, drawerOpen = true, onDraw
 }) {
   const { t, lang, setLang } = useI18n();
   const { state } = useWallet();
-  const pages: AppPage[] = ["cheques", "pool", "write", "proofs"];
   return (
     <div className="pd-app">
       <AppBar
         home={t("shell.home")}
         env={t("app.env")}
         run={t("app.run")}
-        nav={pages.map((p) => ({ href: `/${p}`, label: t(`app.nav.${p}`), current: p === page }))}
-        navLabel={t("app.nav.label")}
+        nav={<PageNav page={page} />}
         role={role}
         roles={role && onRole ? (["payer", "holder", "saver", "guardian"] as AppRole[]).map((id) => ({ id, label: t(`app.roles.${id}`) })) : undefined}
         roleLabel={t("app.viewAs")}

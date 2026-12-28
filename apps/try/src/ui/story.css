@@ -32,6 +32,9 @@
 .pd-story__summary { display: flex; flex-direction: column; gap: 4px; padding: 16px 20px; border-radius: 16px; background: var(--pd-ok-tint); }
 .pd-story__summary-title { font-size: 16px; line-height: 22px; font-weight: 600; color: var(--pd-ok-ink); }
 .pd-story__summary-text { font-size: 14px; line-height: 20px; color: var(--pd-ink); }
+.pd-story__next { margin-top: var(--pd-3); }
+/* A phone browser has no wallet extension, and no Connect wallet button. */
+@media (max-width: 719px) { .pd-story__next { display: none; } }
 .pd-story__foot { padding-top: var(--pd-1); }
 @media (max-width: 519px) {
   .pd-story__row { grid-template-columns: 22px minmax(0, 1fr); }

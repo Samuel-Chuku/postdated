@@ -14,6 +14,7 @@ import { Notice } from "../ui/Notice.tsx";
 import { PoolPanel } from "../ui/PoolPanel.tsx";
 import { StoryLog, type StoryRow } from "../ui/StoryLog.tsx";
 import { VenuePanel } from "../ui/VenuePanel.tsx";
+import { PageNav } from "../app/PageNav.tsx";
 import { Footer, LanguagePicker, TryBar } from "../ui/Shell.tsx";
 import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
@@ -491,7 +492,7 @@ export function TryPage() {
 
   return (
     <div className="pd-try">
-      <TryBar home={t("shell.home")} step={stepOf} progress={(finished ? total : at) / total} clock={<DemoClock label={clockText} dayText={dayText} />} language={language} />
+      <TryBar home={t("shell.home")} nav={<PageNav page="try" />} step={stepOf} progress={(finished ? total : at) / total} clock={<DemoClock label={clockText} dayText={dayText} />} language={language} />
 
       <main className="pd-try__main">
         <header className="pd-try__head">
@@ -578,6 +579,11 @@ export function TryPage() {
                         {OUT}
                       </a>
                     </>
+                  ),
+                  action: (
+                    <Button kind="outline" size="md" href="/write" arrow>
+                      {t("story.wallet")}
+                    </Button>
                   ),
                 }
               : undefined

@@ -9,11 +9,10 @@ export type AppRole = "payer" | "holder" | "saver" | "guardian";
  * The app bar (S1): wordmark, the role switch, the environment chip that never disappears, and
  * "Run the whole story". A field band fades into the page under it.
  */
-export function AppBar({ home, env, run, role, roles, roleLabel, onRole, language, wallet, nav, navLabel }: {
+export function AppBar({ home, env, run, role, roles, roleLabel, onRole, language, wallet, nav }: {
   home: string;
-  /** The app's pages; the current one is marked. */
-  nav?: { href: string; label: string; current?: boolean }[];
-  navLabel?: string;
+  /** The menu, PageNav. */
+  nav?: ReactNode;
   env: string;
   run: string;
   role?: AppRole;
@@ -34,22 +33,13 @@ export function AppBar({ home, env, run, role, roles, roleLabel, onRole, languag
       ))}
     </div>
   );
-  const links = nav && (
-    <nav className="pd-appnav" aria-label={navLabel}>
-      {nav.map((n) => (
-        <a key={n.href} href={n.href} className={`pd-appnav__link${n.current ? " is-on" : ""}`} aria-current={n.current ? "page" : undefined}>
-          {n.label}
-        </a>
-      ))}
-    </nav>
-  );
   return (
     <>
       <header className="pd-appbar pd-field">
         <Wordmark label={home} />
         <div className="pd-appbar__switch">{switcher}</div>
         <span className="pd-appbar__env">{env}</span>
-        <div className="pd-appbar__nav">{links}</div>
+        <div className="pd-appbar__nav">{nav}</div>
         <div className="pd-appbar__right">
           {language}
           {wallet && <span className="pd-appbar__wallet">{wallet}</span>}
@@ -59,9 +49,9 @@ export function AppBar({ home, env, run, role, roles, roleLabel, onRole, languag
         </div>
       </header>
       <div className="pd-appbar__band pd-field" aria-hidden="true" />
-      {(switcher || links) && (
+      {(switcher || nav) && (
         <div className="pd-appbar__phone">
-          {links}
+          {nav}
           {switcher}
         </div>
       )}

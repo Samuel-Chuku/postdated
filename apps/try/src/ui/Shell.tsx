@@ -18,23 +18,30 @@ export function Wordmark({ label }: { label: string }) {
 
 /**
  * The try bar (S2): wordmark, "Step 4 of 8", the demo clock and the language, on the field; a 3 px progress
- * line under it. On a phone the clock moves under the page title, so the bar's items never overlap.
+ * line under it. The menu sits beside the wordmark, or in a row under the bar where that is too narrow; the
+ * row scrolls away, the bar stays. On a phone the clock moves under the page title, so the bar's items never overlap.
  */
-export function TryBar({ home, step, progress, clock, language }: { home: string; step: string; progress: number; clock: ReactNode; language: ReactNode }) {
+export function TryBar({ home, nav, step, progress, clock, language }: { home: string; nav: ReactNode; step: string; progress: number; clock: ReactNode; language: ReactNode }) {
   return (
-    <header className="pd-trybar pd-field">
-      <div className="pd-trybar__inner">
-        <Wordmark label={home} />
-        <p className="pd-trybar__step" aria-live="polite">{step}</p>
-        <div className="pd-trybar__right">
-          <div className="pd-trybar__clock">{clock}</div>
-          {language}
+    <>
+      <header className="pd-trybar pd-field">
+        <div className="pd-trybar__inner">
+          <div className="pd-trybar__left">
+            <Wordmark label={home} />
+            <div className="pd-trybar__nav">{nav}</div>
+          </div>
+          <p className="pd-trybar__step" aria-live="polite">{step}</p>
+          <div className="pd-trybar__right">
+            <div className="pd-trybar__clock">{clock}</div>
+            {language}
+          </div>
         </div>
-      </div>
-      <div className="pd-trybar__track" aria-hidden="true">
-        <span className="pd-trybar__fill" style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%` }} />
-      </div>
-    </header>
+        <div className="pd-trybar__track" aria-hidden="true">
+          <span className="pd-trybar__fill" style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%` }} />
+        </div>
+      </header>
+      <div className="pd-trybar__row pd-field">{nav}</div>
+    </>
   );
 }
 

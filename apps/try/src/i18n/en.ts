@@ -232,6 +232,7 @@ export const en = {
     showAll: "Show all {n}",
     showFewer: "Show fewer",
     doneTitle: "Done, and every attempt refused",
+    wallet: "Now use your own wallet",
     doneText: "{refused} attempts refused · {txs} transactions · cheque contract",
   },
   ledger: {
@@ -297,7 +298,6 @@ export const en = {
       quote: "Try the quote",
       proof: "Proof",
       savers: "Savers",
-      open: "Open the app",
     },
     eyebrow: "Postdated cheques on Stellar",
     line1: "Cheques that",

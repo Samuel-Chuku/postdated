@@ -5,6 +5,8 @@
 /* Try bar (S2) */
 .pd-trybar { position: sticky; top: 0; z-index: 20; }
 .pd-trybar__inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--pd-4); height: 56px; padding: 0 var(--pd-gutter); }
+.pd-trybar__left { display: flex; align-items: center; gap: var(--pd-6); }
+.pd-trybar__row { display: none; }
 .pd-trybar__step { margin: 0; font-family: var(--pd-mono); font-size: 13px; color: var(--pd-on-field-2); white-space: nowrap; }
 .pd-trybar__right { display: flex; align-items: center; justify-content: flex-end; gap: var(--pd-4); min-width: 0; }
 .pd-trybar__track { height: 3px; background: var(--pd-field-deep); }
@@ -31,11 +33,19 @@
 .pd-footer__theme { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: var(--pd-ink-2); }
 .pd-footer__theme.is-on { color: var(--pd-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
-@media (max-width: 719px) {
+/* Too narrow for the menu beside the step counter: it gets a row under the bar. */
+@media (max-width: 1279px) {
+  .pd-trybar__nav { display: none; }
+  .pd-trybar__row { display: block; padding: var(--pd-2) var(--pd-gutter); overflow-x: auto; }
+  .pd-trybar__row .pd-appnav { gap: var(--pd-4); }
+}
+@media (max-width: 959px) {
   .pd-trybar__inner { grid-template-columns: 1fr auto; }
   .pd-trybar__clock { display: none; }
   .pd-trybar__step { grid-column: 2; grid-row: 1; justify-self: end; }
   .pd-trybar__right { display: none; }
+}
+@media (max-width: 719px) {
   .pd-footer__inner { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .pd-trybar__fill { transition: none; } }

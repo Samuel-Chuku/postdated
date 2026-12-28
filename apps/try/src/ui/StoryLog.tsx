@@ -48,7 +48,7 @@ export function StoryLog({ title, rows, filter, empty, attempt, showAll, showFew
   showAll: (n: number) => string;
   showFewer: string;
   /** When the run is over: the summary panel. */
-  summary?: { title: string; text: ReactNode };
+  summary?: { title: string; text: ReactNode; action?: ReactNode };
   foot?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
@@ -95,6 +95,7 @@ export function StoryLog({ title, rows, filter, empty, attempt, showAll, showFew
         <div className="pd-story__summary">
           <p className="pd-story__summary-title">{summary.title}</p>
           <p className="pd-story__summary-text">{summary.text}</p>
+          {summary.action && <div className="pd-story__next">{summary.action}</div>}
         </div>
       )}
       {rows.length === 0 ? (

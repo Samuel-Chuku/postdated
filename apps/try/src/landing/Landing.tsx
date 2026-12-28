@@ -209,7 +209,7 @@ export function Landing() {
           <div className="pd-lhead__right">
             <LanguagePicker label={t("shell.language")} value={lang} options={LANGS} onChange={setLang} />
             <Button kind="field" size="md" href="/try" arrow>
-              {t("landing.nav.open")}
+              {t("nav.tryIt")}
             </Button>
           </div>
         </div>
@@ -412,6 +412,7 @@ export function Landing() {
           <div className="pd-lfoot__col">
             <p className="pd-lfoot__strong">{t("landing.footer.product")}</p>
             <a href="/try">{t("landing.footer.tryIt")}</a>
+            <a href="/write">{t("write.title")}</a>
             <a href="/pool">{t("landing.footer.savers")}</a>
             <a href="#proof">{t("landing.footer.proof")}</a>
             <a href={sources.repo} target="_blank" rel="noreferrer">

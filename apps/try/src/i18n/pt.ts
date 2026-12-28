@@ -232,6 +232,7 @@ export const pt: Messages = {
     showAll: "Ver todas ({n})",
     showFewer: "Ver menos",
     doneTitle: "Pronto, e cada tentativa recusada",
+    wallet: "Agora com a sua própria carteira",
     doneText: "{refused} tentativas recusadas · {txs} transações · contrato de cheques",
   },
   ledger: {
@@ -297,7 +298,6 @@ export const pt: Messages = {
       quote: "Teste a cotação",
       proof: "Provas",
       savers: "Poupadores",
-      open: "Abrir o app",
     },
     eyebrow: "Cheques Postdated na Stellar",
     line1: "Cheques que",
