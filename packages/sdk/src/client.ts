@@ -51,6 +51,9 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const MAX_TRIES = 3;
+class FailedOnChain extends PostdatedError {}
+
 export class Postdated {
   readonly server: rpc.Server;
 
@@ -76,8 +79,24 @@ export class Postdated {
   tap = (signer?: Signer) => new TapClient(this.options(this.net.contracts.tap, signer));
   venue = (signer?: Keypair) => new VenueClient(this.options(this.net.contracts.venue, signer));
 
-  /** Simulate, refuse early on a contract error, sign, send and wait for the result. */
-  private async invoke<T>(contract: ContractName, build: () => Promise<sc.AssembledTransaction<T>>): Promise<Sent<Unwrapped<T>>> {
+  /**
+   * Simulate, refuse early on a contract error, sign, send and wait for the result.
+   * Two cheques written in the same few seconds are simulated with the same number, so the later one fails on
+   * chain. A failed transaction changed nothing, so it is simulated and sent again. One that wasn't confirmed
+   * in time might still land, so it never is. A wallet isn't asked to sign twice without its owner knowing.
+   */
+  private async invoke<T>(contract: ContractName, signer: Signer, build: () => Promise<sc.AssembledTransaction<T>>): Promise<Sent<Unwrapped<T>>> {
+    const tries = "signTransaction" in signer ? 1 : MAX_TRIES;
+    for (let n = 1; ; n++) {
+      try {
+        return await this.send(contract, build);
+      } catch (e) {
+        if (!(e instanceof FailedOnChain) || n >= tries) throw e;
+      }
+    }
+  }
+
+  private async send<T>(contract: ContractName, build: () => Promise<sc.AssembledTransaction<T>>): Promise<Sent<Unwrapped<T>>> {
     let tx: sc.AssembledTransaction<T>;
     try {
       tx = await withTimeout(build(), RPC_TIMEOUT_MS, `${contract} simulation`);
@@ -94,8 +113,9 @@ export class Postdated {
     }
     const hash = sent.sendTransactionResponse?.hash ?? "";
     const status = sent.getTransactionResponse?.status;
+    if (status === rpc.Api.GetTransactionStatus.FAILED) throw new FailedOnChain(`Transaction ${hash.slice(0, 8)} failed on chain. Nothing moved; try again.`, "network", contract);
     if (status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-      throw new PostdatedError(`Transaction ${hash.slice(0, 8)} ${status === "FAILED" ? "failed on chain" : "was not confirmed in time"}`, "network", contract);
+      throw new PostdatedError(`Transaction ${hash.slice(0, 8)} was not confirmed in time`, "network", contract);
     }
     return { value: this.unwrap(contract, sent.result), hash };
   }
@@ -308,7 +328,7 @@ export class Postdated {
 
   /** Take this account's one grant of test USDC from the tap. */
   async claim(who: Signer): Promise<Sent<bigint>> {
-    const r = await this.invoke("tap", () => this.tap(who).claim({ to: who.publicKey() }));
+    const r = await this.invoke("tap", who, () => this.tap(who).claim({ to: who.publicKey() }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
 
@@ -325,7 +345,7 @@ export class Postdated {
 
   /** Write a cheque: locks `amount` from the payer until `due`. Returns the cheque id. */
   async write(payer: Signer, p: { to: string; amount: bigint; due: bigint; memo: string }): Promise<Sent<bigint>> {
-    const r = await this.invoke("cheque", () =>
+    const r = await this.invoke("cheque", payer, () =>
       this.cheque(payer).write({ payer: payer.publicKey(), to: p.to, amount: p.amount, due: p.due, memo: p.memo }),
     );
     return { hash: r.hash, value: BigInt(r.value) };
@@ -333,7 +353,7 @@ export class Postdated {
 
   /** Release a cheque back to its payer. Only the holder can; anyone else gets NotHolder. */
   async release(holder: Signer, id: bigint): Promise<Sent<void>> {
-    return this.invoke("cheque", () => this.cheque(holder).release({ id, holder: holder.publicKey() }));
+    return this.invoke("cheque", holder, () => this.cheque(holder).release({ id, holder: holder.publicKey() }));
   }
 
   /**
@@ -346,7 +366,7 @@ export class Postdated {
 
   /** Settle a due cheque: pays the face amount to the current holder. Anyone can call it. */
   async settle(caller: Signer, id: bigint): Promise<Sent<void>> {
-    return this.invoke("cheque", () => this.cheque(caller).settle({ id }));
+    return this.invoke("cheque", caller, () => this.cheque(caller).settle({ id }));
   }
 
   // ---- pool -------------------------------------------------------------
@@ -377,7 +397,7 @@ export class Postdated {
 
   /** Put `amount` into the pool for shares at the current share price. Returns the shares minted. */
   async deposit(saver: Signer, amount: bigint): Promise<Sent<bigint>> {
-    const r = await this.invoke("pool", () => this.pool(saver).deposit({ saver: saver.publicKey(), amount }));
+    const r = await this.invoke("pool", saver, () => this.pool(saver).deposit({ saver: saver.publicKey(), amount }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
 
@@ -389,7 +409,7 @@ export class Postdated {
     // With nothing due, the call changes no state and simulates as a read: send nothing, settle nothing.
     const due = await this.read("pool", () => this.pool(caller).settle_due({ max }));
     if (Number(due) === 0) return { hash: "", value: 0 };
-    const r = await this.invoke("pool", () => this.pool(caller).settle_due({ max }));
+    const r = await this.invoke("pool", caller, () => this.pool(caller).settle_due({ max }));
     return { hash: r.hash, value: Number(r.value) };
   }
 
@@ -402,7 +422,7 @@ export class Postdated {
 
   /** Burn `shares` for their value now. Returns the USDC paid out. */
   async withdraw(saver: Signer, shares: bigint): Promise<Sent<bigint>> {
-    const r = await this.invoke("pool", () => this.pool(saver).withdraw({ saver: saver.publicKey(), shares }));
+    const r = await this.invoke("pool", saver, () => this.pool(saver).withdraw({ saver: saver.publicKey(), shares }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
 
@@ -411,7 +431,7 @@ export class Postdated {
    * than `minOut`; pass a fresh quote's price. Returns the USDC paid to the holder.
    */
   async cashNow(holder: Signer, id: bigint, minOut: bigint): Promise<Sent<bigint>> {
-    const r = await this.invoke("pool", () => this.pool(holder).cash_now({ holder: holder.publicKey(), id, min_out: minOut }));
+    const r = await this.invoke("pool", holder, () => this.pool(holder).cash_now({ holder: holder.publicKey(), id, min_out: minOut }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
 
@@ -439,12 +459,12 @@ export class Postdated {
 
   /** Guardian only: supply `amount` of the pool's spare cash to the venue while it is active. */
   async park(guardian: Keypair, amount: bigint): Promise<Sent<void>> {
-    return this.invoke("pool", () => this.pool(guardian).park({ caller: guardian.publicKey(), amount }));
+    return this.invoke("pool", guardian, () => this.pool(guardian).park({ caller: guardian.publicKey(), amount }));
   }
 
   /** Pull up to `amount` back from the venue. The guardian any time; anyone once the venue isn't active. */
   async unpark(caller: Keypair, amount: bigint): Promise<Sent<bigint>> {
-    const r = await this.invoke("pool", () => this.pool(caller).unpark({ caller: caller.publicKey(), amount }));
+    const r = await this.invoke("pool", caller, () => this.pool(caller).unpark({ caller: caller.publicKey(), amount }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
 
@@ -458,7 +478,7 @@ export class Postdated {
 
   /** Venue admin only: set the Blend pool status. */
   async setVenueStatus(admin: Keypair, status: number): Promise<Sent<void>> {
-    const r = await this.invoke("venue", () => this.venue(admin).set_status({ status }));
+    const r = await this.invoke("venue", admin, () => this.venue(admin).set_status({ status }));
     return { hash: r.hash, value: undefined };
   }
 
