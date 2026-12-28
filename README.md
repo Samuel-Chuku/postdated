@@ -69,7 +69,7 @@ The page makes three throwaway testnet accounts in your tab (their keys never le
     <td width="50%"><img src="docs/images/step-refused.png" alt="After step 4: refused by the contract, error 5, NotHolder. The 2,000 stays locked until day 30."><br><b>Step 4.</b> The payer tries to cancel, and can't</td>
   </tr>
   <tr>
-    <td><img src="docs/images/step-ice.png" alt="Step 8, the safety drill: Blend is on ice, 5,974.00 USDC brought back to the pool, putting more in refused. Nothing is left parked in Blend."><br><b>Step 8.</b> The drill: Blend goes on ice, and the savers' cash comes home</td>
+    <td><img src="docs/images/step-ice.png" alt="Step 8, the safety drill: Blend is on ice, 7,324.00 USDC brought back to the pool, putting more in refused. Below, the Guardian agent's heartbeat, and all the cash is back in the pool."><br><b>Step 8.</b> The drill: Blend goes on ice, and the savers' cash comes home</td>
     <td><img src="docs/images/step-bank.png" alt="Step 9: signed in to the anchor, form filled in, 10.00 USDC sent, completed with 9.00 paid out after the fee."><br><b>Step 9.</b> From a cheque to a (test) bank</td>
   </tr>
 </table>
@@ -177,7 +177,11 @@ For 2,000 USDC due in 30 days at 700 basis points that is 1,988.56. The fee is a
 
 ## The Guardian agent
 
-<img src="docs/images/agent.png" alt="The Guardian agent on the landing page: a live heartbeat with one blip per check, and a replay of a real drill in which it brought the savers' cash back from Blend 5 seconds after Blend was put on ice." width="100%">
+<p align="center">
+  <img src="docs/images/agent.png" alt="The Guardian agent during a real drill on the pool page. Its heartbeat shows one blip per check. Blend is on ice with 0.00 USDC lent, all 12,064.07 USDC of the pool's cash is back in the pool 5 seconds later, and a timer shows when Blend becomes active again." width="80%">
+</p>
+
+<p align="center"><sub>A real drill on testnet: Blend goes on ice, and one ledger later the savers' cash is home.</sub></p>
 
 An autonomous on-chain agent. Nobody presses a button for it: every few seconds it reads Blend and the pool, decides, and signs its own transaction if one is needed.
 
@@ -213,7 +217,7 @@ The product's promises, each enforced on chain:
 
 ## The app
 
-<img src="docs/images/pages.jpg" alt="The pool page with its cash, cheques by due date and the agent's log; the list of recent cheques on testnet; and the try page on a phone." width="100%">
+<img src="docs/images/pages.jpg" alt="The pool page with its cash, cheques by due date and the Guardian agent's live card; the list of recent cheques on testnet; and the try page on a phone." width="100%">
 
 | Page | What it shows |
 |---|---|
