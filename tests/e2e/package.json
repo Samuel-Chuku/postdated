@@ -9,10 +9,12 @@
     "test:testnet": "vite-node src/testnet.ts",
     "test:anchor": "vite-node src/anchor.ts",
     "test:judge": "vite-node src/judge.ts",
+    "test:wallet": "vite-node src/wallet.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@postdated/sdk": "workspace:*"
+    "@postdated/sdk": "workspace:*",
+    "@stellar/stellar-sdk": "^16.4.1"
   },
   "devDependencies": {
     "@types/node": "22",
