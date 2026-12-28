@@ -74,6 +74,8 @@ The page makes three throwaway testnet accounts in your tab (their keys never le
   </tr>
 </table>
 
+**Or use your own wallet.** Press **Connect wallet** on the Cheques, Pool or Write page, with [Varial](https://varialwallet.com/) (formerly Freighter) set to Testnet. **Set up wallet** gets you test XLM and test USDC, then you can write, cash and save as yourself. You approve every transaction in the wallet, and your key never leaves it.
+
 ### 2. Ask the live contracts
 
 No key and no clone: these only simulate a call, so nothing is signed or sent. You need the [Stellar CLI](https://developers.stellar.org/docs/tools/cli).
