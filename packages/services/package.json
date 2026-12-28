@@ -2,6 +2,7 @@
   "name": "@postdated/services",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Postdated services: the guardian, the keeper, the house bot, the watch and the demo admin API",
   "scripts": {

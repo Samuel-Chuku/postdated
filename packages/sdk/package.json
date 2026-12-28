@@ -2,6 +2,7 @@
   "name": "@postdated/sdk",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Postdated protocol client: accounts, the tap, cheques and the pool on Stellar",
   "exports": {

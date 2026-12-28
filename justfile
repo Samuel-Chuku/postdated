@@ -8,6 +8,8 @@ build:
     stellar contract build
     for c in cheque pool tap; do stellar contract bindings typescript --wasm target/wasm32v1-none/release/postdated_$c.wasm --output-dir packages/bindings/$c --overwrite; done
     stellar contract bindings typescript --wasm target/wasm32v1-none/release/postdated_mock_venue.wasm --output-dir packages/bindings/venue --overwrite
+    for c in cheque pool tap venue; do (cd packages/bindings/$c && npm pkg set license=MIT); done
+    pnpm install --frozen-lockfile # regenerating removes the bindings' node_modules
 
 # Contract, acceptance and TypeScript tests
 test:
