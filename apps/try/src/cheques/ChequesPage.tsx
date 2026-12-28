@@ -189,7 +189,7 @@ export function ChequesPage() {
           {t("app.run")}
         </Button>
       ) : role === "guardian" ? (
-        <Button kind="outline" href="/pool" block>
+        <Button kind="outline" href={role === "guardian" ? "/pool#agent" : "/pool"} block>
           {t("cheques.drawer.pool")}
         </Button>
       ) : null}

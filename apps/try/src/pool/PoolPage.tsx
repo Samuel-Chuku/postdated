@@ -1,8 +1,12 @@
 // /pool (S1): the Cash now pool for savers. The stat sentence, the pool's three figures, the cheques it holds
 // by due date, and where its spare cash sits; the drawer holds the saver's position with Deposit and Withdraw.
-import { useEffect, useState } from "react";
-import { venueState } from "@postdated/sdk";
+import { useEffect, useRef, useState } from "react";
+import { venueState, type Drill } from "@postdated/sdk";
 import { AppFrame } from "../app/AppFrame.tsx";
+import { AgentHistory } from "../agent/AgentHistory.tsx";
+import { AgentPulse } from "../agent/AgentPulse.tsx";
+import { DrillReplay } from "../agent/DrillReplay.tsx";
+import { RECORDED, replayable, useAgentRecord, useOnScreen } from "../agent/useAgent.ts";
 import { LiveLine } from "../ui/AppBar.tsx";
 import { Breakdown } from "../ui/Breakdown.tsx";
 import { Button } from "../ui/Button.tsx";
@@ -35,6 +39,22 @@ export function PoolPage() {
     document.title = `${t("poolPage.title")} · Postdated`;
   }, [t]);
 
+  // ---- the Guardian agent: its record, and the drill on replay ----------------------------------------
+  const agentRef = useRef<HTMLDivElement>(null);
+  const agent = useAgentRecord(useOnScreen(agentRef));
+  const [picked, setPicked] = useState<Drill>();
+  const [plays, setPlays] = useState(0);
+  // Until one is picked, the newest when the page opened: a drill in progress mustn't cut a replay short.
+  const [first, setFirst] = useState<Drill>();
+  useEffect(() => {
+    if (!first && (agent.record || agent.failed)) setFirst(agent.record?.drills.find(replayable) ?? RECORDED);
+  }, [first, agent.record, agent.failed]);
+  const drill = picked ?? first;
+  // The section is drawn by React, so the browser can't find #agent by itself.
+  useEffect(() => {
+    if (location.hash === "#agent") agentRef.current?.scrollIntoView();
+  }, []);
+
   const v = p.venue;
   const state = v ? venueState(v.status) : undefined;
   const inCheques = v ? v.value - v.cash - v.parked : undefined;
@@ -63,11 +83,6 @@ export function PoolPage() {
         ? { text: t("poolPage.stat.saver"), figures: { ...base, gain: { units: gain } } }
         : { text: t("cheques.stat.saver"), figures: base };
   }
-
-  const ago = (at: number) => {
-    const secs = Math.max(0, Math.round(Date.now() / 1000 - at));
-    return secs < 90 ? t("venue.secondsAgo", { n: secs }) : secs < 5400 ? t("venue.minutesAgo", { n: Math.round(secs / 60) }) : t("venue.hoursAgo", { n: Math.round(secs / 3600) });
-  };
 
   // ---- the demo admin's switch, with its limit ------------------------------------------------------
   const [, rerender] = useState(0);
@@ -119,25 +134,23 @@ export function PoolPage() {
         <p className="pd-poolpage__note">{t("poolPage.ladderNote")}</p>
       </section>
 
+      <div id="agent" className="pd-poolpage__agent" ref={agentRef}>
       <VenuePanel
         title={t("venue.title")}
         intro={t("venue.intro")}
+        pulse={<AgentPulse />}
         name={net.venueKind === "mock" ? t("venue.mock") : t("venue.blend")}
         id={net.contracts.venue}
         state={state}
         statusWord={state ? t(`venue.${state}` as Key) : undefined}
         parkedLabel={t("venue.parked")}
         parked={v?.parked}
-        logTitle={t("venue.log")}
-        log={v?.moves.map((m) => ({
-          key: m.tx,
-          text: `${ago(m.at)} · ${t(m.kind === "park" ? "venue.park" : m.byGuardian ? "venue.unpark" : "venue.unparkAnyone", { amount: fig(m.amount) })}`,
-          tx: m.tx,
-        }))}
-        empty={t("venue.empty")}
         reading={p.failed && !v ? t("venue.failed") : t("venue.reading")}
         control={control}
       />
+      {drill && <DrillReplay key={`${drill.ice.tx}:${plays}`} drill={drill} />}
+      <AgentHistory record={agent.record} failed={agent.failed} onReplay={(d) => { setPicked(d); setPlays((n) => n + 1); }} />
+      </div>
     </AppFrame>
   );
 }

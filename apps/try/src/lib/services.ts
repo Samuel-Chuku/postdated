@@ -36,3 +36,21 @@ export async function restoreAt(): Promise<number | undefined> {
     return undefined;
   }
 }
+
+export interface AgentView {
+  /** Unix ms by the server's clock: when the Guardian agent last finished a check. */
+  lastLoopAt?: number;
+  status?: number;
+  parked?: string;
+}
+
+/** The Guardian agent's latest check. Never throws. */
+export async function agentView(): Promise<AgentView | undefined> {
+  if (!SERVICES_URL) return undefined;
+  try {
+    const r = await fetch(`${SERVICES_URL}/api/guardian`, { signal: AbortSignal.timeout(5_000) });
+    return r.ok ? ((await r.json()) as AgentView) : undefined;
+  } catch {
+    return undefined;
+  }
+}

@@ -13,18 +13,21 @@ export interface VenueLogLine {
  * Where the pool's spare cash sits: the venue, its status in words (hatched when it isn't active),
  * what is parked there, the guardian's latest moves and, on the try page, the demo control.
  */
-export function VenuePanel({ title, intro, name, id, state, statusWord, parkedLabel, parked, logTitle, log, empty, reading, control }: {
+export function VenuePanel({ title, intro, pulse, name, id, state, statusWord, parkedLabel, parked, logTitle, log, empty, reading, control }: {
   title: string;
   intro: string;
+  /** The Guardian agent's heartbeat. */
+  pulse?: ReactNode;
   name: string;
   id: string;
   state?: "active" | "ice" | "frozen" | "setup";
   statusWord?: string;
   parkedLabel: string;
   parked?: bigint;
-  logTitle: string;
+  /** Without a title there is no log. */
+  logTitle?: string;
   log?: VenueLogLine[];
-  empty: string;
+  empty?: string;
   reading: string;
   control?: ReactNode;
 }) {
@@ -34,6 +37,7 @@ export function VenuePanel({ title, intro, name, id, state, statusWord, parkedLa
         <h3 className="pd-venue__title">{title}</h3>
         <p className="pd-venue__intro">{intro}</p>
       </header>
+      {pulse}
       <div className="pd-venue__row">
         <div className="pd-venue__name">
           <span>{name}</span>
@@ -51,23 +55,25 @@ export function VenuePanel({ title, intro, name, id, state, statusWord, parkedLa
           {parked !== undefined ? <Figure units={parked} size="body" /> : <span className="pd-venue__reading">…</span>}
         </div>
       </div>
-      <div className="pd-venue__log">
-        <p className="pd-venue__label">{logTitle}</p>
-        {log === undefined ? (
-          <p className="pd-venue__reading">{reading}</p>
-        ) : log.length === 0 ? (
-          <p className="pd-venue__empty">{empty}</p>
-        ) : (
-          <ol className="pd-venue__lines">
-            {log.map((l) => (
-              <li key={l.key}>
-                <span>{l.text}</span>
-                {l.tx && <Id value={l.tx} kind="tx" copy={false} />}
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+      {logTitle && (
+        <div className="pd-venue__log">
+          <p className="pd-venue__label">{logTitle}</p>
+          {log === undefined ? (
+            <p className="pd-venue__reading">{reading}</p>
+          ) : log.length === 0 ? (
+            <p className="pd-venue__empty">{empty}</p>
+          ) : (
+            <ol className="pd-venue__lines">
+              {log.map((l) => (
+                <li key={l.key}>
+                  <span>{l.text}</span>
+                  {l.tx && <Id value={l.tx} kind="tx" copy={false} />}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
       {control && <div className="pd-venue__control">{control}</div>}
     </section>
   );

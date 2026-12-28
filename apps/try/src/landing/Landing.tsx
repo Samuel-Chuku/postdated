@@ -1,7 +1,7 @@
 // /: the landing page. Its job is to show the product working: the cheque crosses from the green field onto
 // the page, the Cash now quote sits right under it, and every hash is real testnet data or marked SPECIMEN.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { RecentCheque } from "@postdated/sdk";
+import type { Drill, RecentCheque } from "@postdated/sdk";
 import { Button } from "../ui/Button.tsx";
 import { Cheque, type ChequeProps } from "../ui/Cheque.tsx";
 import { CostLedger, type CostRow } from "../ui/CostLedger.tsx";
@@ -19,6 +19,10 @@ import { useChainNow } from "../lib/hooks.ts";
 import { net } from "../lib/net.ts";
 import costs from "../content/costs.json";
 import sources from "../content/sources.json";
+import { AgentPulse } from "../agent/AgentPulse.tsx";
+import { DrillReplay } from "../agent/DrillReplay.tsx";
+import { useRecordLine } from "../agent/AgentHistory.tsx";
+import { RECORDED, replayable, useAgentRecord, useOnScreen } from "../agent/useAgent.ts";
 import { QuoteWidget } from "./QuoteWidget.tsx";
 import { useLanding } from "./useLanding.ts";
 import "./landing.css";
@@ -102,6 +106,38 @@ function usePinnedStep(count: number) {
     return () => obs.disconnect();
   }, [count]);
   return { step, refs };
+}
+
+function AgentSection() {
+  const { t } = useI18n();
+  const ref = useRef<HTMLElement>(null);
+  const { record, failed } = useAgentRecord(useOnScreen(ref));
+  const line = useRecordLine(record);
+  // The first drill found stays up: a newer one mustn't cut a replay short.
+  const [drill, setDrill] = useState<Drill>();
+  useEffect(() => {
+    if (!drill && (record || failed)) setDrill(record?.drills.find(replayable) ?? RECORDED);
+  }, [drill, record, failed]);
+  return (
+    <section className="pd-lsec" id="agent" data-reveal ref={ref}>
+      <div className="pd-savers">
+        <div className="pd-savers__text">
+          <p className="pd-eyebrow">{t("landing.agent.eyebrow")}</p>
+          <h2 className="pd-lsec__title">{t("landing.agent.title")}</h2>
+          <p className="pd-lsec__body">{t("landing.agent.text")}</p>
+          <p className="pd-lsec__body">{t("landing.agent.limits")}</p>
+          <Button kind="outline" href="/pool#agent">
+            {t("landing.agent.cta")}
+          </Button>
+        </div>
+        <div className="pd-savers__panel pd-lagent">
+          <AgentPulse />
+          {drill ? <DrillReplay drill={drill} /> : <p className="pd-lsec__note">{t("agent.history.reading")}</p>}
+          {line && <p className="pd-lsec__note">{line}</p>}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export function Landing() {
@@ -204,6 +240,7 @@ export function Landing() {
             <a href="#quote">{t("landing.nav.quote")}</a>
             <a href="#how">{t("landing.nav.how")}</a>
             <a href="#savers">{t("landing.nav.savers")}</a>
+            <a href="#agent">{t("landing.nav.agent")}</a>
             <a href="#proof">{t("landing.nav.proof")}</a>
           </nav>
           <div className="pd-lhead__right">
@@ -360,7 +397,10 @@ export function Landing() {
           <p className="pd-lsec__note">{linked(t("landing.savers.blend"), t("landing.savers.blendLink"), sources.blendResearch)}</p>
         </section>
 
-        {/* 6. Proof: one cheque, receipt by receipt. */}
+        {/* 6. The Guardian agent: its live heartbeat and its latest real drill. */}
+        <AgentSection />
+
+        {/* 7. Proof: one cheque, receipt by receipt. */}
         <section className="pd-lsec" id="proof" data-reveal>
           <p className="pd-eyebrow">{t("landing.proof.eyebrow")}</p>
           <h2 className="pd-lsec__title">{r ? t("landing.proof.title", { id: r.cheque.id.toString() }) : t("landing.proof.titleSpecimen")}</h2>
@@ -391,7 +431,7 @@ export function Landing() {
         </section>
       </main>
 
-      {/* 7. Closing: the giant word. */}
+      {/* 8. Closing: the giant word. */}
       <section className="pd-closing pd-field">
         <div className="pd-closing__inner" data-reveal>
           <p className="pd-closing__text">{t("landing.closing.text")}</p>

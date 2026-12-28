@@ -89,6 +89,7 @@
 .pd-savers { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: start; }
 .pd-savers__text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pd-5); }
 .pd-savers__panel { padding: 28px; border-radius: var(--pd-r-card); border: var(--pd-hair); background: var(--pd-surface); }
+.pd-lagent { display: flex; flex-direction: column; gap: var(--pd-6); min-width: 0; }
 
 /* ---- 6. receipts ---- */
 .pd-receipts { list-style: none; display: flex; margin: var(--pd-6) 0 0; padding: 0 0 24px; }

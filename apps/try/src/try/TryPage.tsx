@@ -13,6 +13,7 @@ import { MaturityRail } from "../ui/MaturityRail.tsx";
 import { Notice } from "../ui/Notice.tsx";
 import { PoolPanel } from "../ui/PoolPanel.tsx";
 import { StoryLog, type StoryRow } from "../ui/StoryLog.tsx";
+import { AgentPulse } from "../agent/AgentPulse.tsx";
 import { VenuePanel } from "../ui/VenuePanel.tsx";
 import { PageNav } from "../app/PageNav.tsx";
 import { Footer, LanguagePicker, TryBar } from "../ui/Shell.tsx";
@@ -138,6 +139,7 @@ export function TryPage() {
     <VenuePanel
       title={t("venue.title")}
       intro={t("venue.intro")}
+      pulse={<AgentPulse />}
       name={net.venueKind === "mock" ? t("venue.mock") : t("venue.blend")}
       id={net.contracts.venue}
       state={vState}

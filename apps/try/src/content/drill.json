@@ -1,0 +1,7 @@
+{
+  "note": "A real drill on testnet, 27 Dec 2026. Shown when the RPC no longer keeps a newer one (it keeps about 7 days).",
+  "ice": { "tx": "2713be8a5064a6fdce7db44ef99e440a16eeebe665222a0e4e722a9a11868b0b", "ledger": 6467285, "at": 1798360085 },
+  "back": { "tx": "8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd", "ledger": 6467286, "at": 1798360090, "amount": "44950000000" },
+  "over": { "tx": "60b587f8f013ffd9c0f7450a6ce304110bfec9ec4c8391bf0e0d76257a4a78f5", "ledger": 6467291, "at": 1798360115 },
+  "lent": { "tx": "7e16fc4f64a46a0e2a25010a7e8be1946bc58744541abb1bc7ce2829b2239dee", "ledger": 6467292, "at": 1798360120, "amount": "44950000000" }
+}
