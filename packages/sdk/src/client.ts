@@ -19,6 +19,7 @@ import { Client as ChequeClient, Status, type Cheque } from "../../bindings/cheq
 import { Client as PoolClient, type PoolState } from "../../bindings/pool/src/index.ts";
 import { Client as TapClient } from "../../bindings/tap/src/index.ts";
 import { Client as VenueClient } from "../../bindings/venue/src/index.ts";
+import type { AgentEvent } from "./agent.ts";
 import { PostdatedError, errorFromName, toPostdatedError, type ContractName } from "./errors.ts";
 import type { Network } from "./network.ts";
 import type { Signer } from "./signer.ts";
@@ -484,6 +485,44 @@ export class Postdated {
     }
   }
 
+  /**
+   * The venue's status changes and the pool's park and unpark events, in no set order: agentRecord() pairs them
+   * into drills. By default as far back as the RPC keeps events, about 7 days.
+   */
+  async agentEvents({ sinceLedgers }: { sinceLedgers?: number } = {}): Promise<AgentEvent[]> {
+    const { pool, venue } = this.net.contracts;
+    try {
+      const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
+      // A little after the oldest ledger, which may be dropped while this reads.
+      const startLedger = Math.max(health.oldestLedger + 20, health.latestLedger - (sinceLedgers ?? health.latestLedger));
+      const filters = [
+        { type: "contract" as const, contractIds: [pool], topics: [[topic("parked")], [topic("unparked")]] },
+        { type: "contract" as const, contractIds: [venue], topics: [[topic("set_status"), "**"]] },
+      ];
+      const out: AgentEvent[] = [];
+      let page = await withTimeout(this.server.getEvents({ startLedger, filters, limit: 200 }), RPC_TIMEOUT_MS, "agent events read");
+      for (let n = 1; ; n++) {
+        for (const e of page.events) {
+          const name = String(scValToNative(e.topic[0]!));
+          const value = scValToNative(e.value) as unknown;
+          const at = { tx: e.txHash, ledger: e.ledger, at: Math.floor(Date.parse(e.ledgerClosedAt) / 1000) };
+          if (name === "set_status") out.push({ kind: "status", status: Number(value), ...at });
+          else {
+            const v = value as { amount?: bigint; by_guardian?: boolean };
+            const kind = name === "parked" ? "park" : "unpark";
+            out.push({ kind, amount: BigInt(v?.amount ?? 0), byGuardian: kind === "park" || !!v?.by_guardian, ...at });
+          }
+        }
+        const reached = Number(BigInt(page.cursor.split("-")[0] ?? "0") >> 32n);
+        if (!page.cursor || reached >= page.latestLedger || n >= AGENT_PAGES) break;
+        page = await withTimeout(this.server.getEvents({ cursor: page.cursor, filters, limit: 200 }), RPC_TIMEOUT_MS, "agent events read");
+      }
+      return out;
+    } catch (e) {
+      throw toPostdatedError("pool", e);
+    }
+  }
+
   // ---- cheque events, followed from a cursor ------------------------------
 
   /**
@@ -596,6 +635,8 @@ const topic = (name: string) => nativeToScVal(name, { type: "symbol" }).toXDR("b
 /** About a day of testnet ledgers (5 s each), clamped to the RPC's retention window. */
 const RECENT_WINDOW_LEDGERS = 17_280;
 const RECENT_PAGES = 12;
+/** The RPC scans about 10,000 ledgers a page, so its 7 days take 13. */
+const AGENT_PAGES = 20;
 
 export interface ChequeEvents {
   written: { id: bigint; /** Unix seconds. */ due: number }[];
