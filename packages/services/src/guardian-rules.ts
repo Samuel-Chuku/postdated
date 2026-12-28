@@ -1,4 +1,4 @@
-// The guardian's rules, as a pure function of what it read this loop. spec/postdated.md, "Guardian and keeper".
+// The guardian's rules, as a pure function of what it read this loop. spec/postdated.md, "Guardian agent and keeper".
 // The loop reads fresh state every time and acts at most once, so a repeat after a timeout sees the new state.
 
 /** 7-decimal USDC units. */

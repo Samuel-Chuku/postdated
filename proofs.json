@@ -77,7 +77,7 @@
     },
     {
       "id": "guardian-refuses",
-      "claim": "The pool refuses to put money into a Blend pool that is on ice, even when the guardian asks",
+      "claim": "The pool refuses to put money into a Blend pool that is on ice, even when the Guardian agent asks",
       "command": "cargo test -p postdated-acceptance parking_in_a_venue_that_is_on_ice_is_refused",
       "evidence": {
         "test": "parking_in_a_venue_that_is_on_ice_is_refused"
@@ -90,7 +90,7 @@
     },
     {
       "id": "guardian-exits",
-      "claim": "On testnet, the guardian pulled the pool's cash out of a Blend v2 pool (Blend's own contracts, deployed by us) within one ledger of it going on ice",
+      "claim": "On testnet, the Guardian agent pulled the pool's cash out of a Blend v2 pool (Blend's own contracts, deployed by us) within one ledger of it going on ice",
       "command": "just demo-guardian",
       "evidence": {
         "tx": "8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd"

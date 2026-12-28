@@ -22,6 +22,8 @@ A freelancer finishes December's work on the 1st and is told the invoice will be
 
 **Postdated fixes both.** The payer locks USDC on Stellar when they write the cheque, so the money is provably there and they can't take it back. The receiver waits for the date, or taps **Cash now** and is paid in seconds at about 7% a year. Savers fund those early payouts and earn the discount.
 
+**It isn't only an escrow.** An escrow holds money until a date; here the locked money is useful from day one. And an autonomous [Guardian agent](#the-guardian-agent) looks after the savers' spare cash: it lends it on Blend, checks Blend every few seconds, and pulls it back when Blend stops being active. The contracts limit what it can do, so even a stolen agent key can't touch a cheque.
+
 It can be that cheap because the money is already locked. Whoever buys the cheque early isn't betting on the client paying, only waiting for a date.
 
 <picture>
@@ -33,7 +35,7 @@ It can be that cheap because the money is already locked. Whoever buys the chequ
 
 > Testnet only. Test money only. The contracts are not audited.
 
-**Contents:** [Test it](#test-it) · [How it works](#how-it-works) · [What can't happen](#what-cant-happen) · [The app](#the-app) · [Proofs](#proofs) · [Deployments](#deployments) · [Architecture](#architecture) · [Build and run](#build-and-run) · [Limitations](#honest-limitations)
+**Contents:** [Test it](#test-it) · [How it works](#how-it-works) · [The Guardian agent](#the-guardian-agent) · [What can't happen](#what-cant-happen) · [The app](#the-app) · [Proofs](#proofs) · [Deployments](#deployments) · [Architecture](#architecture) · [Build and run](#build-and-run) · [Limitations](#honest-limitations)
 
 ## Test it
 
@@ -58,7 +60,7 @@ The page makes three throwaway testnet accounts in your tab (their keys never le
 | 5 | **Run the clock** | One day takes 4 seconds, so 30 days pass in two minutes |
 | 6 | **Settle the cheque** | The contract pays whoever holds it. Anyone can press this |
 | 7 | **The saver withdraws** | Their deposit, plus the discount the pool earned |
-| 8 | **Safety drill: what if Blend gets into trouble?** | You set off Blend's warning state. The guardian brings the savers' cash back, and the pool **refuses** to put more in |
+| 8 | **Safety drill: what if Blend gets into trouble?** | You set off Blend's warning state. The Guardian agent brings the savers' cash back, and the pool **refuses** to put more in |
 | 9 | **Ada withdraws to a bank** | 10 USDC through SDF's test anchor. Any test details will do, or skip it |
 
 <table>
@@ -121,7 +123,7 @@ That runs the spec's rules, written as tests before the contracts were. It needs
 | `pnpm install`, then `pnpm -r test` | The SDK, services and app, including the spec's price example, which the contract is tested against too | Node 22, pnpm |
 | `pnpm --filter @postdated/e2e test:testnet` | A whole cheque on testnet with fresh accounts: write, refused cancel, cash now, settle, withdraw | `pnpm install` |
 | `pnpm --filter @postdated/e2e test:anchor` | Cash now, then a bank withdrawal through SDF's test anchor | `pnpm install` |
-| `SERVICES_URL=https://api-postdated.hirving.dev just demo-guardian` | Puts our Blend pool on ice and times the guardian's exit | `pnpm install`, [just](https://github.com/casey/just) |
+| `SERVICES_URL=https://api-postdated.hirving.dev just demo-guardian` | Puts our Blend pool on ice and times the Guardian agent's exit | `pnpm install`, [just](https://github.com/casey/just) |
 
 None of these needs a key or an `.env` file. The last three use the public testnet, so a slow answer from it can fail a run; run it again. [Proofs](#proofs) lists the command for each single claim.
 
@@ -129,14 +131,14 @@ None of these needs a key or an `.env` file. The last three use the public testn
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-dark.png">
-  <img src="docs/images/flow.png" alt="Money flow. 1: Northwind writes a cheque and 2,000 USDC is locked in the cheque contract. 2: Ada sells it to the Cash now pool, which pays her 1,988.56 today. 3: on day 30 anyone can settle it and the contract pays whoever holds it. 4: savers deposit into the pool and withdraw with their gain. 5: the pool parks up to half its value, spare cash only, in a Blend v2 pool that a guardian watches." width="100%">
+  <img src="docs/images/flow.png" alt="Money flow. 1: Northwind writes a cheque and 2,000 USDC is locked in the cheque contract. 2: Ada sells it to the Cash now pool, which pays her 1,988.56 today. 3: on day 30 anyone can settle it and the contract pays whoever holds it. 4: savers deposit into the pool and withdraw with their gain. 5: the pool parks spare cash in a Blend v2 pool that the Guardian agent watches." width="100%">
 </picture>
 
 1. **Write.** Northwind Studio writes Ada a cheque for 2,000 USDC, due in 30 days. The money moves into the cheque contract at that moment.
 2. **Cash now, or wait.** Ada can wait for day 30, or sell the cheque to the pool today for **1,988.56**. The price is worked out on chain at 7% a year.
 3. **Settle.** On day 30 anyone can call `settle`. The contract pays 2,000 to whoever holds the cheque: Ada if she waited, the pool if she cashed it.
 4. **Save.** Savers own shares of the pool. Of the 11.44 discount they keep **10.30**, and 1.14 is the protocol fee. A held cheque gains value in a straight line until its date, so someone who joins late can't take gains made before them.
-5. **Park spare cash.** The pool may lend idle cash, never cheque money and never more than half its value, to a Blend v2 pool. A guardian watches that pool and pulls the cash out as soon as it stops being active. If the guardian is down, anyone can.
+5. **Park spare cash.** The pool may lend idle cash, never cheque money, to a Blend v2 pool, and its contract refuses a loan that would take the lent share past half the pool. The [Guardian agent](#the-guardian-agent) makes those loans and pulls the cash out when Blend stops being active. If the agent is down, anyone can.
 
 ### The life of a cheque
 
@@ -173,6 +175,28 @@ For 2,000 USDC due in 30 days at 700 basis points that is 1,988.56. The fee is a
 - **Anchors reach bank accounts** through SEP-24, so a freelancer paid by cheque can end up with money in the bank.
 - **Blend** gives the pool somewhere to lend idle cash, with a status the pool can read on chain before trusting it.
 
+## The Guardian agent
+
+<img src="docs/images/agent.png" alt="The Guardian agent on the landing page: a live heartbeat with one blip per check, and a replay of a real drill in which it brought the savers' cash back from Blend 5 seconds after Blend was put on ice." width="100%">
+
+An autonomous on-chain agent. Nobody presses a button for it: every few seconds it reads Blend and the pool, decides, and signs its own transaction if one is needed.
+
+| It sees | It does |
+|---|---|
+| Blend is active and the pool has more than 20% of its value in cash | Lends the spare part, up to the contract's limit |
+| Blend is on ice or frozen | Pulls everything back |
+| Over 95% of Blend's money is borrowed, three checks in a row | Pulls everything back, before it gets hard to leave |
+| The pool's cash falls under 10% of its value | Brings back enough to reach 20% |
+
+**It's an agent you don't have to trust.** Its rules are fixed and public ([guardian-rules.ts](packages/services/src/guardian-rules.ts)), with no AI model guessing with savers' money, and the pool contract limits it whatever it decides:
+
+- It can move cash only between the pool and that one Blend pool. There is no path to its own account.
+- It can't lend while Blend isn't active, or when that would take the lent share past half the pool.
+- It has no access to cheques. Their money is in another contract, which has no agent and no admin.
+- If it stops, cheques still pay, and anyone can pull the cash back once Blend isn't active.
+
+**See it work:** the [pool page](https://postdated-cyan.vercel.app/pool#agent) shows its heartbeat, every drill of the last 7 days with its transactions, and a button that puts our Blend pool on ice for real. In the drill we recorded, the cash was back one ledger later ([transaction](https://stellar.expert/explorer/testnet/tx/8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd)).
+
 ## What can't happen
 
 The product's promises, each enforced on chain:
@@ -182,14 +206,14 @@ The product's promises, each enforced on chain:
 | **The payer can't cancel** | There is no cancel. Only the holder can release a cheque back; a payer who tries gets `NotHolder` |
 | **Nobody can freeze or take cheque money** | The cheque contract has no admin, no pause and no upgrade path. USDC leaves only through `settle` or `release` |
 | **A cheque can't pay twice** | Open → Settled or Open → Released. Nothing leaves either state |
-| **A lending failure can't bounce a cheque** | Cheque money never leaves the cheque contract. Only the pool's spare cash is lent, capped at half |
-| **A stolen guardian key can't park cash in a frozen venue** | The pool itself reads the venue's status before every deposit |
+| **A lending failure can't bounce a cheque** | Cheque money never leaves the cheque contract. Only the pool's spare cash is lent, and no loan may take the lent share past half |
+| **A stolen agent key can't park cash in a frozen venue** | The pool itself reads the venue's status before every deposit |
 | **Late savers can't skim** | Held cheques are valued by straight-line accrual, not at cost |
 | **The pool can't grow too big to use** | Settling is capped per call and valuation uses running sums, so there are no unbounded loops |
 
 ## The app
 
-<img src="docs/images/pages.jpg" alt="The pool page with its cash, cheques by due date and guardian log; the list of recent cheques on testnet; and the try page on a phone." width="100%">
+<img src="docs/images/pages.jpg" alt="The pool page with its cash, cheques by due date and the agent's log; the list of recent cheques on testnet; and the try page on a phone." width="100%">
 
 | Page | What it shows |
 |---|---|
@@ -215,8 +239,8 @@ Every public claim, the command that checks it and the evidence. Generated from 
 | A cheque pays exactly once, to whoever holds it on the due date | `cargo test -p postdated-acceptance settle_pays_the_current_holder_exactly_once` | [the test](tests/acceptance/tests/cheque.rs#L108) |
 | Across 300 random actions, the cheque contract always holds exactly the sum of open cheques | `cargo test -p postdated-acceptance balance_equals_open_cheques` | [the test](tests/acceptance/tests/cheque.rs#L156) |
 | A saver who joins half-way through can't take the gain earned before they joined | `cargo test -p postdated-acceptance late_depositor_does_not_capture_earlier_accrual` | [the test](tests/acceptance/tests/pool.rs#L112) |
-| The pool refuses to put money into a Blend pool that is on ice, even when the guardian asks | `cargo test -p postdated-acceptance parking_in_a_venue_that_is_on_ice_is_refused` | [the test](tests/acceptance/tests/pool.rs#L147) |
-| On testnet, the guardian pulled the pool's cash out of a Blend v2 pool (Blend's own contracts, deployed by us) within one ledger of it going on ice | `just demo-guardian` | [tx 8e3afaf8…](https://stellar.expert/explorer/testnet/tx/8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd) |
+| The pool refuses to put money into a Blend pool that is on ice, even when the Guardian agent asks | `cargo test -p postdated-acceptance parking_in_a_venue_that_is_on_ice_is_refused` | [the test](tests/acceptance/tests/pool.rs#L147) |
+| On testnet, the Guardian agent pulled the pool's cash out of a Blend v2 pool (Blend's own contracts, deployed by us) within one ledger of it going on ice | `just demo-guardian` | [tx 8e3afaf8…](https://stellar.expert/explorer/testnet/tx/8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd) |
 | Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24) | `pnpm --filter @postdated/e2e test:anchor` | [tx cacb8904…](https://stellar.expert/explorer/testnet/tx/cacb89047a7cb58dc2c52c5671e531205f001ebf00a06b6e26b247b9a16e77c4) · [docs/bank-trace.json](docs/bank-trace.json) |
 | The whole life of a cheque runs on testnet: write, refused cancel, cash now, settle, saver withdraws | `pnpm --filter @postdated/e2e test:testnet` | [docs/demo-trace.json](docs/demo-trace.json) |
 | 224 contract tests: what must work, and what must be refused | `cargo test --workspace -- --list \| grep -c ': test'` | [contracts](contracts) |
@@ -253,7 +277,7 @@ flowchart LR
         Pool <-->|spare cash| Blend
     end
     subgraph Services["Services (one container)"]
-        Guardian
+        Guardian["Guardian agent"]
         House["House bot"]
         Admin["Demo admin<br/>rate limited"]
     end
@@ -266,7 +290,7 @@ flowchart LR
     House --> Cheque & Pool
 ```
 
-The services are optional. If they are down, cheques still settle, because anyone can call `settle`; only the guardian's parking, the automatic settling, the house bot and the "put on ice" button stop.
+The services are optional. If they are down, cheques still settle, because anyone can call `settle`; only the Guardian agent's lending, the automatic settling, the house bot and the "put on ice" button stop.
 
 | Part | Path | What it does |
 |---|---|---|
@@ -277,7 +301,7 @@ The services are optional. If they are down, cheques still settle, because anyon
 | Acceptance tests | [tests/acceptance](tests/acceptance) | The spec's rules as tests, written before the contracts |
 | SDK | [packages/sdk](packages/sdk) | Typed errors, pricing, quotes, recent cheques from events, the demo accounts |
 | Bindings | [packages/bindings](packages/bindings) | Generated from the contracts' wasm; a check fails if they drift |
-| Services | [packages/services](packages/services) | The guardian, the keeper that settles due cheques, the house bot and the demo admin |
+| Services | [packages/services](packages/services) | The Guardian agent, the keeper that settles due cheques, the house bot and the demo admin |
 | App | [apps/try](apps/try) | The landing page, the try page and the app pages |
 | End to end | [tests/e2e](tests/e2e) | The testnet runs listed under [Run the tests](#3-run-the-tests) |
 
@@ -307,10 +331,11 @@ Copy `.env.example` to `.env`, fill in the keys, and run `just services`.
 
 ## Honest limitations
 
-- **Testnet only, not audited.** Tests and mutation testing are not an audit. Mainnet would need one, and real keys behind the pool's admin and guardian roles (today they are single testnet keys).
+- **Testnet only, not audited.** Tests and mutation testing are not an audit. Mainnet would need one, and real keys behind the pool's admin and Guardian agent roles (today they are single testnet keys).
 - **The Blend pool is our own deployment.** It runs Blend v2's published pool contract, unmodified (its wasm hash under [Deployments](#deployments) is `lendingPoolV2` in [Blend's own list](https://github.com/blend-capital/blend-utils/blob/main/testnet.contracts.json)), created through a pool factory and backstop we also deployed from Blend's published wasm. We run it ourselves because the demo has to put it on ice on demand, which only a pool's admin can do, and because activating a pool on Blend's official testnet deployment needs more test BLND than its faucet gives. Its backstop deposit is a test token we issued. Nobody borrows from it, so the parked cash earns no interest today.
+- **The half limit applies when money is lent.** If savers withdraw afterwards, the lent share of what's left can rise above half until cheques settle or the agent next pulls cash back.
 - **The demo clock.** On testnet one day is 4 seconds, so a 30-day cheque settles in two minutes. Each contract takes the day length at deploy (86,400 on mainnet), and prices are identical at either value.
 - **The bank is a test bank.** The last step runs a real SEP-24 withdrawal against SDF's test anchor, which takes at most 10 USDC at a time and pays no real bank. A live product would need an agreement with a licensed anchor.
 - **The keeper is a convenience.** It settles every cheque about a minute after its due date, so visitors still get to press **Settle cheque** themselves. It holds no special right: `settle` is open to anyone and always pays the holder.
 - **The tap is restocked by hand.** New accounts get test USDC from our tap, which we refill from testnet liquidity.
-- **One borrower.** Blend's lending on Stellar today is concentrated: on 20 Dec 2026 one account owed 95% of all Blend debt ([our numbers](docs/research/blend-2026-12-20.md)). That is why the pool lends only spare cash, caps it at half, and leaves as soon as a venue stops being active.
+- **One borrower.** Blend's lending on Stellar today is concentrated: on 20 Dec 2026 one account owed 95% of all Blend debt ([our numbers](docs/research/blend-2026-12-20.md)). That is why the pool lends only spare cash, refuses loans that would pass half its value, and leaves as soon as a venue stops being active.
