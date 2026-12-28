@@ -485,9 +485,7 @@ export const fr: Messages = {
       facts: {
         payer: "Payeur",
         holder: "Porteur",
-        due: "Échéance",
         write: "Émis dans",
-        contract: "Contrat",
       },
       sentence: {
         open: "Ouvert jusqu'au jour {due}. Le porteur peut l'encaisser maintenant ou attendre ; tout le monde peut le régler à partir du jour {due}.",

@@ -485,9 +485,7 @@ export const es: Messages = {
       facts: {
         payer: "Pagador",
         holder: "Titular",
-        due: "Vence",
         write: "Escrito en",
-        contract: "Contrato",
       },
       sentence: {
         open: "Abierto hasta el día {due}. El titular puede cobrarlo ya o esperar; cualquiera puede liquidarlo desde el día {due}.",

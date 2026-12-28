@@ -43,7 +43,7 @@
 
 /* Drawer */
 .pd-drawer {
-  position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: var(--pd-5); width: 460px; min-height: calc(100vh - 64px);
+  position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: var(--pd-5); width: var(--pd-panel, 460px); min-height: calc(100vh - 64px);
   padding: 28px; background: var(--pd-surface); border-left: var(--pd-hair); box-shadow: -24px 0 48px -36px rgba(0, 0, 0, 0.25);
 }
 .pd-drawer__close { display: none; }

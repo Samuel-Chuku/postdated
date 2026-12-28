@@ -485,9 +485,7 @@ export const en = {
       facts: {
         payer: "Payer",
         holder: "Holder",
-        due: "Due",
         write: "Written in",
-        contract: "Contract",
       },
       sentence: {
         open: "Open until day {due}. The holder can cash it now or wait; anyone can settle it from day {due}.",

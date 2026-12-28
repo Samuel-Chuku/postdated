@@ -8,12 +8,14 @@
 .pd-pay__list { margin: 0; padding: 0; list-style: none; }
 .pd-pay__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--pd-4); padding: 10px 0; border-bottom: var(--pd-hair); font-size: 15px; line-height: 20px; }
 .pd-pay__what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* One cheque's payments: one line each where it fits. */
+.pd-pay__row.is-line .pd-pay__what { flex: 1; flex-flow: row wrap; justify-content: space-between; gap: 2px var(--pd-3); }
 .pd-pay__sub { display: flex; flex-wrap: wrap; gap: 2px var(--pd-3); font-size: 13px; color: var(--pd-ink-3); }
 .pd-pay__sub > a:not([class]) { color: var(--pd-accent-text); text-underline-offset: 3px; }
-.pd-chq__facts { margin: 0; }
-.pd-chq__fact { display: flex; justify-content: space-between; align-items: center; gap: var(--pd-4); min-height: 40px; border-bottom: var(--pd-hair); }
+.pd-chq__facts { display: flex; flex-wrap: wrap; gap: var(--pd-2) var(--pd-6); margin: 0; }
+.pd-chq__fact { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: var(--pd-3); }
 .pd-chq__fact dt { font-size: 15px; color: var(--pd-ink-2); }
-.pd-chq__fact dd { display: flex; flex-direction: column; align-items: flex-end; margin: 0; padding: 4px 0; }
+.pd-chq__fact dd { display: flex; flex-direction: column; align-items: flex-end; margin: 0; }
 .pd-chq__factnote { font-size: 12px; line-height: 16px; color: var(--pd-ink-3); }
 .pd-chq__sentence { font-size: 15px; line-height: 22px; color: var(--pd-ink); }
 .pd-chq__note, .pd-chq__reading { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }

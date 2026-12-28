@@ -195,8 +195,6 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
       <dl className="pd-chq__facts">
         <Fact label={t("cheques.drawer.facts.payer")} value={<Id value={ch.payer} kind="account" />} />
         <Fact label={t("cheques.drawer.facts.holder")} value={<Id value={ch.holder} kind={ch.holder.startsWith("C") ? "contract" : "account"} />} note={names(ch.holder) === shortId(ch.holder) ? undefined : names(ch.holder)} />
-        {due !== undefined && <Fact label={t("cheques.drawer.facts.due")} value={t("shell.day", { n: due })} note={t("cheque.demo")} />}
-        <Fact label={t("cheques.drawer.facts.contract")} value={<Id value={net.contracts.cheque} kind="contract" />} />
       </dl>
       {history && !row.writeTx && <p className="pd-chq__note">{t("cheques.drawer.older")}</p>}
     </div>

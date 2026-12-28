@@ -32,6 +32,8 @@
   .pd-appbar__switch { display: none; }
   .pd-appbar__phone { display: flex; position: relative; z-index: 10; padding: var(--pd-3) 48px 0; }
   .pd-appbar__phone .pd-appnav { display: none; }
+  /* Only the switch goes here: no empty strip on pages without one. */
+  .pd-appbar__phone:not(:has(.pd-roles)) { display: none; }
   .pd-appbar__phone .pd-roles { background: var(--pd-field); }
 }
 @media (max-width: 1099px) {

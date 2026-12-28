@@ -36,7 +36,7 @@ export function Payments({ list, names, numbered }: { list: Payment[]; names: (a
       ) : (
         <ol className="pd-pay__list">
           {list.map((p) => (
-            <li key={p.key} className="pd-pay__row">
+            <li key={p.key} className={`pd-pay__row${numbered ? "" : " is-line"}`}>
               <span className="pd-pay__what">
                 {t(`cheques.payments.${p.kind}`, { name: names(p.who) })}
                 <span className="pd-pay__sub">

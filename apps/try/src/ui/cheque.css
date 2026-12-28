@@ -131,6 +131,12 @@
   .pd-cheque__micrids > [aria-hidden="true"] { display: none; }
 }
 
+/* The wide side panel: compact, but with room for the amount and the signature beside their lines. */
+@container (min-width: 440px) and (max-width: 559px) {
+  .pd-cheque__payee { grid-template-columns: minmax(0, 1fr) minmax(200px, max-content); gap: var(--pd-4); }
+  .pd-cheque__foot { grid-template-columns: minmax(0, 1fr) 200px; gap: var(--pd-4); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pd-cheque__stub, .pd-cheque__face, .pd-cheque__box, .pd-cheque__state, .pd-cheque__guilloche path { transition: none; }
 }

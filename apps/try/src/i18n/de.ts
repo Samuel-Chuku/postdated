@@ -485,9 +485,7 @@ export const de: Messages = {
       facts: {
         payer: "Zahler",
         holder: "Inhaber",
-        due: "Fällig",
         write: "Ausgestellt in",
-        contract: "Vertrag",
       },
       sentence: {
         open: "Offen bis Tag {due}. Der Inhaber kann ihn jetzt einlösen oder warten; ab Tag {due} kann ihn jeder begleichen.",

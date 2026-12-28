@@ -1,7 +1,9 @@
 /* S1 app pages: a main column beside the drawer. */
-.pd-app { min-height: 100vh; }
+/* The side panel: 460 px, and 15% more where the main column can spare it. */
+.pd-app { --pd-panel: 460px; min-height: 100vh; }
+@media (min-width: 1280px) { .pd-app { --pd-panel: 530px; } }
 .pd-app p { margin: 0; }
-.pd-app__layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 460px; align-items: start; }
+.pd-app__layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--pd-panel); align-items: start; }
 .pd-app__layout.is-wide { grid-template-columns: minmax(0, 1fr); }
 .pd-app__main { display: flex; flex-direction: column; gap: var(--pd-6); width: 100%; max-width: calc(820px + 96px); margin: 0 auto; padding: 40px 48px 96px; }
 .pd-app__main.is-wide { max-width: calc(1120px + 96px); }
