@@ -405,6 +405,7 @@ export const es: Messages = {
     meta: "Cheques · Postdated",
     title: "Tus cheques",
     recent: "Cheques recientes en testnet",
+    getPaid: "Cobrar de Northwind",
     tabs: {
       open: "Abiertos",
       paid: "Pagados",
@@ -616,7 +617,11 @@ export const es: Messages = {
   write: {
     title: "Escribir un cheque",
     lede: "Bloquea USDC para alguien, pagadero en una fecha. Una vez escrito no puedes recuperarlo; solo el titular puede devolverlo.",
-    anon: "Para escribir un cheque hace falta una cuenta pagadora con USDC de prueba. Haz primero la historia completa: crea una en esta pestaña. Luego vuelve y escribe los que quieras.",
+    anon: "Escribir un cheque necesita un pagador con USDC de prueba. Crea las cuentas de demostración y Northwind podrá escribir uno, o conecta tu propia billetera.",
+    receiveTitle: "¿Quieres recibir un cheque?",
+    receive: "Crea las cuentas de demostración y Northwind podrá escribir uno a tu billetera. Después puedes cobrarlo ya o esperar a su fecha.",
+    setUp: "Crear cuentas de demostración",
+    setUpFailed: "La testnet no terminó la preparación. Inténtalo de nuevo: continúa donde se detuvo.",
     payee: "Páguese a",
     toAda: "Ada",
     toOther: "Otra cuenta",
@@ -645,6 +650,7 @@ export const es: Messages = {
       address: "Eso no es un id de cuenta de Stellar. Empieza por G y tiene 56 caracteres.",
       self: "Es la propia cuenta de Northwind. Un cheque es para otra persona.",
       trust: "Esa cuenta aún no puede tener USDC: no tiene línea de confianza de USDC o no existe. Su cheque no podría pagarse en la fecha.",
+      wallet: "Tu billetera aún no puede tener USDC. Prepárala primero arriba.",
     },
     error: {
       InvalidAmount: "El contrato rechazó el importe. Introduce al menos 1,00 USDC.",

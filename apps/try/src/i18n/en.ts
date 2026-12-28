@@ -405,6 +405,7 @@ export const en = {
     meta: "Cheques · Postdated",
     title: "Your cheques",
     recent: "Recent cheques on testnet",
+    getPaid: "Get paid by Northwind",
     tabs: {
       open: "Open",
       paid: "Paid",
@@ -616,7 +617,11 @@ export const en = {
   write: {
     title: "Write a cheque",
     lede: "Lock USDC for someone, payable on a date. Once it's written you can't take it back; only the holder can return it.",
-    anon: "Writing a cheque needs a payer account with test USDC. Run the whole story first: it makes one for you in this tab. Then come back and write as many as you like.",
+    anon: "Writing a cheque needs a payer with test USDC. Set up the demo accounts and Northwind can write one, or connect your own wallet.",
+    receiveTitle: "Want to receive a cheque?",
+    receive: "Set up the demo accounts and Northwind can write one to your wallet. Then you can cash it now or wait for its date.",
+    setUp: "Set up demo accounts",
+    setUpFailed: "Testnet didn't finish the setup. Try again: it carries on where it stopped.",
     payee: "Pay to",
     toAda: "Ada",
     toOther: "Another account",
@@ -645,6 +650,7 @@ export const en = {
       address: "That isn't a Stellar account id. It starts with G and has 56 characters.",
       self: "That's Northwind's own account. A cheque goes to someone else.",
       trust: "That account can't hold USDC yet: it has no USDC trustline, or doesn't exist. Its cheque couldn't be paid on the date.",
+      wallet: "Your wallet can't hold USDC yet. Press Set up wallet above first.",
     },
     error: {
       InvalidAmount: "The contract refused the amount. Enter at least 1.00 USDC.",

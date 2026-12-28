@@ -15,3 +15,4 @@
 .pd-chq__confirm { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
 @media (max-width: 1023px) {
     }
+.pd-chq__start { display: flex; flex-wrap: wrap; gap: var(--pd-3); }

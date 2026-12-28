@@ -405,6 +405,7 @@ export const fr: Messages = {
     meta: "Chèques · Postdated",
     title: "Vos chèques",
     recent: "Chèques récents sur testnet",
+    getPaid: "Être payé par Northwind",
     tabs: {
       open: "Ouverts",
       paid: "Payés",
@@ -616,7 +617,11 @@ export const fr: Messages = {
   write: {
     title: "Écrire un chèque",
     lede: "Bloquez des USDC pour quelqu'un, payables à une date. Une fois écrit, vous ne pouvez pas le reprendre ; seul le porteur peut le rendre.",
-    anon: "Écrire un chèque demande un compte payeur avec des USDC de test. Jouez d'abord toute l'histoire : elle en crée un dans cet onglet. Revenez ensuite en écrire autant que vous voulez.",
+    anon: "Émettre un chèque demande un payeur avec des USDC de test. Créez les comptes de démonstration et Northwind pourra en émettre un, ou connectez votre propre portefeuille.",
+    receiveTitle: "Envie de recevoir un chèque ?",
+    receive: "Créez les comptes de démonstration et Northwind pourra en émettre un à votre portefeuille. Vous pourrez ensuite l'encaisser maintenant ou attendre sa date.",
+    setUp: "Créer les comptes de démo",
+    setUpFailed: "Le testnet n'a pas terminé la préparation. Réessayez : elle reprend là où elle s'est arrêtée.",
     payee: "Payez à",
     toAda: "Ada",
     toOther: "Un autre compte",
@@ -645,6 +650,7 @@ export const fr: Messages = {
       address: "Ce n'est pas un identifiant de compte Stellar. Il commence par G et compte 56 caractères.",
       self: "C'est le compte de Northwind lui-même. Un chèque va à quelqu'un d'autre.",
       trust: "Ce compte ne peut pas encore détenir d'USDC : il n'a pas de ligne de confiance USDC, ou n'existe pas. Son chèque ne pourrait pas être payé à la date.",
+      wallet: "Votre portefeuille ne peut pas encore détenir d'USDC. Préparez-le d'abord ci-dessus.",
     },
     error: {
       InvalidAmount: "Le contrat a refusé le montant. Saisissez au moins 1,00 USDC.",

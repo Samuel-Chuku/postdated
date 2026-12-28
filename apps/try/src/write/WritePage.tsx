@@ -1,7 +1,7 @@
 // /write (S1): write a cheque to anyone. The form is the main column; the drawer shows the cheque as a live
 // Draft, then Pending, then Locked, and finally its permanent link. Signed by the connected wallet or this tab's payer key.
 import { useEffect, useMemo, useState } from "react";
-import { DemoAccounts, PostdatedError, isAccountId, type Signer } from "@postdated/sdk";
+import { DemoAccounts, PostdatedError, isAccountId, type SetupStep, type Signer } from "@postdated/sdk";
 import { AppFrame } from "../app/AppFrame.tsx";
 import { walletError } from "../app/WalletStrip.tsx";
 import { Button } from "../ui/Button.tsx";
@@ -12,6 +12,7 @@ import { Notice } from "../ui/Notice.tsx";
 import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
 import { useI18n, type Key } from "../i18n/index.tsx";
+import { payerReady, setUpDemo } from "../lib/demo-setup.ts";
 import { net, pd } from "../lib/net.ts";
 import { loadSession, saveSession } from "../lib/session.ts";
 import { useWallet, walletMoved } from "../lib/wallet.ts";
@@ -20,6 +21,10 @@ import "./write.css";
 const USDC = 10_000_000n;
 const DAYS = [7, 14, 30, 60, 90];
 const MEMO_MAX = 64;
+/** /write?from=northwind: the form filled in as Northwind paying the visitor. */
+const fromNorthwind = () => new URLSearchParams(location.search).get("from") === "northwind";
+/** What Northwind pays then, and how long that leaves to try Cash now. */
+const GIFT = { units: 250n * USDC, days: 90 };
 
 type Phase = { at: "form" } | { at: "pending" } | { at: "done"; id: string; hash: string } | { at: "failed"; name?: string; message: string };
 
@@ -31,23 +36,23 @@ export function WritePage() {
     document.title = `${t("write.title")} · Postdated`;
   }, [t]);
 
-  const session = useMemo(() => loadSession(), []);
-  const demo = useMemo(() => (session.secrets ? new DemoAccounts(pd, session.secrets) : undefined), [session.secrets]);
+  const [session, setSession] = useState(loadSession);
+  const demo = useMemo(() => (session.secrets && payerReady(session) ? new DemoAccounts(pd, session.secrets) : undefined), [session]);
   const ada = demo?.address("receiver");
   const { wallet, rev } = useWallet();
 
   // Who pays: the wallet when one is connected, else this tab's Northwind. With both, the visitor picks.
-  const [fromPick, setFrom] = useState<"wallet" | "demo" | undefined>();
+  const [fromPick, setFrom] = useState<"wallet" | "demo" | undefined>(() => (fromNorthwind() ? "demo" : undefined));
   const from = !wallet ? "demo" : !demo ? "wallet" : (fromPick ?? "wallet");
   const byWallet = from === "wallet";
   const signer: Signer | undefined = byWallet ? wallet?.signer : demo?.keys.payer;
   const payer = signer?.publicKey();
   const payees = [...(demo ? (["ada"] as const) : []), ...(wallet && !byWallet ? (["wallet"] as const) : []), "other" as const];
-  const [toPick, setTo] = useState<"ada" | "wallet" | "other" | undefined>();
+  const [toPick, setTo] = useState<"ada" | "wallet" | "other" | undefined>(() => (fromNorthwind() ? "wallet" : undefined));
   const to = toPick && payees.some((k) => k === toPick) ? toPick : payees[0];
   const [other, setOther] = useState("");
-  const [amountText, setAmountText] = useState("");
-  const [days, setDays] = useState<number>(30);
+  const [amountText, setAmountText] = useState(() => (fromNorthwind() ? fig(GIFT.units) : ""));
+  const [days, setDays] = useState<number>(() => (fromNorthwind() ? GIFT.days : 30));
   const [memo, setMemo] = useState("");
   const [phase, setPhase] = useState<Phase>({ at: "form" });
 
@@ -67,16 +72,17 @@ export function WritePage() {
   const otherId = other.trim();
   const otherValid = isAccountId(otherId);
   const [trust, setTrust] = useState<{ id: string; ok: boolean } | undefined>();
+  const toCheck = to === "wallet" ? wallet?.address : to === "other" && otherValid ? otherId : undefined;
   useEffect(() => {
-    if (to !== "other" || !otherValid) return;
+    if (!toCheck) return;
     let live = true;
-    pd.canReceiveUsdc(otherId)
-      .then((ok) => live && setTrust({ id: otherId, ok }))
+    pd.canReceiveUsdc(toCheck)
+      .then((ok) => live && setTrust({ id: toCheck, ok }))
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [to, otherId, otherValid]);
+  }, [toCheck, rev]);
 
   const payee = to === "ada" ? ada : to === "wallet" ? wallet?.address : otherValid ? otherId : undefined;
   const units = parseMoney(amountText);
@@ -84,8 +90,32 @@ export function WritePage() {
     amountText === "" ? undefined : units === undefined || units < USDC ? t("write.problem.min") : balance !== undefined && units > balance ? t(byWallet ? "wallet.tooMuch" : "write.problem.balance", { amount: fig(balance) }) : undefined;
   const otherProblem =
     to !== "other" || otherId === "" ? undefined : !otherValid ? t("write.problem.address") : otherId === payer ? t(byWallet ? "wallet.self" : "write.problem.self") : trust?.id === otherId && !trust.ok ? t("write.problem.trust") : undefined;
+  const walletProblem = to === "wallet" && trust?.id === wallet?.address && !trust?.ok ? t("write.problem.wallet") : undefined;
   const memoChars = [...memo].length;
-  const ready = !!signer && !!payee && !otherProblem && !!units && !amountProblem && memoChars <= MEMO_MAX && phase.at !== "pending";
+  const ready = !!signer && !!payee && !otherProblem && !walletProblem && !!units && !amountProblem && memoChars <= MEMO_MAX && phase.at !== "pending";
+
+  // No Northwind in this tab yet: make the demo accounts here, then fill the form in as Northwind paying the visitor.
+  const [setup, setSetup] = useState<{ step?: SetupStep; failed?: boolean }>({});
+  const setUp = async () => {
+    setSetup({ step: "fund" });
+    try {
+      const s = await setUpDemo((step) => setSetup({ step }));
+      setSession(s);
+      setFrom("demo");
+      setTo("wallet");
+      setAmountText((a) => a || fig(GIFT.units));
+      setDays(GIFT.days);
+      setSetup({});
+    } catch {
+      setSetup({ failed: true });
+    }
+  };
+  const setUpButton = (
+    <Button size={wallet ? "md" : "lg"} busy={!!setup.step} busyLabel={t("steps.accounts.busy")} onClick={() => void setUp()}>
+      {t("write.setUp")}
+    </Button>
+  );
+  const setUpFailed = setup.failed && <Notice kind="failed" title={t("notice.failed")}>{t("write.setUpFailed")}</Notice>;
 
   const submit = async () => {
     if (!signer || !payee || !units) return;
@@ -171,9 +201,13 @@ export function WritePage() {
       {!signer ? (
         <div className="pd-write__anon">
           <p>{t("write.anon")}</p>
-          <Button href="/try" arrow>
-            {t("app.run")}
-          </Button>
+          {setUpFailed}
+          <div className="pd-write__actions">
+            {setUpButton}
+            <Button kind="outline" href="/try" arrow>
+              {t("app.run")}
+            </Button>
+          </div>
         </div>
       ) : (
         <form
@@ -183,6 +217,14 @@ export function WritePage() {
             if (ready) void submit();
           }}
         >
+          {!demo && phase.at === "form" && (
+            <>
+              <Notice kind="info" title={t("write.receiveTitle")} action={setUpButton}>
+                {t("write.receive")}
+              </Notice>
+              {setUpFailed}
+            </>
+          )}
           {demo && wallet && (
             <fieldset className="pd-write__payee" disabled={phase.at === "pending"}>
               <legend className="pd-input__label">{t("wallet.from")}</legend>
@@ -209,7 +251,7 @@ export function WritePage() {
             {to === "other" ? (
               <TextField label={t("write.address")} value={other} onChange={setOther} placeholder="G…" mono problem={otherProblem} help={t("write.addressHelp")} />
             ) : (
-              <span className="pd-input__help">{t(to === "wallet" ? "wallet.payeeHelp" : "write.adaHelp")}</span>
+              <span className={`pd-input__help${walletProblem ? " is-problem" : ""}`}>{walletProblem ?? t(to === "wallet" ? "wallet.payeeHelp" : "write.adaHelp")}</span>
             )}
           </fieldset>
           <AmountField

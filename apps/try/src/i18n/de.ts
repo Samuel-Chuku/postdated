@@ -405,6 +405,7 @@ export const de: Messages = {
     meta: "Schecks · Postdated",
     title: "Ihre Schecks",
     recent: "Aktuelle Schecks im Testnet",
+    getPaid: "Von Northwind bezahlt werden",
     tabs: {
       open: "Offen",
       paid: "Bezahlt",
@@ -616,7 +617,11 @@ export const de: Messages = {
   write: {
     title: "Scheck ausstellen",
     lede: "Sperren Sie USDC für jemanden, zahlbar an einem Datum. Einmal ausgestellt, können Sie ihn nicht zurücknehmen; nur der Inhaber kann ihn zurückgeben.",
-    anon: "Zum Ausstellen brauchen Sie ein Zahlerkonto mit Test-USDC. Spielen Sie zuerst die ganze Geschichte durch: Sie legt eines in diesem Tab an. Danach können Sie so viele ausstellen, wie Sie wollen.",
+    anon: "Einen Scheck auszustellen braucht einen Zahler mit Test-USDC. Legen Sie die Demo-Konten an, dann kann Northwind einen ausstellen, oder verbinden Sie Ihre eigene Wallet.",
+    receiveTitle: "Möchten Sie einen Scheck erhalten?",
+    receive: "Legen Sie die Demo-Konten an, dann kann Northwind einen auf Ihre Wallet ausstellen. Danach lösen Sie ihn jetzt ein oder warten auf sein Datum.",
+    setUp: "Demo-Konten anlegen",
+    setUpFailed: "Das Testnet hat die Einrichtung nicht abgeschlossen. Versuchen Sie es erneut: Es geht dort weiter, wo es aufgehört hat.",
     payee: "Zahlbar an",
     toAda: "Ada",
     toOther: "Anderes Konto",
@@ -645,6 +650,7 @@ export const de: Messages = {
       address: "Das ist keine Stellar-Konto-Id. Sie beginnt mit G und hat 56 Zeichen.",
       self: "Das ist Northwinds eigenes Konto. Ein Scheck geht an jemand anderen.",
       trust: "Dieses Konto kann noch keine USDC halten: Es hat keine USDC-Trustline oder existiert nicht. Sein Scheck könnte am Datum nicht bezahlt werden.",
+      wallet: "Ihre Wallet kann noch kein USDC halten. Richten Sie sie zuerst oben ein.",
     },
     error: {
       InvalidAmount: "Der Vertrag hat den Betrag abgelehnt. Geben Sie mindestens 1,00 USDC ein.",

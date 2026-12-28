@@ -25,6 +25,7 @@ import { useChainNow } from "../lib/hooks.ts";
 import { formLasts } from "../lib/anchor-form.ts";
 import { changeVenue, restoreAt as readRestoreAt } from "../lib/services.ts";
 import { useVenue } from "../lib/useVenue.ts";
+import { withSetupStep } from "../lib/demo-setup.ts";
 import { net, pd } from "../lib/net.ts";
 import { clearSession, loadSession, saveSession, type Session, type SessionReceipt } from "../lib/session.ts";
 
@@ -135,12 +136,7 @@ export function useTry(memo: string) {
     const onEvent = (e: SetupEvent) => {
       setSetup((prev) => ({ ...prev, [e.step]: { state: e.state, hash: e.hash, error: e.error?.message, network: e.error?.kind === "network" } }));
       if (e.state === "done") {
-        update((s) => ({
-          ...s,
-          secrets,
-          progress: { ...s.progress, [e.step]: { hash: e.hash ?? "", amount: e.amount?.toString() } },
-          receipts: e.hash ? [...(s.receipts ?? []), { kind: e.step, hash: e.hash, at: Date.now(), amount: e.amount?.toString() }] : s.receipts,
-        }));
+        update((s) => withSetupStep(s, secrets, e));
         refresh();
       }
     };

@@ -180,6 +180,16 @@ export function ChequesPage() {
     >
       <LiveLine live={synced && !!c.recent} text={c.recent ? t("app.live", { s: ds }) : t("app.reading")} />
       <StatSentence text={stat.text} figures={stat.figures} reading={t("cheques.stat.reading")} />
+      {c.wallet && (
+        <div className="pd-chq__start">
+          <Button size="md" href="/write?from=northwind" arrow>
+            {t("cheques.getPaid")}
+          </Button>
+          <Button kind="outline" size="md" href="/write" arrow>
+            {t("write.title")}
+          </Button>
+        </div>
+      )}
       <ChequeList
         title={me ? t("cheques.title") : t("cheques.recent")}
         tabs={[
