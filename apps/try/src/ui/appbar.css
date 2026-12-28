@@ -28,7 +28,7 @@
 .pd-stat__fig.is-locked { color: var(--pd-lock); }
 
 /* Too narrow for the switch and the nav side by side: the switch moves under the bar first. */
-@media (min-width: 1024px) and (max-width: 1319px) {
+@media (min-width: 1024px) and (max-width: 1599px) {
   .pd-appbar__switch { display: none; }
   .pd-appbar__phone { display: flex; position: relative; z-index: 10; padding: var(--pd-3) 48px 0; }
   .pd-appbar__phone .pd-appnav { display: none; }
@@ -40,6 +40,9 @@
   .pd-appbar__phone .pd-appnav { gap: var(--pd-4); }
   .pd-appbar__phone .pd-roles { background: var(--pd-field); }
 }
+/* No room for both buttons: Connect wallet stays, the pages link to the story themselves. */
+@media (max-width: 1239px) { .pd-appbar__right:has(.pd-appbar__wallet) .pd-appbar__run { display: none; } }
+@media (max-width: 359px) { .pd-appbar__env { padding: 5px 6px; font-size: 10px; } }
 @media (max-width: 719px) {
   .pd-appbar { gap: var(--pd-3); padding: 0 var(--pd-gutter); }
   .pd-appbar__right .pd-btn-wrap, .pd-appbar__right .pd-lang { display: none; }

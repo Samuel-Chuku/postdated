@@ -18,7 +18,8 @@ import { useUiText } from "../ui/text.tsx";
 import { useI18n, type Key } from "../i18n/index.tsx";
 import { useChainNow } from "../lib/hooks.ts";
 import { net } from "../lib/net.ts";
-import { usePool, type Move } from "./usePool.ts";
+import { walletError } from "../app/WalletStrip.tsx";
+import { CENT, usePool, type Move } from "./usePool.ts";
 import "./pool-page.css";
 
 const USDC = 10_000_000n;
@@ -51,14 +52,14 @@ export function PoolPage() {
 
   const hasShares = !!p.position && p.position.shares > 0n;
   const deposited = p.position && p.position.shares === 0n ? 0n : p.deposited;
-  const gain = p.position ? (p.position.value > deposited ? p.position.value - deposited : 0n) : undefined;
+  const gain = p.position && deposited !== undefined ? (p.position.value > deposited ? p.position.value - deposited : 0n) : undefined;
 
   // ---- the stat sentence ---------------------------------------------------------------------------
   let stat: { text?: string; figures: Record<string, { units: bigint; lock?: boolean } | string> } = { figures: {} };
   if (v && inCheques !== undefined) {
     const base = { cash: { units: v.cash }, inCheques: { units: inCheques, lock: allLinked } };
     stat =
-      p.demo && gain !== undefined && hasShares
+      p.saver && gain !== undefined && hasShares
         ? { text: t("poolPage.stat.saver"), figures: { ...base, gain: { units: gain } } }
         : { text: t("cheques.stat.saver"), figures: base };
   }
@@ -142,12 +143,12 @@ export function PoolPage() {
 }
 
 /** The drawer: the saver's position and its two moves; without a session, what saving is. */
-function SaverDrawer({ p, deposited, gain, fig }: { p: ReturnType<typeof usePool>; deposited: bigint; gain?: bigint; fig: (u: bigint) => string }) {
+function SaverDrawer({ p, deposited, gain, fig }: { p: ReturnType<typeof usePool>; deposited?: bigint; gain?: bigint; fig: (u: bigint) => string }) {
   const { t, parseMoney } = useI18n();
   const [inText, setInText] = useState("");
   const [outText, setOutText] = useState("");
 
-  if (!p.demo) {
+  if (!p.saver) {
     return (
       <div className="pd-poolpage__drawer">
         <h2 className="pd-poolpage__dtitle">{t("poolPage.drawer.title")}</h2>
@@ -163,9 +164,9 @@ function SaverDrawer({ p, deposited, gain, fig }: { p: ReturnType<typeof usePool
   const inUnits = parseMoney(inText);
   const outUnits = parseMoney(outText);
   const inProblem =
-    inText === "" ? undefined : inUnits === undefined || inUnits < USDC ? t("poolPage.drawer.min") : p.balance !== undefined && inUnits > p.balance ? t("poolPage.drawer.tooMuch", { amount: fig(p.balance) }) : undefined;
+    inText === "" ? undefined : inUnits === undefined || inUnits < USDC ? t("poolPage.drawer.min") : p.balance !== undefined && inUnits > p.balance ? t(p.wallet ? "wallet.tooMuch" : "poolPage.drawer.tooMuch", { amount: fig(p.balance) }) : undefined;
   const outProblem =
-    outText === "" || !pos ? undefined : outUnits === undefined || outUnits <= 0n ? t("poolPage.drawer.min") : outUnits > pos.value ? t("poolPage.drawer.overValue", { amount: fig(pos.value) }) : undefined;
+    outText === "" || !pos ? undefined : outUnits === undefined || outUnits <= 0n ? t("poolPage.drawer.min") : outUnits >= pos.value + CENT ? t("poolPage.drawer.overValue", { amount: fig(pos.value) }) : undefined;
   const cash = p.venue?.cash;
 
   return (
@@ -176,11 +177,15 @@ function SaverDrawer({ p, deposited, gain, fig }: { p: ReturnType<typeof usePool
       ) : (
         <Breakdown
           label={t("poolPage.drawer.position")}
-          rows={[
-            { label: t("poolPage.drawer.deposited"), units: deposited },
-            { label: t("poolPage.drawer.value"), units: pos.value },
-          ]}
-          total={{ label: t("poolPage.drawer.gain"), units: gain ?? 0n }}
+          rows={
+            deposited === undefined
+              ? []
+              : [
+                  { label: t("poolPage.drawer.deposited"), units: deposited },
+                  { label: t("poolPage.drawer.value"), units: pos.value },
+                ]
+          }
+          total={deposited === undefined ? { label: t("poolPage.drawer.value"), units: pos.value } : { label: t("poolPage.drawer.gain"), units: gain ?? 0n }}
           note={pos.totalShares > 0n ? t("poolPage.drawer.share", { pct: ((Number(pos.shares) / Number(pos.totalShares)) * 100).toFixed(2) }) : undefined}
         />
       )}
@@ -192,7 +197,7 @@ function SaverDrawer({ p, deposited, gain, fig }: { p: ReturnType<typeof usePool
           onChange={setInText}
           placeholder={fig(100n * USDC)}
           problem={inProblem}
-          help={p.balance !== undefined ? t("poolPage.drawer.balance", { amount: fig(p.balance) }) : undefined}
+          help={p.balance !== undefined ? t(p.wallet ? "wallet.balance" : "poolPage.drawer.balance", { amount: fig(p.balance) }) : undefined}
           disabled={p.depositing.state === "busy"}
         />
         <Button kind="primary" size="md" block busy={p.depositing.state === "busy"} busyLabel={t("cheques.drawer.busy")} disabled={!inUnits || !!inProblem} onClick={() => inUnits && void p.deposit(inUnits).then(() => setInText(""))}>
@@ -237,7 +242,7 @@ function MoveResult({ move, done, fig, cash }: { move: Move; done: (amount: bigi
       </p>
     );
   if (move.state !== "failed") return null;
-  const text = move.name === "InsufficientLiquidity" ? t("poolPage.drawer.noCash", { amount: cash !== undefined ? fig(cash) : "—" }) : move.name === "InsufficientShares" ? t("poolPage.drawer.noShares") : t("poolPage.drawer.failed");
+  const text = walletError(t, move.name) ?? (move.name === "InsufficientLiquidity" ? t("poolPage.drawer.noCash", { amount: cash !== undefined ? fig(cash) : "—" }) : move.name === "InsufficientShares" ? t("poolPage.drawer.noShares") : t("poolPage.drawer.failed"));
   return (
     <Notice kind="failed" title={t("notice.failed")}>
       {text}

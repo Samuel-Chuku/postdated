@@ -1,8 +1,9 @@
 // /write (S1): write a cheque to anyone. The form is the main column; the drawer shows the cheque as a live
-// Draft, then Pending, then Locked, and finally its permanent link. Signed with this tab's payer key.
+// Draft, then Pending, then Locked, and finally its permanent link. Signed by the connected wallet or this tab's payer key.
 import { useEffect, useMemo, useState } from "react";
-import { DemoAccounts, PostdatedError, isAccountId } from "@postdated/sdk";
+import { DemoAccounts, PostdatedError, isAccountId, type Signer } from "@postdated/sdk";
 import { AppFrame } from "../app/AppFrame.tsx";
+import { walletError } from "../app/WalletStrip.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Cheque } from "../ui/Cheque.tsx";
 import { AmountField, DayPicker, TextField } from "../ui/Fields.tsx";
@@ -13,6 +14,7 @@ import { useUiText } from "../ui/text.tsx";
 import { useI18n, type Key } from "../i18n/index.tsx";
 import { net, pd } from "../lib/net.ts";
 import { loadSession, saveSession } from "../lib/session.ts";
+import { useWallet, walletMoved } from "../lib/wallet.ts";
 import "./write.css";
 
 const USDC = 10_000_000n;
@@ -32,9 +34,17 @@ export function WritePage() {
   const session = useMemo(() => loadSession(), []);
   const demo = useMemo(() => (session.secrets ? new DemoAccounts(pd, session.secrets) : undefined), [session.secrets]);
   const ada = demo?.address("receiver");
-  const payer = demo?.address("payer");
+  const { wallet, rev } = useWallet();
 
-  const [to, setTo] = useState<"ada" | "other">("ada");
+  // Who pays: the wallet when one is connected, else this tab's Northwind. With both, the visitor picks.
+  const [fromPick, setFrom] = useState<"wallet" | "demo" | undefined>();
+  const from = !wallet ? "demo" : !demo ? "wallet" : (fromPick ?? "wallet");
+  const byWallet = from === "wallet";
+  const signer: Signer | undefined = byWallet ? wallet?.signer : demo?.keys.payer;
+  const payer = signer?.publicKey();
+  const payees = [...(demo ? (["ada"] as const) : []), ...(wallet && !byWallet ? (["wallet"] as const) : []), "other" as const];
+  const [toPick, setTo] = useState<"ada" | "wallet" | "other" | undefined>();
+  const to = toPick && payees.some((k) => k === toPick) ? toPick : payees[0];
   const [other, setOther] = useState("");
   const [amountText, setAmountText] = useState("");
   const [days, setDays] = useState<number>(30);
@@ -44,9 +54,16 @@ export function WritePage() {
   // The payer's balance, and whether another payee can be paid USDC at all.
   const [balance, setBalance] = useState<bigint | undefined>();
   useEffect(() => {
+    setBalance(undefined);
     if (!payer) return;
-    pd.usdcBalance(payer).then(setBalance).catch(() => undefined);
-  }, [payer, phase.at]);
+    let live = true;
+    pd.usdcBalance(payer)
+      .then((b) => live && setBalance(b))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [payer, phase.at, rev]);
   const otherId = other.trim();
   const otherValid = isAccountId(otherId);
   const [trust, setTrust] = useState<{ id: string; ok: boolean } | undefined>();
@@ -61,24 +78,27 @@ export function WritePage() {
     };
   }, [to, otherId, otherValid]);
 
-  const payee = to === "ada" ? ada : otherValid ? otherId : undefined;
+  const payee = to === "ada" ? ada : to === "wallet" ? wallet?.address : otherValid ? otherId : undefined;
   const units = parseMoney(amountText);
   const amountProblem =
-    amountText === "" ? undefined : units === undefined || units < USDC ? t("write.problem.min") : balance !== undefined && units > balance ? t("write.problem.balance", { amount: fig(balance) }) : undefined;
+    amountText === "" ? undefined : units === undefined || units < USDC ? t("write.problem.min") : balance !== undefined && units > balance ? t(byWallet ? "wallet.tooMuch" : "write.problem.balance", { amount: fig(balance) }) : undefined;
   const otherProblem =
-    to !== "other" || otherId === "" ? undefined : !otherValid ? t("write.problem.address") : otherId === payer ? t("write.problem.self") : trust?.id === otherId && !trust.ok ? t("write.problem.trust") : undefined;
+    to !== "other" || otherId === "" ? undefined : !otherValid ? t("write.problem.address") : otherId === payer ? t(byWallet ? "wallet.self" : "write.problem.self") : trust?.id === otherId && !trust.ok ? t("write.problem.trust") : undefined;
   const memoChars = [...memo].length;
-  const ready = !!demo && !!payee && !otherProblem && !!units && !amountProblem && memoChars <= MEMO_MAX && phase.at !== "pending";
+  const ready = !!signer && !!payee && !otherProblem && !!units && !amountProblem && memoChars <= MEMO_MAX && phase.at !== "pending";
 
   const submit = async () => {
-    if (!demo || !payee || !units) return;
+    if (!signer || !payee || !units) return;
     setPhase({ at: "pending" });
     try {
       const due = await pd.dueIn(days);
-      const r = await pd.write(demo.keys.payer, { to: payee, amount: units, due, memo: memo.trim() });
+      const r = await pd.write(signer, { to: payee, amount: units, due, memo: memo.trim() });
       const id = r.value.toString();
-      const s = loadSession();
-      saveSession({ ...s, receipts: [...(s.receipts ?? []), { kind: "write", hash: r.hash, at: Date.now(), id, amount: units.toString() }] });
+      if (byWallet) walletMoved();
+      else {
+        const s = loadSession();
+        saveSession({ ...s, receipts: [...(s.receipts ?? []), { kind: "write", hash: r.hash, at: Date.now(), id, amount: units.toString() }] });
+      }
       setPhase({ at: "done", id, hash: r.hash });
     } catch (e) {
       setPhase({ at: "failed", name: e instanceof PostdatedError ? e.errorName : undefined, message: e instanceof Error ? e.message : String(e) });
@@ -91,7 +111,7 @@ export function WritePage() {
   };
 
   // ---- the drawer: the cheque as it is now ---------------------------------------------------------
-  const payeeName = to === "ada" ? t("names.receiver") : otherValid ? shortId(otherId) : t("write.someone");
+  const payeeName = to === "ada" ? t("names.receiver") : to === "wallet" && wallet ? shortId(wallet.address) : otherValid ? shortId(otherId) : t("write.someone");
   const link = phase.at === "done" ? `${location.origin}/cheques/${phase.id}` : undefined;
   const [copied, setCopied] = useState(false);
   const drawer = (
@@ -102,7 +122,7 @@ export function WritePage() {
         number={phase.at === "done" ? phase.id : undefined}
         writeTx={phase.at === "done" ? phase.hash : undefined}
         payee={payeeName}
-        payer={t("names.payer")}
+        payer={byWallet && payer ? shortId(payer) : t("names.payer")}
         payerId={payer}
         amount={units && !amountProblem ? units : 0n}
         memo={memo.trim() || undefined}
@@ -148,7 +168,7 @@ export function WritePage() {
         <p className="pd-write__lede">{t("write.lede")}</p>
       </header>
 
-      {!demo ? (
+      {!signer ? (
         <div className="pd-write__anon">
           <p>{t("write.anon")}</p>
           <Button href="/try" arrow>
@@ -163,19 +183,33 @@ export function WritePage() {
             if (ready) void submit();
           }}
         >
+          {demo && wallet && (
+            <fieldset className="pd-write__payee" disabled={phase.at === "pending"}>
+              <legend className="pd-input__label">{t("wallet.from")}</legend>
+              <div className="pd-days" role="radiogroup" aria-label={t("wallet.from")}>
+                {(["wallet", "demo"] as const).map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={from === k} className={`pd-days__seg${from === k ? " is-on" : ""}`} onClick={() => setFrom(k)}>
+                    {k === "wallet" ? t("wallet.mine") : t("names.payer")}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <fieldset className="pd-write__payee" disabled={phase.at === "pending"}>
             <legend className="pd-input__label">{t("write.payee")}</legend>
-            <div className="pd-days" role="radiogroup" aria-label={t("write.payee")}>
-              {(["ada", "other"] as const).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={to === k} className={`pd-days__seg${to === k ? " is-on" : ""}`} onClick={() => setTo(k)}>
-                  {k === "ada" ? t("write.toAda") : t("write.toOther")}
-                </button>
-              ))}
-            </div>
+            {payees.length > 1 && (
+              <div className="pd-days" role="radiogroup" aria-label={t("write.payee")}>
+                {payees.map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={to === k} className={`pd-days__seg${to === k ? " is-on" : ""}`} onClick={() => setTo(k)}>
+                    {k === "ada" ? t("write.toAda") : k === "wallet" ? t("wallet.mine") : t("write.toOther")}
+                  </button>
+                ))}
+              </div>
+            )}
             {to === "other" ? (
               <TextField label={t("write.address")} value={other} onChange={setOther} placeholder="G…" mono problem={otherProblem} help={t("write.addressHelp")} />
             ) : (
-              <span className="pd-input__help">{t("write.adaHelp")}</span>
+              <span className="pd-input__help">{t(to === "wallet" ? "wallet.payeeHelp" : "write.adaHelp")}</span>
             )}
           </fieldset>
           <AmountField
@@ -184,7 +218,7 @@ export function WritePage() {
             onChange={setAmountText}
             placeholder={fig(250n * USDC)}
             problem={amountProblem}
-            help={balance !== undefined ? t("write.balance", { amount: fig(balance) }) : undefined}
+            help={balance !== undefined ? t(byWallet ? "wallet.balance" : "write.balance", { amount: fig(balance) }) : undefined}
             disabled={phase.at === "pending"}
           />
           <DayPicker label={t("write.days")} days={DAYS} value={days} onChange={setDays} help={t("landing.quote.help", { n: days, time: duration(days * net.daySeconds) })} disabled={phase.at === "pending"} />
@@ -198,7 +232,8 @@ export function WritePage() {
           />
           {phase.at === "failed" && (
             <Notice kind="failed" title={t("notice.failed")}>
-              {phase.name && ["InvalidAmount", "DueTooSoon", "DueTooFar", "InvalidRecipient"].includes(phase.name) ? t(`write.error.${phase.name}` as Key) : t("write.error.other")}
+              {walletError(t, phase.name) ??
+                (phase.name && ["InvalidAmount", "DueTooSoon", "DueTooFar", "InvalidRecipient"].includes(phase.name) ? t(`write.error.${phase.name}` as Key) : t("write.error.other"))}
             </Notice>
           )}
           <div className="pd-write__actions">

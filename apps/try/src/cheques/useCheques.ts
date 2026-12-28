@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DemoAccounts, Status, type Cheque, type PoolState, type RecentCheque } from "@postdated/sdk";
 import { net, pd } from "../lib/net.ts";
 import { loadSession } from "../lib/session.ts";
+import { useWallet } from "../lib/wallet.ts";
 
 const READ_DEADLINE_MS = 10_000;
 
@@ -21,6 +22,7 @@ export interface Row {
 export function useCheques(selectedId?: string) {
   const session = useMemo(() => loadSession(), []);
   const demo = useMemo(() => (session.secrets ? new DemoAccounts(pd, session.secrets) : undefined), [session.secrets]);
+  const { wallet, rev } = useWallet();
   const [recent, setRecent] = useState<Row[] | undefined>();
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
@@ -43,12 +45,12 @@ export function useCheques(selectedId?: string) {
       live = false;
       clearTimeout(timer);
     };
-  }, [tick]);
+  }, [tick, rev]);
 
   const [pool, setPool] = useState<PoolState | undefined>();
   useEffect(() => {
     pd.poolState().then(setPool).catch(() => undefined);
-  }, [tick]);
+  }, [tick, rev]);
 
   // The selected cheque, when it isn't among the recent ones: read it by id (without its transactions).
   const inRecent = recent?.find((r) => r.cheque.id.toString() === selectedId);
@@ -67,12 +69,13 @@ export function useCheques(selectedId?: string) {
   const notFound = !!selectedId && extra?.id === selectedId && extra.missing;
 
   // Today's Cash now value of the viewer's open cheques, for the holder's stat sentence.
-  const me = demo?.address("receiver");
+  const me = wallet?.address ?? demo?.address("receiver");
   const mineOpen = useMemo(
     () => (recent ?? []).filter((r) => me && r.cheque.holder === me && r.cheque.status === Status.Open),
     [recent, me],
   );
   const [worth, setWorth] = useState<bigint | undefined>();
+  useEffect(() => setWorth(undefined), [me]);
   useEffect(() => {
     if (!recent) return;
     let live = true;
@@ -84,5 +87,5 @@ export function useCheques(selectedId?: string) {
     };
   }, [recent, mineOpen]);
 
-  return { session, demo, recent, failed, refresh, pool, selected, notFound, worth, poolAddress: net.contracts.pool };
+  return { session, demo, wallet, recent, failed, refresh, pool, selected, notFound, worth, poolAddress: net.contracts.pool };
 }

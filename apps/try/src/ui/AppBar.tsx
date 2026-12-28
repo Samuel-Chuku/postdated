@@ -9,7 +9,7 @@ export type AppRole = "payer" | "holder" | "saver" | "guardian";
  * The app bar (S1): wordmark, the role switch, the environment chip that never disappears, and
  * "Run the whole story". A field band fades into the page under it.
  */
-export function AppBar({ home, env, run, role, roles, roleLabel, onRole, language, nav, navLabel }: {
+export function AppBar({ home, env, run, role, roles, roleLabel, onRole, language, wallet, nav, navLabel }: {
   home: string;
   /** The app's pages; the current one is marked. */
   nav?: { href: string; label: string; current?: boolean }[];
@@ -22,6 +22,8 @@ export function AppBar({ home, env, run, role, roles, roleLabel, onRole, languag
   roleLabel: string;
   onRole?: (r: AppRole) => void;
   language?: ReactNode;
+  /** The Connect wallet button, while none is connected. */
+  wallet?: ReactNode;
 }) {
   const switcher = roles && role && onRole && (
     <div className="pd-roles" role="radiogroup" aria-label={roleLabel}>
@@ -50,7 +52,8 @@ export function AppBar({ home, env, run, role, roles, roleLabel, onRole, languag
         <div className="pd-appbar__nav">{links}</div>
         <div className="pd-appbar__right">
           {language}
-          <Button kind="field" size="md" href="/try" arrow>
+          {wallet && <span className="pd-appbar__wallet">{wallet}</span>}
+          <Button kind="field" size="md" href="/try" arrow className="pd-appbar__run">
             {run}
           </Button>
         </div>

@@ -1,9 +1,10 @@
 // /cheques and /cheques/:id (S1): the app bar, a main column (live line, stat sentence, cheque list, the
 // story so far) and the drawer with the selected cheque. /cheques/:id is each cheque's shareable link.
 import { useEffect, useState, type ReactNode } from "react";
-import { Status } from "@postdated/sdk";
+import { PostdatedError, Status, type Signer } from "@postdated/sdk";
 import { LiveLine, type AppRole } from "../ui/AppBar.tsx";
 import { AppFrame } from "../app/AppFrame.tsx";
+import { walletError } from "../app/WalletStrip.tsx";
 import { Breakdown } from "../ui/Breakdown.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Cheque, type ChequeProps } from "../ui/Cheque.tsx";
@@ -31,7 +32,6 @@ export function ChequesPage() {
   const { now, synced } = useChainNow();
   const [selectedId, setSelectedId] = useState<string | undefined>(idFromPath);
   const c = useCheques(selectedId);
-  const hasSession = !!c.demo;
   const [role, setRole] = useState<AppRole>("holder");
   const [tab, setTab] = useState("open");
   useEffect(() => {
@@ -48,8 +48,10 @@ export function ChequesPage() {
   };
 
   // ---- who is looking, and which cheques are theirs ------------------------------------------------
-  const me = c.demo ? { payer: c.demo.address("payer"), holder: c.demo.address("receiver"), saver: c.demo.address("saver") } : undefined;
-  const names: Record<string, string> = me ? { [me.payer]: t("names.payer"), [me.holder]: t("names.receiver"), [me.saver]: t("names.saver") } : {};
+  // A connected wallet is the visitor in every role; otherwise this tab's demo accounts are.
+  const own = c.wallet?.address;
+  const me = own ? { payer: own, holder: own, saver: own } : c.demo ? { payer: c.demo.address("payer"), holder: c.demo.address("receiver"), saver: c.demo.address("saver") } : undefined;
+  const names: Record<string, string> = c.demo ? { [c.demo.address("payer")]: t("names.payer"), [c.demo.address("receiver")]: t("names.receiver"), [c.demo.address("saver")]: t("names.saver") } : {};
   names[c.poolAddress] = t("names.pool");
   const nameOf = (a: string) => names[a] ?? shortId(a);
   const ds = net.daySeconds;
@@ -107,15 +109,15 @@ export function ChequesPage() {
       const locked = sum(all.filter((r) => isOpen(r) && r.cheque.holder === me.holder), (r) => BigInt(r.cheque.amount));
       stat =
         locked === 0n
-          ? { text: t("cheques.stat.holderNone"), figures: { name: t("names.receiver"), paid: { units: paidToMe } } }
+          ? { text: t("cheques.stat.holderNone"), figures: { name: nameOf(me.holder), paid: { units: paidToMe } } }
           : c.worth === undefined
             ? { figures: {} }
-            : { text: t("cheques.stat.holder"), figures: { name: t("names.receiver"), locked: { units: locked, lock: true }, worth: { units: c.worth }, paid: { units: paidToMe } } };
+            : { text: t("cheques.stat.holder"), figures: { name: nameOf(me.holder), locked: { units: locked, lock: true }, worth: { units: c.worth }, paid: { units: paidToMe } } };
     } else if (role === "payer") {
       stat = {
         text: t("cheques.stat.payer"),
         figures: {
-          name: t("names.payer"),
+          name: nameOf(me.payer),
           locked: { units: sum(all.filter((r) => isOpen(r) && r.cheque.payer === me.payer), (r) => BigInt(r.cheque.amount)), lock: true },
           paid: { units: sum(all.filter((r) => r.cheque.status === Status.Settled && r.cheque.payer === me.payer), (r) => BigInt(r.cheque.amount)) },
         },
@@ -141,7 +143,7 @@ export function ChequesPage() {
       </Button>
     </div>
   ) : sel ? (
-    <SelectedCheque row={sel} me={me} role={role} now={now} names={nameOf} dueDayOf={dueDayOf} refresh={c.refresh} demo={c.demo} />
+    <SelectedCheque row={sel} me={me} role={role} now={now} names={nameOf} dueDayOf={dueDayOf} refresh={c.refresh} demo={c.demo} wallet={c.wallet} />
   ) : selectedId ? (
     <p className="pd-chq__reading">{t("cheques.reading")}</p>
   ) : (
@@ -201,7 +203,7 @@ export function ChequesPage() {
           ) : undefined
         }
       />
-      {c.session.receipts?.length ? (
+      {!c.wallet && c.session.receipts?.length ? (
         <StoryLog
           title={t("try.story")}
           rows={storyRows(c.session, t, fig, c.session.cheque?.days ?? 30, t("names.receiver"))}
@@ -216,7 +218,7 @@ export function ChequesPage() {
 }
 
 /** The drawer's content for one cheque: the compact cheque, its life track, the facts, and what's possible. */
-function SelectedCheque({ row, me, role, now, names, dueDayOf, refresh, demo }: {
+function SelectedCheque({ row, me, role, now, names, dueDayOf, refresh, demo, wallet }: {
   row: Row;
   me?: { payer: string; holder: string; saver: string };
   role: AppRole;
@@ -225,6 +227,7 @@ function SelectedCheque({ row, me, role, now, names, dueDayOf, refresh, demo }: 
   dueDayOf: (r: Row) => number | undefined;
   refresh: () => void;
   demo?: ReturnType<typeof useCheques>["demo"];
+  wallet?: ReturnType<typeof useCheques>["wallet"];
 }) {
   const { t } = useI18n();
   const ui = useUiText();
@@ -240,7 +243,10 @@ function SelectedCheque({ row, me, role, now, names, dueDayOf, refresh, demo }: 
   const state: ChequeProps["state"] = ch.status === Status.Settled ? "paid" : ch.status === Status.Released ? "returned" : heldByPool ? "held" : "locked";
   const cashed = row.soldFor !== undefined || heldByPool;
   const done = 2 + (cashed ? 1 : 0) + (ch.status !== Status.Open ? 1 : 0);
-  const myMove = !!me && role === "holder" && open && ch.holder === me.holder && !isDueNow;
+  // Whoever holds it signs: the wallet, or this tab's Ada. Anyone can settle.
+  const holder: Signer | undefined = wallet?.address === ch.holder ? wallet.signer : demo?.address("receiver") === ch.holder ? demo.keys.receiver : undefined;
+  const settler: Signer | undefined = wallet?.signer ?? demo?.keys.payer;
+  const myMove = !!me && role === "holder" && open && !!holder && !isDueNow;
   const sentence =
     ch.status === Status.Settled
       ? t("cheques.drawer.sentence.paid")
@@ -252,7 +258,7 @@ function SelectedCheque({ row, me, role, now, names, dueDayOf, refresh, demo }: 
             ? t("cheques.drawer.sentence.held", { due: due ?? "" })
             : t("cheques.drawer.sentence.open", { due: due ?? "" });
 
-  // Actions: Cash now and Return for the holder; Settle for anyone once due. Signed with this tab's keys.
+  // Actions: Cash now and Return for the holder; Settle for anyone once due. Signed by the wallet or this tab's keys.
   const [quote, setQuote] = useState<{ price: bigint; fee: bigint; face: bigint } | undefined>();
   const [busy, setBusy] = useState<string | undefined>();
   const [err, setErr] = useState<string | undefined>();
@@ -275,7 +281,7 @@ function SelectedCheque({ row, me, role, now, names, dueDayOf, refresh, demo }: 
       await f();
       refresh();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr((e instanceof PostdatedError && walletError(t, e.errorName)) || (e instanceof Error ? e.message : String(e)));
     } finally {
       setBusy(undefined);
       setConfirm(false);
@@ -311,7 +317,7 @@ function SelectedCheque({ row, me, role, now, names, dueDayOf, refresh, demo }: 
       />
       <dl className="pd-chq__facts">
         <Fact label={t("cheques.drawer.facts.payer")} value={<Id value={ch.payer} kind="account" />} />
-        <Fact label={t("cheques.drawer.facts.holder")} value={<Id value={ch.holder} kind={ch.holder.startsWith("C") ? "contract" : "account"} />} note={names(ch.holder)} />
+        <Fact label={t("cheques.drawer.facts.holder")} value={<Id value={ch.holder} kind={ch.holder.startsWith("C") ? "contract" : "account"} />} note={names(ch.holder) === shortId(ch.holder) ? undefined : names(ch.holder)} />
         {due !== undefined && <Fact label={t("cheques.drawer.facts.due")} value={t("shell.day", { n: due })} note={t("cheque.demo")} />}
         {row.writeTx && <Fact label={t("cheques.drawer.facts.write")} value={<Id value={row.writeTx} kind="tx" />} />}
         {row.cashTx && <Fact label={t("cheques.drawer.facts.cash")} value={<Id value={row.cashTx} kind="tx" />} />}
@@ -335,15 +341,15 @@ function SelectedCheque({ row, me, role, now, names, dueDayOf, refresh, demo }: 
       )}
       {err && <Notice kind="failed" title={t("notice.failed")}>{err}</Notice>}
       <div className="pd-chq__actions">
-        {myMove && demo && (
+        {myMove && holder && (
           <>
-            <Button block busy={busy === "cash"} busyLabel={t("cheques.drawer.busy")} onClick={() => act("cash", async () => pd.cashNow(demo.keys.receiver, ch.id, (await pd.quote(ch.id)).price))}>
+            <Button block busy={busy === "cash"} busyLabel={t("cheques.drawer.busy")} onClick={() => act("cash", async () => pd.cashNow(holder, ch.id, (await pd.quote(ch.id)).price))}>
               {t("cheques.drawer.cash")}
             </Button>
             {confirm ? (
               <p className="pd-chq__confirm">
                 {t("cheques.drawer.retConfirm", { amount: fig(amount) })}{" "}
-                <Button kind="quiet" onClick={() => act("ret", () => pd.release(demo.keys.receiver, ch.id))}>
+                <Button kind="quiet" onClick={() => act("ret", () => pd.release(holder, ch.id))}>
                   {t("cheques.drawer.retYes")}
                 </Button>{" "}
                 <Button kind="quiet" onClick={() => setConfirm(false)}>
@@ -357,12 +363,12 @@ function SelectedCheque({ row, me, role, now, names, dueDayOf, refresh, demo }: 
             )}
           </>
         )}
-        {isDueNow && demo && (
-          <Button block busy={busy === "settle"} busyLabel={t("cheques.drawer.busy")} onClick={() => act("settle", () => pd.settle(demo.keys.payer, ch.id))}>
+        {isDueNow && settler && (
+          <Button block busy={busy === "settle"} busyLabel={t("cheques.drawer.busy")} onClick={() => act("settle", () => pd.settle(settler, ch.id))}>
             {t("cheques.drawer.settle")}
           </Button>
         )}
-        {!demo && (
+        {!settler && (
           <Button kind="outline" href="/try" arrow block>
             {t("app.run")}
           </Button>

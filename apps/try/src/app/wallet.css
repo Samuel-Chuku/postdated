@@ -1,0 +1,10 @@
+/* The connected wallet's line and what it still needs, at the top of an app page. */
+/* On its own surface: the green band under the app bar fades behind it. */
+.pd-app__main > .pd-notice--info, .pd-wallet { background: var(--pd-surface); }
+.pd-wallet { display: flex; flex-direction: column; gap: var(--pd-3); padding: 10px 16px; border: 1px solid var(--pd-rule); border-radius: 12px; }
+.pd-wallet .pd-notice { padding: var(--pd-3) 0 4px; border: 0; border-top: 1px solid var(--pd-rule); border-radius: 0; }
+.pd-wallet__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pd-2) var(--pd-3); font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
+.pd-wallet__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pd-4); }
+.pd-wallet__actions a { font-weight: 600; font-size: 14px; color: var(--pd-accent-text); text-underline-offset: 3px; }
+.pd-wallet__actions a:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
+.pd-app .pd-wallet__error { margin-top: var(--pd-2); color: var(--pd-no-ink); }

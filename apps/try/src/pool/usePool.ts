@@ -5,6 +5,7 @@ import { DemoAccounts, PostdatedError, type RecentCheque } from "@postdated/sdk"
 import { changeVenue } from "../lib/services.ts";
 import { pd } from "../lib/net.ts";
 import { loadSession, saveSession, type Session } from "../lib/session.ts";
+import { bookWalletDeposit, useWallet, walletDeposited, walletMoved } from "../lib/wallet.ts";
 import { useVenue } from "../lib/useVenue.ts";
 
 export interface Position {
@@ -20,9 +21,12 @@ export function depositedOf(s: Session): bigint {
   return s.cash?.deposit?.amount ? BigInt(s.cash.deposit.amount) : 0n;
 }
 
-/** Shares to burn for `amount` of a position worth `value`; all of them once the amount reaches the value. */
+/** Amounts are shown and typed in cents, so a position's value on screen can be up to a cent off. */
+export const CENT = 100_000n;
+
+/** Shares to burn for `amount` of a position worth `value`; all of them once less than a cent would be left. */
 export function sharesFor(amount: bigint, p: Position): bigint {
-  if (p.value <= 0n || amount >= p.value) return p.shares;
+  if (p.value <= 0n || amount + CENT > p.value) return p.shares;
   const s = (amount * p.shares) / p.value;
   return s < 1n ? 1n : s > p.shares ? p.shares : s;
 }
@@ -32,7 +36,12 @@ export type Move = { state: "idle" } | { state: "busy" } | { state: "done"; hash
 export function usePool() {
   const [session, setSession] = useState(loadSession);
   const demo = useMemo(() => (session.secrets ? new DemoAccounts(pd, session.secrets) : undefined), [session.secrets]);
-  const saver = demo?.address("saver");
+  // The saver is the connected wallet, or this tab's demo saver.
+  const { wallet, rev } = useWallet();
+  const signer = wallet?.signer ?? demo?.keys.saver;
+  const saver = signer?.publicKey();
+  const [walletBook, setWalletBook] = useState<bigint | undefined>();
+  useEffect(() => setWalletBook(wallet ? walletDeposited(wallet.address) : undefined), [wallet]);
   const { venue, failed, refresh: refreshVenue } = useVenue(true, 5000);
 
   const [terms, setTerms] = useState<{ rateBps: number; feeBps: number } | undefined>();
@@ -54,10 +63,18 @@ export function usePool() {
     };
   }, [heldCount]);
 
+  const [depositing, setDepositing] = useState<Move>({ state: "idle" });
+  const [withdrawing, setWithdrawing] = useState<Move>({ state: "idle" });
   // The saver's position and spare USDC.
   const [position, setPosition] = useState<Position | undefined>();
   const [balance, setBalance] = useState<bigint | undefined>();
   const [tick, setTick] = useState(0);
+  useEffect(() => {
+    setPosition(undefined);
+    setBalance(undefined);
+    setDepositing({ state: "idle" });
+    setWithdrawing({ state: "idle" });
+  }, [saver]);
   useEffect(() => {
     if (!saver) return;
     let live = true;
@@ -71,7 +88,7 @@ export function usePool() {
       live = false;
       clearInterval(timer);
     };
-  }, [saver, tick]);
+  }, [saver, tick, rev]);
 
   const book = useCallback((f: (s: Session) => Session) => {
     setSession((s) => {
@@ -87,14 +104,21 @@ export function usePool() {
     message: e instanceof Error ? e.message : String(e),
   });
 
-  const [depositing, setDepositing] = useState<Move>({ state: "idle" });
   const deposit = useCallback(
     async (amount: bigint) => {
-      if (!demo) return;
+      if (!signer) return;
       setDepositing({ state: "busy" });
       try {
-        const r = await pd.deposit(demo.keys.saver, amount);
-        book((s) => ({
+        const r = await pd.deposit(signer, amount);
+        if (wallet) {
+          // Known only if this browser saw every deposit: a first one, or one on top of a known book.
+          const before = position?.shares === 0n ? 0n : walletBook;
+          if (before !== undefined) {
+            bookWalletDeposit(wallet.address, before + amount);
+            setWalletBook(before + amount);
+          }
+          walletMoved();
+        } else book((s) => ({
           ...s,
           saverBook: { deposited: (depositedOf(s) + amount).toString() },
           receipts: [...(s.receipts ?? []), { kind: "deposit", hash: r.hash, at: Date.now(), amount: amount.toString() }],
@@ -106,20 +130,25 @@ export function usePool() {
         setDepositing(failure(e));
       }
     },
-    [demo, book, refreshVenue],
+    [signer, wallet, walletBook, position, book, refreshVenue],
   );
 
-  const [withdrawing, setWithdrawing] = useState<Move>({ state: "idle" });
   const withdraw = useCallback(
     async (amount: bigint) => {
-      if (!demo || !position) return;
+      if (!signer || !position) return;
       const shares = sharesFor(amount, position);
       setWithdrawing({ state: "busy" });
       try {
-        const r = await pd.withdraw(demo.keys.saver, shares);
-        book((s) => {
-          const d = depositedOf(s);
-          const left = shares >= position.shares ? 0n : d - (d * shares) / position.shares;
+        const r = await pd.withdraw(signer, shares);
+        const leftOf = (d: bigint) => (shares >= position.shares ? 0n : d - (d * shares) / position.shares);
+        if (wallet) {
+          if (walletBook !== undefined) {
+            bookWalletDeposit(wallet.address, leftOf(walletBook));
+            setWalletBook(leftOf(walletBook));
+          }
+          walletMoved();
+        } else book((s) => {
+          const left = leftOf(depositedOf(s));
           return {
             ...s,
             saverBook: { deposited: left.toString() },
@@ -133,7 +162,7 @@ export function usePool() {
         setWithdrawing(failure(e));
       }
     },
-    [demo, position, book, refreshVenue],
+    [signer, wallet, walletBook, position, book, refreshVenue],
   );
 
   // The demo admin's switch: put the venue on ice and back, limited to one change every 30 s.
@@ -157,14 +186,16 @@ export function usePool() {
 
   return {
     session,
-    demo,
+    saver,
+    wallet,
     venue,
     failed,
     terms,
     held,
     position,
     balance,
-    deposited: depositedOf(session),
+    /** Undefined for a wallet whose deposits this browser hasn't seen. */
+    deposited: wallet ? walletBook : depositedOf(session),
     deposit,
     depositing,
     withdraw,
