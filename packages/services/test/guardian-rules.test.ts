@@ -22,7 +22,23 @@ describe("guardian rules", () => {
     expect(a.kind).toBe("park");
     // spare is 8,000 but the cap is 50% of 10,000, less a 0.1% margin
     expect(a.kind === "park" && a.amount).toBe(u(4_995));
-    expect(decide({ ...base, value: u(10_000), cash: u(3_000), parked: u(7_000) }).kind).toBe("none");
+    expect(decide({ ...base, cash: u(5_005), parked: u(4_995) }).kind).toBe("none");
+  });
+
+  it("takes back the excess when the parked share is over the pool's venue cap", () => {
+    const over = { ...base, cash: u(3_000), parked: u(7_000) };
+    expect(decide(over)).toMatchObject({ kind: "unpark", amount: u(2_000) });
+    // Below MIN_MOVE it still moves, in whole USDC
+    expect(decide({ ...base, cash: u(4_997), parked: u(5_003) + UNIT / 2n })).toMatchObject({ kind: "unpark", amount: u(3) });
+    expect(decide({ ...base, cash: u(5_000), parked: u(5_000) + UNIT / 2n }).kind).toBe("none");
+    // Once back at the cap it stays put
+    expect(decide({ ...base, cash: u(5_000), parked: u(5_000) }).kind).toBe("none");
+  });
+
+  it("leaves completely, not just the excess, when the venue is unsafe", () => {
+    const over = { ...base, cash: u(3_000), parked: u(7_000) };
+    expect(decide({ ...over, status: 2 })).toMatchObject({ kind: "unpark", amount: u(7_000) });
+    expect(decide({ ...over, utilisation: 0.97, highUtilReads: 2 })).toMatchObject({ kind: "unpark", amount: u(7_000) });
   });
 
   it("keeps the 20% buffer when the cap isn't the limit", () => {

@@ -46,6 +46,9 @@ export function decide(r: Reading): Action {
   if (r.utilisation > HIGH_UTIL && r.highUtilReads + 1 >= HIGH_UTIL_READS && r.parked > 0n) {
     return { kind: "unpark", amount: r.parked, reason: `utilisation ${Math.round(r.utilisation * 100)}% for ${HIGH_UTIL_READS} reads` };
   }
+  // Withdrawals shrink the pool, so what was lent within the cap can end up over it. MIN_MOVE doesn't apply: the cap comes first.
+  const excess = wholeUsdc(r.parked - (r.value * r.maxVenueBps) / 10_000n);
+  if (excess > 0n) return { kind: "unpark", amount: excess, reason: `over the pool's venue cap; taking back ${usdc(excess)} USDC` };
   const buffer = (r.value * BUFFER_BPS) / 10_000n;
   if (r.cash * 10_000n < r.value * LOW_CASH_BPS && r.parked > 0n) {
     const amount = r.parked < buffer - r.cash ? r.parked : buffer - r.cash;
