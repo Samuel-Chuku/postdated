@@ -22,6 +22,7 @@ import {
 } from "@postdated/sdk";
 import type { BankWithdrawal } from "@postdated/sdk/bank";
 import { useChainNow } from "../lib/hooks.ts";
+import { formLasts } from "../lib/anchor-form.ts";
 import { changeVenue, restoreAt as readRestoreAt } from "../lib/services.ts";
 import { useVenue } from "../lib/useVenue.ts";
 import { net, pd } from "../lib/net.ts";
@@ -450,11 +451,14 @@ export function useTry(memo: string) {
   const [banking, setBanking] = useState<Run>(session.bank?.completed ? { state: "done" } : idle);
   /** The browser blocked the anchor's window; its form is opened from a link instead. */
   const [formBlocked, setFormBlocked] = useState(false);
+  /** The anchor's window. Undefined after a reload: a window left from before can't be followed. */
+  const formWindow = useRef<Window | undefined>(undefined);
+  const [formOpen, setFormOpen] = useState(false);
   const bankRun = useRef<BankWithdrawal | undefined>(undefined);
   const bankBusy = useRef(false);
   /** `window_`: the anchor's window, opened by the click itself (browsers block it any later). */
   const runBank = useCallback(
-    async (window_: Window | null | undefined) => {
+    async (window_: Window | null | undefined, fresh = false) => {
       if (!demo || !net.anchor || bankBusy.current) return;
       bankBusy.current = true;
       let mine: BankWithdrawal | undefined;
@@ -462,7 +466,7 @@ export function useTry(memo: string) {
       try {
         const { BankWithdrawal, testAnchor } = await import("@postdated/sdk/bank");
         const key = demo.keys.receiver;
-        mine = new BankWithdrawal(pd, key, testAnchor(key, net.anchor), loadSession().bank ?? {}, (bank) => {
+        mine = new BankWithdrawal(pd, key, testAnchor(key, net.anchor), fresh ? {} : (loadSession().bank ?? {}), (bank) => {
           update((s) => ({
             ...s,
             bank,
@@ -502,9 +506,34 @@ export function useTry(memo: string) {
         /* a window left from an earlier try, already on the anchor's site */
       }
     }
-    void runBank(w);
+    formWindow.current = w ?? undefined;
+    setFormOpen(!!w);
+    // Pressed again because the form was closed: the same form while its link lasts, else a new withdrawal.
+    const b = loadSession().bank;
+    const used = !!b?.url && !b.pay && !formLasts(b.url);
+    if (bankBusy.current && b?.url && !used) return w?.location.replace(b.url);
+    if (used) {
+      bankRun.current?.stop();
+      bankRun.current = undefined;
+      bankBusy.current = false;
+    }
+    void runBank(w, used);
   }, [beginStep, runBank]);
-  const skipBank = useCallback(() => update((s) => ({ ...s, bankSkipped: true })), [update]);
+  // Notice when the visitor closes the form. They may have just submitted it, so give the anchor a moment to say so.
+  useEffect(() => {
+    if (!formOpen) return;
+    let closedAt = 0;
+    const timer = setInterval(() => {
+      if (!formWindow.current?.closed) return;
+      closedAt ||= Date.now();
+      if (Date.now() - closedAt > 4000) setFormOpen(false);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [formOpen]);
+  const skipBank = useCallback(() => {
+    bankRun.current?.stop();
+    update((s) => ({ ...s, bankSkipped: true }));
+  }, [update]);
   // After a reload mid-withdrawal, carry on watching. The form's own link is on screen if it is still needed.
   useEffect(() => {
     const b = loadSession().bank;
@@ -518,6 +547,7 @@ export function useTry(memo: string) {
     bankBusy.current = false;
     setBanking(idle);
     setFormBlocked(false);
+    setFormOpen(false);
     clearSession();
     setSession({ progress: {} });
     setSetup(Object.fromEntries(SETUP_STEPS.map((s) => [s, idle])) as Record<SetupStep, Run>);
@@ -578,6 +608,7 @@ export function useTry(memo: string) {
     restoreAt,
     banking,
     formBlocked,
+    formOpen,
     actions: { openAccounts, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, putOnIce, makeActive, toBankStep, toBank, skipBank, startOver },
   };
 }

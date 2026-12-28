@@ -412,8 +412,8 @@ export function TryPage() {
         region: started ? status : undefined,
         action: (
           <>
-            <Button busy={running} busyLabel={t("steps.bank.busy")} onClick={s.actions.toBank} external>
-              {t("steps.bank.cta")}
+            <Button busy={running && !(needsForm && !s.formOpen)} busyLabel={t(needsForm ? "steps.bank.waitForm" : "steps.bank.busy")} onClick={s.actions.toBank} external>
+              {t(needsForm ? "steps.bank.openAgain" : "steps.bank.cta")}
             </Button>
             {!b?.pay && (
               <Button kind="quiet" onClick={s.actions.skipBank}>
@@ -426,14 +426,17 @@ export function TryPage() {
           <>
             {needsForm && (
               <Notice
-                kind={s.formBlocked ? "failed" : "pending"}
-                title={t(s.formBlocked ? "steps.bank.blockedTitle" : "steps.bank.fillTitle")}
+                kind={s.formBlocked ? "failed" : s.formOpen ? "pending" : "info"}
+                title={t(s.formBlocked ? "steps.bank.blockedTitle" : s.formOpen ? "steps.bank.fillTitle" : "steps.bank.closedTitle")}
                 action={
-                  <Button kind="quiet" href={b!.url!}>
-                    {t("steps.bank.openForm")}
-                  </Button>
+                  s.formBlocked && (
+                    <Button kind="quiet" href={b!.url!}>
+                      {t("steps.bank.openForm")}
+                    </Button>
+                  )
                 }
               >
+                {!s.formOpen && !s.formBlocked && `${t("steps.bank.closedBody")} `}
                 {t("steps.bank.fillBody")}
               </Notice>
             )}
