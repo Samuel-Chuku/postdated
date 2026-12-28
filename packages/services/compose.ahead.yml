@@ -5,6 +5,10 @@ services:
     container_name: postdated-services
     ports: !reset []
     mem_limit: 256m
+    # Turns on the watch: every 30 minutes, is this site ready for a visitor?
+    environment:
+      TRY_URL: https://postdated-cyan.vercel.app
+      SERVICES_URL: https://api-postdated.hirving.dev
     networks:
       default:
         aliases: [postdated-services]
