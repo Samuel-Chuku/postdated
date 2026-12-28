@@ -19,6 +19,7 @@ import { Client as ChequeClient, Status, type Cheque } from "../../bindings/cheq
 import { Client as PoolClient, type PoolState } from "../../bindings/pool/src/index.ts";
 import { Client as TapClient } from "../../bindings/tap/src/index.ts";
 import { Client as VenueClient } from "../../bindings/venue/src/index.ts";
+import { POOL_EVENTS, poolActivity, type PoolActivity } from "./activity.ts";
 import type { AgentEvent } from "./agent.ts";
 import { PostdatedError, errorFromName, toPostdatedError, type ContractName } from "./errors.ts";
 import type { Network } from "./network.ts";
@@ -518,6 +519,32 @@ export class Postdated {
         page = await withTimeout(this.server.getEvents({ cursor: page.cursor, filters, limit: 200 }), RPC_TIMEOUT_MS, "agent events read");
       }
       return out;
+    } catch (e) {
+      throw toPostdatedError("pool", e);
+    }
+  }
+
+  /** The pool's newest deposit, withdrawal, cheque or venue move. Looks back about an hour, then about a day. */
+  async lastPoolActivity(): Promise<PoolActivity | undefined> {
+    try {
+      const names = Object.entries(POOL_EVENTS);
+      const pool = [this.net.contracts.pool];
+      // The RPC takes at most five topic patterns per filter.
+      const filters = [1, 2].map((n) => ({ type: "contract" as const, contractIds: pool, topics: names.filter(([, e]) => e.topics === n).map(([name]) => (n === 1 ? [topic(name)] : [topic(name), "*"])) }));
+      const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
+      for (const back of [720, RECENT_WINDOW_LEDGERS]) {
+        let newest: PoolActivity | undefined;
+        let page = await withTimeout(this.server.getEvents({ startLedger: Math.max(health.oldestLedger + 20, health.latestLedger - back), filters, limit: 200 }), RPC_TIMEOUT_MS, "pool events read");
+        for (let n = 1; ; n++) {
+          // Events come oldest first, and a transaction's own event after any it set off, so the last one wins.
+          for (const e of page.events) newest = poolActivity(e.topic.map((x) => scValToNative(x) as unknown), scValToNative(e.value), { tx: e.txHash, ledger: e.ledger, at: Math.floor(Date.parse(e.ledgerClosedAt) / 1000) }) ?? newest;
+          const reached = Number(BigInt(page.cursor.split("-")[0] ?? "0") >> 32n);
+          if (!page.cursor || reached >= page.latestLedger || n >= RECENT_PAGES) break;
+          page = await withTimeout(this.server.getEvents({ cursor: page.cursor, filters, limit: 200 }), RPC_TIMEOUT_MS, "pool events read");
+        }
+        if (newest) return newest;
+      }
+      return undefined;
     } catch (e) {
       throw toPostdatedError("pool", e);
     }
