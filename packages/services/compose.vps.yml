@@ -1,5 +1,6 @@
-# On the VPS: no host port. The container joins the shared Caddy's network as "postdated-services",
-# and Caddy serves it over HTTPS. Use with: docker compose -f compose.yml -f compose.ahead.yml up -d --build
+# For a server behind a reverse proxy: no host port. The container joins the proxy's Docker network as
+# "postdated-services", and the proxy serves it over HTTPS. Set the network name and both addresses to your own.
+# Use with: docker compose -f compose.yml -f compose.vps.yml up -d --build
 services:
   services:
     container_name: postdated-services
