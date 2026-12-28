@@ -141,7 +141,8 @@ try {
   await button("Cash now").waitFor({ timeout: 20_000 });
   await shot("5-holder");
   await button("Cash now").click();
-  await page.getByText("The Cash now pool holds it").waitFor({ timeout: TX_MS });
+  await page.getByRole("heading", { name: /^You've been paid 29\d\.\d\d USDC$/ }).waitFor({ timeout: TX_MS });
+  await shot("5-paid");
   const paid = await pd.usdcBalance(bob.publicKey());
   expect((await pd.getCheque(first)).holder === net.contracts.pool && paid > usdc(290) && paid < usdc(300), "the holder's wallet cashed it early, for a little under 300");
 
@@ -150,8 +151,19 @@ try {
   while ((await pd.chainTime()) < due) await new Promise((r) => setTimeout(r, 2000));
   await page.goto(`${site}/cheques/${second}`);
   await button("Settle cheque").click({ timeout: 20_000 });
-  await page.getByText("Paid on its date.").waitFor({ timeout: TX_MS });
+  await page.getByRole("heading", { name: "You've been paid 50.00 USDC" }).waitFor({ timeout: TX_MS });
   expect((await pd.getCheque(second)).status === Status.Settled && (await pd.usdcBalance(bob.publicKey())) === paid + usdc(50), "a cheque that fell due was settled to the holder in full");
+
+  // The list: cheques cashed early count as paid, and a row opens the cheque's page and comes back.
+  await page.goto(`${site}/cheques`);
+  await page.getByRole("tab", { name: "Paid 2" }).click({ timeout: 20_000 });
+  await page.getByText("Paid early").waitFor();
+  await shot("5-list");
+  await page.locator(`.pd-list__row[href="/cheques/${first}"]`).click();
+  await page.getByRole("heading", { name: /^You've been paid 29/ }).waitFor();
+  await page.getByRole("link", { name: "Your cheques" }).click();
+  await page.getByRole("tab", { name: "Paid 2" }).waitFor();
+  expect(new URL(page.url()).pathname === "/cheques", "the list shows both cheques as paid, and each opens on its own page");
 
   await page.goto(`${site}/pool`);
   await page.getByText("Your wallet holds").waitFor({ timeout: 20_000 });
@@ -181,7 +193,7 @@ try {
   await page.getByRole("link", { name: "Open the cheque" }).click();
   const had = await pd.usdcBalance(bob.publicKey());
   await button("Cash now").click({ timeout: 20_000 });
-  await page.getByText("The Cash now pool holds it").waitFor({ timeout: TX_MS });
+  await page.getByRole("heading", { name: /^You've been paid 24\d\.\d\d USDC$/ }).waitFor({ timeout: TX_MS });
   const got = (await pd.usdcBalance(bob.publicKey())) - had;
   expect(got > usdc(240) && got < usdc(250), "and the wallet cashed it early");
   await page.goto(`${site}/try`);
@@ -198,6 +210,7 @@ try {
   console.log(`\nAll passed. The wallet signed ${wallet.signed} transactions.`);
 } catch (e) {
   await shot("failed").catch(() => undefined);
+  for (const n of await page.locator(".pd-notice--failed").allInnerTexts().catch(() => [])) console.error(`page  ${n.replace(/\s+/g, " ")}`);
   console.error(`FAIL  ${e instanceof Error ? e.message.split("\n").slice(0, 3).join(" ") : String(e)}`);
   process.exitCode = 1;
 } finally {
