@@ -78,13 +78,13 @@ The page makes three throwaway testnet accounts in your tab (their keys never le
 
 No key and no clone: these only simulate a call, so nothing is signed or sent. You need the [Stellar CLI](https://developers.stellar.org/docs/tools/cli).
 
-**Read a cheque.** Number 243 is the one in [our recorded run](docs/demo-trace.json). Its `status` is 1, which means paid:
+**Read a cheque.** Number 665 is the one in [our film](https://youtu.be/6beL3K7HDlw). Its `status` is 1, which means paid:
 
 ```bash
 stellar contract invoke --network testnet --send=no \
   --source-account GDKQJXJXCNOULKKSTSNCSRKZIB65LQU3YF7PWSALJF4SC2JJTC6YCTXC \
   --id CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ \
-  -- get --id 243
+  -- get --id 665
 ```
 
 **Try to cancel one.** Pick any cheque marked Locked on [the cheques page](https://postdated-cyan.vercel.app/cheques), run the command above with its number, and copy its `payer`. Then ask for the money back as that payer:
@@ -174,6 +174,12 @@ For 2,000 USDC due in 30 days at 700 basis points that is 1,988.56. The fee is a
 - **Fees are a fraction of a cent**, which makes Cash now worth doing on a 25 USDC invoice.
 - **Anchors reach bank accounts** through SEP-24, so a freelancer paid by cheque can end up with money in the bank.
 - **Blend** gives the pool somewhere to lend idle cash, with a status the pool can read on chain before trusting it.
+- **A contract can have no owner.** The cheque contract has no admin key and can't be upgraded, so "nobody can take your cheque" is something you can check in its code. The pool, which holds savers' money and not cheques, does have an admin.
+- **Companies already pay many people at once here**, with SDF's open-source [Stellar Disbursement Platform](https://developers.stellar.org/docs/platforms/stellar-disbursement-platform). It is a natural place to write a month's cheques from. Postdated isn't connected to it yet.
+
+### How Postdated earns
+
+The protocol takes **10% of each discount**, when a cheque is cashed early. On 2,000 USDC cashed 30 days ahead, the discount is 11.44: savers keep 10.30 and Postdated earns 1.14. Writing a cheque, waiting for its date and settling it carry no Postdated fee. There is no token.
 
 ## The Guardian agent
 
@@ -190,6 +196,7 @@ An autonomous on-chain agent. Nobody presses a button for it: every few seconds 
 | Blend is active and the pool has more than 20% of its value in cash | Lends the spare part, up to the contract's limit |
 | Blend is on ice or frozen | Pulls everything back |
 | Over 95% of Blend's money is borrowed, three checks in a row | Pulls everything back, before it gets hard to leave |
+| Savers withdrew, so more than half of the pool is now lent | Brings back the part over half |
 | The pool's cash falls under 10% of its value | Brings back enough to reach 20% |
 
 **It's an agent you don't have to trust.** Its rules are fixed and public ([guardian-rules.ts](packages/services/src/guardian-rules.ts)), with no AI model guessing with savers' money, and the pool contract limits it whatever it decides:
@@ -337,7 +344,7 @@ Copy `.env.example` to `.env`, fill in the keys, and run `just services`.
 
 - **Testnet only, not audited.** Tests and mutation testing are not an audit. Mainnet would need one, and real keys behind the pool's admin and Guardian agent roles (today they are single testnet keys).
 - **The Blend pool is our own deployment.** It runs Blend v2's published pool contract, unmodified (its wasm hash under [Deployments](#deployments) is `lendingPoolV2` in [Blend's own list](https://github.com/blend-capital/blend-utils/blob/main/testnet.contracts.json)), created through a pool factory and backstop we also deployed from Blend's published wasm. We run it ourselves because the demo has to put it on ice on demand, which only a pool's admin can do, and because activating a pool on Blend's official testnet deployment needs more test BLND than its faucet gives. Its backstop deposit is a test token we issued. Nobody borrows from it, so the parked cash earns no interest today.
-- **The half limit applies when money is lent.** If savers withdraw afterwards, the lent share of what's left can rise above half until cheques settle or the agent next pulls cash back.
+- **The half limit applies when money is lent.** If savers withdraw afterwards, the lent share of what's left can rise above half. The agent takes the excess back on its next check; if the agent is down, it stays lent until Blend stops being active or a saver or cheque needs the cash.
 - **The demo clock.** On testnet one day is 4 seconds, so a 30-day cheque settles in two minutes. Each contract takes the day length at deploy (86,400 on mainnet), and prices are identical at either value.
 - **The bank is a test bank.** The last step runs a real SEP-24 withdrawal against SDF's test anchor, which takes at most 10 USDC at a time and pays no real bank. A live product would need an agreement with a licensed anchor.
 - **The keeper is a convenience.** It settles every cheque about a minute after its due date, so visitors still get to press **Settle cheque** themselves. It holds no special right: `settle` is open to anyone and always pays the holder.
