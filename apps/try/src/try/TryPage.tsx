@@ -47,7 +47,7 @@ export function TryPage() {
   // Ticks the 30-second wait and the auto-restore countdown once a second while the guardian panel is on screen.
   const [clockMs, setClockMs] = useState(() => Date.now());
   useEffect(() => {
-    if (current !== "guardian" && current !== "bank") return;
+    if (current !== "guardian") return;
     const timer = setInterval(() => setClockMs(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [current]);
@@ -308,26 +308,76 @@ export function TryPage() {
         </>
       ),
     }),
-    guardian: () => ({
-      text: (
-        <>
-          {s.deposited === undefined && !session.guardian && <>{t("steps.saver.none")} </>}
-          {session.guardian ? t("steps.guardian.waiting") : t("steps.guardian.text")}
-        </>
-      ),
-      region: guardianPanel,
-      action: !session.guardian && (
-        <Button busy={s.icing.state === "running"} busyLabel={t("steps.guardian.busy")} onClick={s.actions.putOnIce} disabled={waitLeft > 0} reason={t("steps.guardian.limited", { s: waitLeft })}>
-          {t("steps.guardian.cta")}
-        </Button>
-      ),
-      notices: (
-        <>
-          {(s.icing.state === "running" || s.activating.state === "running") && <Notice kind="pending" title={t("notice.pending")} />}
-          {failed(s.icing, s.actions.putOnIce, t("steps.guardian.offline"))}
-        </>
-      ),
-    }),
+    guardian: () => {
+      const g = session.guardian;
+      const over = !!g?.refusal;
+      // Blend went back to active before the guardian was seen acting: the drill can be run again.
+      const missed = !!g && !over && vState === "active" && clockMs - g.iceAt > 60_000;
+      const failedToStart = s.icing.state === "failed";
+      return {
+        text: t(over ? "steps.guardian.done" : g && !missed ? "steps.guardian.waiting" : "steps.guardian.text"),
+        region: (
+          <>
+            {g && !missed && (
+              <BankStatus
+                label={t("steps.guardian.title")}
+                ticks
+                lines={[
+                  { text: t("steps.guardian.lineIce"), done: true, tx: g.iceTx },
+                  {
+                    text: !over ? t("steps.guardian.lineBacking") : g.unparked ? t("steps.guardian.lineBack", { amount: fig(BigInt(g.unparked)) }) : t("steps.guardian.lineNone"),
+                    done: over,
+                    tx: g.unparkTx,
+                  },
+                  { text: t(over ? "steps.guardian.lineRefused" : "steps.guardian.lineAsking"), done: over },
+                ]}
+                running={!over}
+              />
+            )}
+            {guardianPanel}
+          </>
+        ),
+        action:
+          over || failedToStart ? (
+            <Button kind={over ? "primary" : "outline"} onClick={s.actions.toBankStep}>
+              {t("steps.guardian.next")}
+            </Button>
+          ) : (
+            (!g || missed) && (
+              <Button busy={s.icing.state === "running"} busyLabel={t("steps.guardian.starting")} onClick={s.actions.putOnIce} disabled={waitLeft > 0} reason={t("steps.guardian.limited", { s: waitLeft })}>
+                {t("steps.guardian.start")}
+              </Button>
+            )
+          ),
+        notices: (
+          <>
+            {!g && s.deposited === undefined && (
+              <Notice kind="info" title={t("steps.guardian.skipped")}>
+                {t("steps.saver.none")}
+              </Notice>
+            )}
+            {(s.icing.state === "running" || s.activating.state === "running") && <Notice kind="pending" title={t("notice.pending")} />}
+            {failed(s.icing, s.actions.putOnIce, t("steps.guardian.offline"))}
+            {over && (
+              <Notice
+                kind="refused"
+                title={t("notice.refused")}
+                foot={
+                  <>
+                    error 8 · {g.refusal?.name ?? "VenueNotActive"} ·{" "}
+                    <a href={ON_ICE_TEST} target="_blank" rel="noreferrer">
+                      test parking_in_a_venue_that_is_on_ice_is_refused{OUT}
+                    </a>
+                  </>
+                }
+              >
+                {t("notice.parkRefused")}
+              </Notice>
+            )}
+          </>
+        ),
+      };
+    },
     bank: () => {
       const b = session.bank;
       const running = s.banking.state === "running";
@@ -359,7 +409,7 @@ export function TryPage() {
         };
       return {
         text: t("steps.bank.text"),
-        region: started ? status : guardianPanel,
+        region: started ? status : undefined,
         action: (
           <>
             <Button busy={running} busyLabel={t("steps.bank.busy")} onClick={s.actions.toBank} external>
@@ -374,22 +424,6 @@ export function TryPage() {
         ),
         notices: (
           <>
-            {!started && s.banking.state !== "failed" && (
-              <Notice
-                kind="refused"
-                title={t("notice.refused")}
-                foot={
-                  <>
-                    error 8 · {session.guardian?.refusal?.name ?? "VenueNotActive"} ·{" "}
-                    <a href={ON_ICE_TEST} target="_blank" rel="noreferrer">
-                      test parking_in_a_venue_that_is_on_ice_is_refused{OUT}
-                    </a>
-                  </>
-                }
-              >
-                {t("notice.parkRefused")}
-              </Notice>
-            )}
             {needsForm && (
               <Notice
                 kind={s.formBlocked ? "failed" : "pending"}
@@ -450,7 +484,7 @@ export function TryPage() {
   ) : null;
 
   const language = <LanguagePicker label={t("shell.language")} value={lang} options={LANGS} onChange={setLang} />;
-  const pinned = !(current === "guardian" && !!session.guardian) && !(current === "bank" && (finished || !!session.bank || s.banking.state === "running")) && !(current === "settle" && !s.isDue);
+  const pinned = !(current === "guardian" && ((!!session.guardian && !session.guardian.refusal) || s.icing.state === "failed")) && !(current === "bank" && (finished || !!session.bank || s.banking.state === "running")) && !(current === "settle" && !s.isDue);
 
   return (
     <div className="pd-try">
@@ -608,7 +642,7 @@ function PinnedAction({ id, s, t }: { id: StepId; s: ReturnType<typeof useTry>; 
     case "saver":
       return b(s.withdrawing.state === "running", "steps.saver.busy", a.withdraw, "steps.saver.cta");
     case "guardian":
-      return b(s.icing.state === "running", "steps.guardian.busy", a.putOnIce, "steps.guardian.cta");
+      return s.session.guardian?.refusal ? b(false, "steps.guardian.next", a.toBankStep, "steps.guardian.next") : b(s.icing.state === "running", "steps.guardian.starting", a.putOnIce, "steps.guardian.start");
     case "bank":
       return b(s.banking.state === "running", "steps.bank.busy", a.toBank, "steps.bank.cta");
   }

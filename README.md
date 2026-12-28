@@ -58,7 +58,7 @@ The page makes three throwaway testnet accounts in your tab (their keys never le
 | 5 | **Run the clock** | One day takes 4 seconds, so 30 days pass in two minutes |
 | 6 | **Settle the cheque** | The contract pays whoever holds it. Anyone can press this |
 | 7 | **The saver withdraws** | Their deposit, plus the discount the pool earned |
-| 8 | **Put the Blend pool on ice** | The guardian pulls the pool's cash out, and the pool **refuses** to put more in |
+| 8 | **Safety drill: what if Blend gets into trouble?** | You set off Blend's warning state. The guardian brings the savers' cash back, and the pool **refuses** to put more in |
 | 9 | **Ada withdraws to a bank** | 10 USDC through SDF's test anchor. Any test details will do, or skip it |
 
 <table>
@@ -67,7 +67,7 @@ The page makes three throwaway testnet accounts in your tab (their keys never le
     <td width="50%"><img src="docs/images/step-refused.png" alt="After step 4: refused by the contract, error 5, NotHolder. The 2,000 stays locked until day 30."><br><b>Step 4.</b> The payer tries to cancel, and can't</td>
   </tr>
   <tr>
-    <td><img src="docs/images/step-ice.png" alt="Step 8: the Blend pool is on ice, the guardian withdrew 7,074.00 and nothing is left parked. Putting more in is refused with VenueNotActive."><br><b>Step 8.</b> Blend goes on ice, and the guardian has the cash out</td>
+    <td><img src="docs/images/step-ice.png" alt="Step 8, the safety drill: Blend is on ice, 5,974.00 USDC brought back to the pool, putting more in refused. Nothing is left parked in Blend."><br><b>Step 8.</b> The drill: Blend goes on ice, and the savers' cash comes home</td>
     <td><img src="docs/images/step-bank.png" alt="Step 9: signed in to the anchor, form filled in, 10.00 USDC sent, completed with 9.00 paid out after the fee."><br><b>Step 9.</b> From a cheque to a (test) bank</td>
   </tr>
 </table>

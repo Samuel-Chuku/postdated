@@ -314,7 +314,7 @@ export function useTry(memo: string) {
               ? "settle"
               : !withdrawn && deposited !== undefined
                 ? "saver"
-                : !session.guardian?.refusal
+                : !session.atBank && !session.bank && !session.bankSkipped
                   ? "guardian"
                   : "bank";
   const clockRunning = current === "clock" && !!session.atClock;
@@ -366,12 +366,10 @@ export function useTry(memo: string) {
     };
   }, [current, demo, daySeconds]);
 
-  // ---- 8. the Blend pool goes on ice ---------------------------------------------------------------
+  // ---- 8. the safety drill: the Blend pool goes on ice ---------------------------------------------------------------
   const onGuardian = current === "guardian";
-  // The guardian's panel stays up into step 9, until the bank withdrawal starts.
-  const venueOnScreen = onGuardian || (current === "bank" && !session.bank && !session.bankSkipped);
   // The pool panel shows from the clock on; the guardian step reads faster, to catch the guardian's move.
-  const poolOnScreen = venueOnScreen || current === "clock" || current === "settle" || current === "saver";
+  const poolOnScreen = onGuardian || current === "clock" || current === "settle" || current === "saver";
   const { venue, failed: venueFailed, refresh: refreshVenue } = useVenue(poolOnScreen, onGuardian ? 2000 : 5000);
   const [icing, setIcing] = useState<Run>(session.guardian ? { state: "done", hash: session.guardian.iceTx } : idle);
   const [activating, setActivating] = useState<Run>(idle);
@@ -408,11 +406,15 @@ export function useTry(memo: string) {
       receipts: r.tx ? [...(s.receipts ?? []), { kind: "ice", hash: r.tx, at: iceAt }] : s.receipts,
     }));
   }, [beginStep, change, update]);
+  const toBankStep = useCallback(() => {
+    beginStep();
+    update((s) => ({ ...s, atBank: true }));
+  }, [beginStep, update]);
   const makeActive = useCallback(() => void change("active", setActivating), [change]);
   useEffect(() => {
-    if (!venueOnScreen || restoreAt !== undefined) return;
+    if (!onGuardian || restoreAt !== undefined) return;
     readRestoreAt().then((t) => t && setRestoreAt(t));
-  }, [venueOnScreen, restoreAt]);
+  }, [onGuardian, restoreAt]);
 
   // Once the venue is on ice and empty, find the guardian's unpark and ask the pool for a park on its behalf.
   const guardianAddr = useRef<string | undefined>(undefined);
@@ -576,7 +578,7 @@ export function useTry(memo: string) {
     restoreAt,
     banking,
     formBlocked,
-    actions: { openAccounts, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, putOnIce, makeActive, toBank, skipBank, startOver },
+    actions: { openAccounts, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, putOnIce, makeActive, toBankStep, toBank, skipBank, startOver },
   };
 }
 

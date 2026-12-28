@@ -85,15 +85,19 @@ async function playStory(page: Page): Promise<string> {
   const step = async () => Number((await page.locator(".pd-try__eyebrow").innerText()).match(/\d+/)?.[0]);
   const button = page.locator(".pd-try__action .pd-btn__face").first();
   await page.goto(`${site}/try`);
-  let pressed = 0;
+  let pressed = "";
   for (;;) {
     const now = await step();
     if (now === 9) break;
     if (Date.now() - started > STORY_MS) throw new Error(`stuck on step ${now}`);
     if (await page.locator(".pd-notice--failed").count()) throw new Error(`step ${now} failed: ${await page.locator(".pd-notice--failed").first().innerText()}`);
-    if (pressed !== now && (await button.isEnabled())) {
-      await button.click();
-      pressed = now;
+    // One press a step. The drill in step 8 has two buttons, one after the other: start, then continue.
+    if ((await button.count()) && (await button.isEnabled())) {
+      const press = now === 8 ? `8 ${await button.innerText()}` : String(now);
+      if (press !== pressed) {
+        await button.click();
+        pressed = press;
+      }
     }
     await sleep(1000);
   }

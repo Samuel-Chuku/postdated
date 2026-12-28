@@ -56,6 +56,8 @@ export interface Session {
   saverBook?: { deposited: string };
   /** Step 8: the Blend pool on ice, the guardian's pull-out and the pool's refusal to park again. */
   guardian?: GuardianStep;
+  /** The visitor read the drill's result (or passed over it) and moved on to the bank. */
+  atBank?: boolean;
   /** Step 9: Ada's withdrawal to a test bank, saved as it goes so a reload never pays twice. */
   bank?: BankProgress;
   /** The visitor finished without the bank step. */
