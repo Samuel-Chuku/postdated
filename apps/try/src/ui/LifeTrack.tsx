@@ -1,28 +1,29 @@
 import "./list.css";
 
-/** A cheque's four steps: Written · Locked · Cash now? · Settles. Always paired with "2 of 4 steps". */
-export function LifeTrack({ labels, done, move, caption, showCaption = true }: {
-  labels: [string, string, string, string];
-  /** How many steps are done, 0 to 4. */
-  done: number;
-  /** The viewer's move, if it is theirs: the index of that step. */
-  move?: number;
+export interface LifeStep {
+  label: string;
+  /** skipped: the cheque went past it, as when its holder waited for the date. move: the viewer's to take. */
+  state: "done" | "skipped" | "move" | "todo";
+}
+
+/** A cheque's four steps: Written · Locked · Cash now? · Settles, each named for what happened once it has. */
+export function LifeTrack({ steps, caption }: {
+  steps: LifeStep[];
+  /** "2 of 4 steps", for screen readers: it is written beside the title. */
   caption: string;
-  /** Off where the same count is already written next to it (the drawer's title row). */
-  showCaption?: boolean;
 }) {
+  const last = steps.reduce((a, s, i) => (s.state === "done" ? i : a), 0);
   return (
-    <div className="pd-life" role="img" aria-label={`${caption}: ${labels.slice(0, done).join(", ")}`}>
+    <div className="pd-life" role="img" aria-label={`${caption}: ${steps.filter((s) => s.state === "done" || s.state === "skipped").map((s) => s.label).join(", ")}`}>
       <div className="pd-life__track">
-        <span className="pd-life__fill" style={{ width: `${(Math.max(0, done - 1) / 3) * 100}%` }} />
-        {labels.map((l, i) => (
-          <span key={l} className={`pd-life__step${i < done ? " is-done" : ""}${i === move ? " is-move" : ""}`} style={{ left: `${(i / 3) * 100}%` }}>
+        <span className="pd-life__fill" style={{ width: `${(last / (steps.length - 1)) * 100}%` }} />
+        {steps.map((s, i) => (
+          <span key={i} className={`pd-life__step is-${s.state}`} style={{ left: `${(i / (steps.length - 1)) * 100}%` }}>
             <span className="pd-life__dot" />
-            <span className="pd-life__label">{l}</span>
+            <span className="pd-life__label">{s.label}</span>
           </span>
         ))}
       </div>
-      {showCaption && <p className="pd-life__caption">{caption}</p>}
     </div>
   );
 }

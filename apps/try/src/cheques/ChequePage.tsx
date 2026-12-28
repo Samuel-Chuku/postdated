@@ -1,6 +1,7 @@
 // /cheques/:id: one cheque's own page and its shareable link. It opens with what happened, or with what the
 // visitor can do next, with the controls. The side panel tracks it: the cheque, its steps and its payments.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 import { PostdatedError, Status, type Signer } from "@postdated/sdk";
 import { AppFrame } from "../app/AppFrame.tsx";
 import { walletError } from "../app/WalletStrip.tsx";
@@ -8,7 +9,7 @@ import { Breakdown } from "../ui/Breakdown.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Cheque, type ChequeProps } from "../ui/Cheque.tsx";
 import { Id, shortId } from "../ui/Id.tsx";
-import { LifeTrack } from "../ui/LifeTrack.tsx";
+import { LifeTrack, type LifeStep } from "../ui/LifeTrack.tsx";
 import { Notice } from "../ui/Notice.tsx";
 import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
@@ -17,6 +18,9 @@ import { net, pd } from "../lib/net.ts";
 import { walletMoved } from "../lib/wallet.ts";
 import { Payments, paymentsOf } from "./Payments.tsx";
 import type { Row, useCheques } from "./useCheques.ts";
+
+/** How often a due cheque is read again until it is settled. */
+const SETTLE_WATCH_MS = 8_000;
 
 /** What this page's own transaction changed, shown at once: the next read of testnet brings the same. */
 interface Change {
@@ -66,12 +70,30 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
   const yours = !!wallet && payee === wallet.address;
   const cashed = row.soldFor !== undefined;
   const state: ChequeProps["state"] = ch.status === Status.Settled ? "paid" : ch.status === Status.Released ? "returned" : inPool ? "held" : "locked";
-  const done = 2 + (cashed || inPool ? 1 : 0) + (open ? 0 : 1);
+  const early = cashed || inPool;
+  const done = open ? (early ? 3 : 2) : 4;
 
   // Whoever holds it signs: the wallet, or this tab's Ada. Anyone can settle.
   const holder: Signer | undefined = wallet?.address === ch.holder ? wallet.signer : demo?.address("receiver") === ch.holder ? demo.keys.receiver : undefined;
   const settler: Signer | undefined = wallet?.signer ?? demo?.keys.payer;
   const canChoose = open && !isDue && !!holder;
+  // The visitor holds the wallet, but this tab's demo key acts for Ada.
+  const acting = !!holder && holder !== wallet?.signer;
+  const youWrote = !!wallet && ch.payer === wallet.address;
+  const steps: LifeStep[] = [
+    { label: t("cheques.drawer.track.written"), state: "done" },
+    { label: t("cheques.drawer.track.locked"), state: "done" },
+    early
+      ? { label: t("cheques.drawer.track.cashed"), state: "done" }
+      : open
+        ? { label: t("cheques.drawer.track.cash"), state: canChoose ? "move" : "todo" }
+        : { label: t("cheques.drawer.track.waited"), state: "skipped" },
+    ch.status === Status.Settled
+      ? { label: t("cheques.drawer.track.settled"), state: "done" }
+      : ch.status === Status.Released
+        ? { label: t("cheques.drawer.track.returned"), state: "done" }
+        : { label: t("cheques.drawer.track.settles"), state: "todo" },
+  ];
 
   const [quote, setQuote] = useState<{ price: bigint; fee: bigint; face: bigint } | undefined>();
   const [rateBps, setRateBps] = useState<number | undefined>();
@@ -112,6 +134,15 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
     }
   };
 
+  // Once due, it is settled automatically within a minute or two: watch for that, so the page says so by itself.
+  useEffect(() => {
+    if (!isDue) return;
+    const timer = setInterval(() => {
+      pd.getCheque(ch.id).then((c) => c.status !== Status.Open && refresh()).catch(() => undefined);
+    }, SETTLE_WATCH_MS);
+    return () => clearInterval(timer);
+  }, [id, isDue]);
+
   // ---- what happened, or what comes next -----------------------------------------------------------
   const name = names(payee);
   const paid = cashed || ch.status === Status.Settled;
@@ -135,7 +166,7 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
           : isDue
             ? t("cheques.page.dueText")
             : canChoose
-              ? t("cheques.page.choose")
+              ? t(yours ? "cheques.page.choose" : "cheques.page.chooseFor", v)
               : t("cheques.drawer.sentence.open", v);
   const payTx = cashed ? row.cashTx : ch.status === Status.Settled ? row.closeTx : undefined;
 
@@ -184,18 +215,13 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
         closeTx={row.closeTx}
         soldFor={row.soldFor}
       />
-      <LifeTrack
-        labels={[t("cheques.drawer.track.written"), t("cheques.drawer.track.locked"), t("cheques.drawer.track.cash"), t("cheques.drawer.track.settles")]}
-        done={done}
-        move={canChoose ? 2 : undefined}
-        caption={t("cheques.drawer.steps", { n: done })}
-        showCaption={false}
-      />
-      <Payments list={paymentsOf(row)} names={names} />
-      <dl className="pd-chq__facts">
-        <Fact label={t("cheques.drawer.facts.payer")} value={<Id value={ch.payer} kind="account" />} />
-        <Fact label={t("cheques.drawer.facts.holder")} value={<Id value={ch.holder} kind={ch.holder.startsWith("C") ? "contract" : "account"} />} note={names(ch.holder) === shortId(ch.holder) ? undefined : names(ch.holder)} />
+      <LifeTrack steps={steps} caption={t("cheques.drawer.steps", { n: done })} />
+      <dl className="pd-chq__people">
+        <Person label={t("cheques.drawer.facts.payer")} address={ch.payer} name={names(ch.payer)} />
+        <ArrowRight className="pd-chq__peoplearrow" size={18} strokeWidth={1.75} aria-hidden="true" />
+        <Person label={t(open ? "cheques.drawer.facts.holder" : ch.status === Status.Settled ? "cheques.drawer.facts.paidTo" : "cheques.drawer.facts.lastHolder")} address={ch.holder} name={names(ch.holder)} />
       </dl>
+      <Payments list={paymentsOf(row)} names={names} />
       {history && !row.writeTx && <p className="pd-chq__note">{t("cheques.drawer.older")}</p>}
     </div>
   );
@@ -208,6 +234,8 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
           <p className="pd-chq__eyebrow">{t("cheques.drawer.title", { id })}</p>
           <h1 className="pd-chq__headline" ref={top} tabIndex={-1}>{title}</h1>
           <p className="pd-chq__sentence">{text}</p>
+          {open && youWrote && <p className="pd-chq__sentence">{t("cheques.page.youWrote", v)}</p>}
+          {canChoose && acting && <p className="pd-chq__acting">{t("cheques.page.acting", v)}</p>}
           {mine && balance !== undefined && <p className="pd-chq__sentence">{t("wallet.balance", { amount: fig(balance) })}</p>}
           {payTx && (
             <p className="pd-chq__sentence">
@@ -219,7 +247,7 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
         {canChoose && holder && (
           <div className="pd-chq__ways">
             <section className="pd-chq__way" aria-labelledby="pd-way-now">
-              <h2 className="pd-chq__waytitle" id="pd-way-now">{t("cheques.page.today")}</h2>
+              <h2 className="pd-chq__waytitle" id="pd-way-now">{t(yours ? "cheques.page.today" : "cheques.page.todayFor", v)}</h2>
               {quote ? (
                 <Breakdown
                   big
@@ -228,7 +256,7 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
                     { label: t("quote.face", { day: due ?? "" }), units: quote.face },
                     { label: t("quote.discount", { days: Math.max(0, Math.round((Number(ch.due) - now) / net.daySeconds)), rate: rateBps !== undefined ? `${(rateBps / 100).toFixed(2).replace(".", ui.decimal)}%` : "…" }), units: -(quote.face - quote.price) },
                   ]}
-                  total={{ label: t("quote.receive"), units: quote.price }}
+                  total={{ label: yours ? t("quote.receive") : t("cheques.page.receives", v), units: quote.price }}
                   note={t("quote.note", { keep: fig(quote.face - quote.price - quote.fee), fee: fig(quote.fee) })}
                 />
               ) : (
@@ -244,7 +272,7 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
             </section>
             <section className="pd-chq__way" aria-labelledby="pd-way-wait">
               <h2 className="pd-chq__waytitle" id="pd-way-wait">{t("cheques.page.wait")}</h2>
-              <p className="pd-chq__sentence">{t("cheques.page.waitText", { ...v, time: duration(Math.max(0, Number(ch.due) - now)) })}</p>
+              <p className="pd-chq__sentence">{t(yours ? "cheques.page.waitText" : "cheques.page.waitTextFor", { ...v, time: duration(Math.max(0, Number(ch.due) - now)) })}</p>
             </section>
             {confirm ? (
               <p className="pd-chq__confirm">
@@ -280,13 +308,14 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
   );
 }
 
-function Fact({ label, value, note }: { label: string; value: ReactNode; note?: string }) {
+/** One side of the cheque: what they are to it, their name if it has one, and their account. */
+function Person({ label, address, name }: { label: string; address: string; name: string }) {
   return (
-    <div className="pd-chq__fact">
+    <div className="pd-chq__person">
       <dt>{label}</dt>
       <dd>
-        {value}
-        {note && <span className="pd-chq__factnote">{note}</span>}
+        {name !== shortId(address) && <span className="pd-chq__personname" title={name}>{name}</span>}
+        <Id value={address} kind={address.startsWith("C") ? "contract" : "account"} copy={false} />
       </dd>
     </div>
   );

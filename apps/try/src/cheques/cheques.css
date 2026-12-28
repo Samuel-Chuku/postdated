@@ -1,22 +1,32 @@
 /* /cheques, and each cheque's own page. The frame is app/app.css. */
-.pd-chq__sel, .pd-chq__remit, .pd-chq__missing { display: flex; flex-direction: column; gap: var(--pd-5); }
+.pd-chq__sel, .pd-chq__remit, .pd-chq__missing { display: flex; flex-direction: column; gap: 14px; }
+/* A cheque with three payments fits an 890 px window: keep it so. */
+.pd-chq__sel { margin-bottom: -8px; }
 .pd-chq__remit p { font-size: 15px; line-height: 22px; color: var(--pd-ink-2); }
 .pd-chq__titlerow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--pd-3); }
 .pd-chq__drawertitle { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
 .pd-chq__steps { font-size: 13px; color: var(--pd-ink-3); }
+/* Who pays whom: one strip, set apart from the payments under it. */
+.pd-chq__people { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--pd-3); margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--pd-mist-2); }
+.pd-chq__peoplearrow { color: var(--pd-ink-3); }
+.pd-chq__person { min-width: 0; }
+.pd-chq__person dt { font-size: 12px; line-height: 16px; color: var(--pd-ink-3); }
+.pd-chq__person dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--pd-2); margin: 2px 0 0; font-size: 13px; line-height: 20px; }
+.pd-chq__personname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--pd-ink); }
+/* Payments, newest first. */
 .pd-pay__title { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
-.pd-pay__list { margin: 0; padding: 0; list-style: none; }
-.pd-pay__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--pd-4); padding: 10px 0; border-bottom: var(--pd-hair); font-size: 15px; line-height: 20px; }
-.pd-pay__what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-/* One cheque's payments: one line each where it fits. */
-.pd-pay__row.is-line .pd-pay__what { flex: 1; flex-flow: row wrap; justify-content: space-between; gap: 2px var(--pd-3); }
-.pd-pay__sub { display: flex; flex-wrap: wrap; gap: 2px var(--pd-3); font-size: 13px; color: var(--pd-ink-3); }
+.pd-pay__list { margin: var(--pd-1) 0 0; padding: 0; list-style: none; }
+.pd-pay__row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: var(--pd-3); padding: 6px 0; }
+.pd-pay__row + .pd-pay__row { border-top: var(--pd-hair); }
+.pd-pay__mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--pd-mist-2); color: var(--pd-ink-2); }
+.pd-pay__row--early .pd-pay__mark, .pd-pay__row--date .pd-pay__mark { background: var(--pd-ok-tint); color: var(--pd-ok-ink); }
+.pd-pay__what { display: flex; flex-direction: column; min-width: 0; }
+.pd-pay__name { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--pd-ink); }
+.pd-pay__sub { display: flex; flex-wrap: wrap; gap: 0 var(--pd-3); font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
 .pd-pay__sub > a:not([class]) { color: var(--pd-accent-text); text-underline-offset: 3px; }
-.pd-chq__facts { display: flex; flex-wrap: wrap; gap: var(--pd-2) var(--pd-6); margin: 0; }
-.pd-chq__fact { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: var(--pd-3); }
-.pd-chq__fact dt { font-size: 15px; color: var(--pd-ink-2); }
-.pd-chq__fact dd { display: flex; flex-direction: column; align-items: flex-end; margin: 0; }
-.pd-chq__factnote { font-size: 12px; line-height: 16px; color: var(--pd-ink-3); }
+.pd-pay__row > .pd-figure { font-weight: 600; }
+.pd-pay__row--locked > .pd-figure { font-weight: 400; color: var(--pd-ink-2); }
+.pd-chq__acting { padding-left: 12px; border-left: 3px solid var(--pd-rule-strong); font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
 .pd-chq__sentence { font-size: 15px; line-height: 22px; color: var(--pd-ink); }
 .pd-chq__note, .pd-chq__reading { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
 .pd-chq__actions { display: flex; flex-direction: column; gap: var(--pd-3); }

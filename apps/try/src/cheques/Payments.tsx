@@ -1,4 +1,5 @@
 // The side panel's record of money moving: locked, paid, returned, each with its transaction.
+import { Check, Lock, Undo2 } from "lucide-react";
 import { Status } from "@postdated/sdk";
 import { Figure } from "../ui/Figure.tsx";
 import { Id } from "../ui/Id.tsx";
@@ -15,7 +16,7 @@ export interface Payment {
   tx?: string;
 }
 
-/** One cheque's payments, oldest first. */
+/** One cheque's payments, newest first, as everywhere in the app. */
 export function paymentsOf(r: Row): Payment[] {
   const id = r.cheque.id.toString();
   const face = BigInt(r.cheque.amount);
@@ -23,8 +24,15 @@ export function paymentsOf(r: Row): Payment[] {
   if (r.soldFor !== undefined) out.push({ key: `${id}-early`, id, kind: "early", who: r.payee, units: r.soldFor, tx: r.cashTx });
   if (r.cheque.status === Status.Settled) out.push({ key: `${id}-date`, id, kind: "date", who: r.cheque.holder, units: face, tx: r.closeTx });
   if (r.cheque.status === Status.Released) out.push({ key: `${id}-returned`, id, kind: "returned", who: r.cheque.payer, units: face, tx: r.closeTx });
-  return out;
+  return out.reverse();
 }
+
+const MARKS = {
+  locked: <Lock size={14} strokeWidth={2} aria-hidden="true" />,
+  early: <Check size={14} strokeWidth={2.5} aria-hidden="true" />,
+  date: <Check size={14} strokeWidth={2.5} aria-hidden="true" />,
+  returned: <Undo2 size={14} strokeWidth={2} aria-hidden="true" />,
+};
 
 export function Payments({ list, names, numbered }: { list: Payment[]; names: (a: string) => string; /** Say which cheque each belongs to. */ numbered?: boolean }) {
   const { t } = useI18n();
@@ -36,11 +44,12 @@ export function Payments({ list, names, numbered }: { list: Payment[]; names: (a
       ) : (
         <ol className="pd-pay__list">
           {list.map((p) => (
-            <li key={p.key} className={`pd-pay__row${numbered ? "" : " is-line"}`}>
+            <li key={p.key} className={`pd-pay__row pd-pay__row--${p.kind}`}>
+              <span className="pd-pay__mark">{MARKS[p.kind]}</span>
               <span className="pd-pay__what">
-                {t(`cheques.payments.${p.kind}`, { name: names(p.who) })}
+                <span className="pd-pay__name">{t(p.kind === "locked" ? "cheques.payments.lockedBy" : p.kind === "returned" ? "cheques.payments.returnedTo" : "cheques.payments.paidTo", { name: names(p.who) })}</span>
                 <span className="pd-pay__sub">
-                  {numbered && <a href={`/cheques/${p.id}`}>{t("cheques.drawer.title", { id: p.id })}</a>}
+                  {numbered ? <a href={`/cheques/${p.id}`}>{t("cheques.drawer.title", { id: p.id })}</a> : <span>{t(`cheques.payments.when.${p.kind}`)}</span>}
                   {p.tx && <Id value={p.tx} kind="tx" copy={false} />}
                 </span>
               </span>

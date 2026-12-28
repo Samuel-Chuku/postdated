@@ -180,7 +180,7 @@ export function ChequesPage() {
   }
 
   // ---- the side panel: who you are here, and the money that moved --------------------------------
-  const paidList = mine.flatMap((r) => paymentsOf(r).reverse()).filter((p) => (!me ? p.kind !== "locked" : role === "holder" ? p.kind !== "locked" && p.kind !== "returned" && p.who === me.holder : role === "payer" ? true : p.who === c.poolAddress || p.kind === "early"));
+  const paidList = mine.flatMap((r) => paymentsOf(r)).filter((p) => (!me ? p.kind !== "locked" : role === "holder" ? p.kind !== "locked" && p.kind !== "returned" && p.who === me.holder : role === "payer" ? true : p.who === c.poolAddress || p.kind === "early"));
   const drawer = (
     <div className="pd-chq__remit">
       <p>{t(`cheques.drawer.remit.${me ? role : "anon"}` as Key)}</p>

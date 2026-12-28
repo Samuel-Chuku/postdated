@@ -195,12 +195,12 @@ function SaverDrawer({ p, deposited, gain, fig }: { p: ReturnType<typeof usePool
           label={t("poolPage.drawer.depositLabel")}
           value={inText}
           onChange={setInText}
-          placeholder={fig(100n * USDC)}
+          placeholder={t("write.amountHint")}
           problem={inProblem}
           help={p.balance !== undefined ? t(p.wallet ? "wallet.balance" : "poolPage.drawer.balance", { amount: fig(p.balance) }) : undefined}
           disabled={p.depositing.state === "busy"}
         />
-        <Button kind="primary" size="md" block busy={p.depositing.state === "busy"} busyLabel={t("cheques.drawer.busy")} disabled={!inUnits || !!inProblem} onClick={() => inUnits && void p.deposit(inUnits).then(() => setInText(""))}>
+        <Button kind="primary" size="md" block busy={p.depositing.state === "busy"} busyLabel={t("cheques.drawer.busy")} disabled={!inUnits || !!inProblem} reason={inUnits || inProblem ? undefined : t("write.needAmount")} onClick={() => inUnits && void p.deposit(inUnits).then(() => setInText(""))}>
           {t("poolPage.drawer.deposit")}
         </Button>
         <MoveResult move={p.depositing} done={(a) => t("poolPage.drawer.deposited1", { amount: fig(a) })} fig={fig} cash={cash} />
@@ -211,7 +211,7 @@ function SaverDrawer({ p, deposited, gain, fig }: { p: ReturnType<typeof usePool
           label={t("poolPage.drawer.withdrawLabel")}
           value={outText}
           onChange={setOutText}
-          placeholder={pos ? fig(pos.value) : "—"}
+          placeholder={t("write.amountHint")}
           problem={outProblem}
           help={
             pos && pos.value > 0n ? (
@@ -224,7 +224,7 @@ function SaverDrawer({ p, deposited, gain, fig }: { p: ReturnType<typeof usePool
           }
           disabled={p.withdrawing.state === "busy" || !pos || pos.shares === 0n}
         />
-        <Button kind="outline" size="md" block busy={p.withdrawing.state === "busy"} busyLabel={t("cheques.drawer.busy")} disabled={!outUnits || !!outProblem || !pos || pos.shares === 0n} onClick={() => outUnits && void p.withdraw(outUnits).then(() => setOutText(""))}>
+        <Button kind="outline" size="md" block busy={p.withdrawing.state === "busy"} busyLabel={t("cheques.drawer.busy")} disabled={!outUnits || !!outProblem || !pos || pos.shares === 0n} reason={outUnits || outProblem || !pos || pos.shares === 0n ? undefined : t("write.needAmount")} onClick={() => outUnits && void p.withdraw(outUnits).then(() => setOutText(""))}>
           {t("poolPage.drawer.withdraw")}
         </Button>
         <MoveResult move={p.withdrawing} done={(a) => t("poolPage.drawer.withdrew", { amount: fig(a) })} fig={fig} cash={cash} />

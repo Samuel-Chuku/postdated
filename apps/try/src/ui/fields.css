@@ -10,7 +10,8 @@
 }
 .pd-input__box input.is-amount { padding-right: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 .pd-input__box input.is-mono { font: 400 14px/1 var(--pd-mono); }
-.pd-input__box input::placeholder { color: var(--pd-ink-3); }
+/* Lighter and smaller than what is typed, and never an amount: a hint must not look like an entry. */
+.pd-input__box input::placeholder { font-size: 15px; font-weight: 400; color: var(--pd-ink-3); }
 .pd-input__box input:focus { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; border-color: var(--pd-accent-text); }
 .pd-input__box input:disabled { opacity: 0.6; }
 .pd-input__unit { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--pd-ink-3); pointer-events: none; }

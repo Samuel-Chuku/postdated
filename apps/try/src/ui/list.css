@@ -36,10 +36,12 @@
 .pd-life__step { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; transform: translateX(-50%); }
 .pd-life__dot { width: 16px; height: 16px; border-radius: 50%; background: var(--pd-surface); box-shadow: inset 0 0 0 2px var(--pd-mist-2); }
 .pd-life__step.is-done .pd-life__dot { background: var(--pd-ok-ink); box-shadow: none; }
+/* Passed, not taken: a ring on the line. */
+.pd-life__step.is-skipped .pd-life__dot { box-shadow: inset 0 0 0 2px var(--pd-ok-ink); }
+.pd-life__step.is-done .pd-life__label { color: var(--pd-ink); }
 .pd-life__step.is-move .pd-life__dot { background: var(--pd-surface); box-shadow: inset 0 0 0 3px var(--pd-lock); }
 .pd-life__label { font-size: 12px; line-height: 16px; color: var(--pd-ink-3); white-space: nowrap; }
 .pd-life__step.is-move .pd-life__label { color: var(--pd-lock); font-weight: 600; }
-.pd-life__caption { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
 
 /* Drawer */
 .pd-drawer {

@@ -258,7 +258,7 @@ export function WritePage() {
             label={t("write.amount")}
             value={amountText}
             onChange={setAmountText}
-            placeholder={fig(250n * USDC)}
+            placeholder={t("write.amountHint")}
             problem={amountProblem}
             help={balance !== undefined ? t(byWallet ? "wallet.balance" : "write.balance", { amount: fig(balance) }) : undefined}
             disabled={phase.at === "pending"}
