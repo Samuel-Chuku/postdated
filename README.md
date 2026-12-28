@@ -9,10 +9,8 @@
   <img src="https://img.shields.io/badge/money-test%20USDC%20only-F2A65A" alt="Test USDC only">
 </p>
 
-<h3 align="center"><a href="https://postdated-cyan.vercel.app/try">Try it in your browser</a></h3>
-<p align="center">No wallet, no sign-up. About five minutes.</p>
-
-<!-- FILM_URL: the film's link goes here -->
+<h3 align="center"><a href="https://youtu.be/6beL3K7HDlw">Watch the 3-minute film</a> · <a href="https://postdated-cyan.vercel.app/try">Try it in your browser</a></h3>
+<p align="center">To try it you need no wallet and no sign-up. It takes about five minutes.</p>
 
 # Postdated
 
