@@ -14,6 +14,7 @@ import {
   rpc,
   scValToNative,
   type Transaction,
+  xdr,
 } from "@stellar/stellar-sdk";
 import { Client as ChequeClient, Status, type Cheque } from "../../bindings/cheque/src/index.ts";
 import { Client as PoolClient, type PoolState } from "../../bindings/pool/src/index.ts";
@@ -52,6 +53,8 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const MAX_TRIES = 3;
+/** The most the RPC returns in one getLedgerEntries call. */
+const MAX_LEDGER_KEYS = 200;
 class FailedOnChain extends PostdatedError {}
 
 export class Postdated {
@@ -229,6 +232,29 @@ export class Postdated {
 
   async getCheque(id: bigint): Promise<Cheque> {
     return this.read("cheque", () => this.cheque().get({ id }));
+  }
+
+  /** Many cheques in one request, in the order asked, read straight from the contract's storage. */
+  async getCheques(ids: bigint[]): Promise<Cheque[]> {
+    const contract = new Address(this.net.contracts.cheque).toScAddress();
+    const keys = ids.map((id) =>
+      xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+        contract,
+        key: xdr.ScVal.scvVec([nativeToScVal("Cheque", { type: "symbol" }), nativeToScVal(id, { type: "u64" })]),
+        durability: xdr.ContractDataDurability.persistent(),
+      })),
+    );
+    const found = new Map<bigint, Cheque>();
+    for (let i = 0; i < keys.length; i += MAX_LEDGER_KEYS) {
+      const { entries } = await withTimeout(this.server.getLedgerEntries(...keys.slice(i, i + MAX_LEDGER_KEYS)), RPC_TIMEOUT_MS, "cheques read").catch((e) => {
+        throw toPostdatedError("cheque", e);
+      });
+      for (const e of entries) {
+        const c = scValToNative(e.val.contractData().val()) as Cheque;
+        found.set(BigInt(c.id), c);
+      }
+    }
+    return Promise.all(ids.map((id) => found.get(id) ?? this.getCheque(id)));
   }
 
   async accountExists(address: string): Promise<boolean> {
@@ -609,7 +635,7 @@ export class Postdated {
   readonly cheques = { recent: (o: RecentOptions = {}) => this.recentCheques(o) };
 
   /**
-   * The newest cheques written on the cheque contract, read from its `written` events and then `get(id)`.
+   * The newest cheques written on the cheque contract, read from its `written` events and then `getCheques`.
    * `keep` adds one cheque or some accounts' own cheques from the same window, however many are newer.
    * Bounded: at most RECENT_PAGES event pages and `limit × 4` cheque reads, so a busy contract can't stall it.
    */
@@ -654,7 +680,7 @@ export class Postdated {
       const out: RecentCheque[] = [];
       for (let i = 0; i < newest.length && out.length < limit; i += limit) {
         const batch = newest.slice(i, i + limit);
-        const cheques = await Promise.all(batch.map(([id]) => this.getCheque(id)));
+        const cheques = await this.getCheques(batch.map(([id]) => id));
         cheques.forEach((c, j) => {
           if (out.length < limit && matches(c, state, pool)) out.push({ cheque: c, ...batch[j]![1] });
         });
@@ -666,7 +692,7 @@ export class Postdated {
         // The one asked for by number comes first, so the cap can't drop it.
         extra.sort(([a], [b]) => Number(b === keep.id) - Number(a === keep.id));
         const kept = extra.slice(0, limit);
-        const cheques = await Promise.all(kept.map(([id]) => this.getCheque(id)));
+        const cheques = await this.getCheques(kept.map(([id]) => id));
         cheques.forEach((c, j) => matches(c, state, pool) && out.push({ cheque: c, ...kept[j]![1] }));
         out.sort((a, b) => Number(BigInt(b.cheque.id) - BigInt(a.cheque.id)));
       }
