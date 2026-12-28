@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { venueState, type Drill } from "@postdated/sdk";
 import { AppFrame } from "../app/AppFrame.tsx";
 import { AgentHistory } from "../agent/AgentHistory.tsx";
-import { AgentPulse } from "../agent/AgentPulse.tsx";
-import { DrillReplay } from "../agent/DrillReplay.tsx";
-import { RECORDED, replayable, useAgentRecord, useOnScreen } from "../agent/useAgent.ts";
+import { AgentPanel } from "../agent/AgentPanel.tsx";
+import { useAgentRecord, useOnScreen } from "../agent/useAgent.ts";
 import { LiveLine } from "../ui/AppBar.tsx";
 import { Breakdown } from "../ui/Breakdown.tsx";
 import { Button } from "../ui/Button.tsx";
@@ -16,7 +15,6 @@ import { Ladder } from "../ui/Ladder.tsx";
 import { Notice } from "../ui/Notice.tsx";
 import { PoolPanel } from "../ui/PoolPanel.tsx";
 import { StatSentence } from "../ui/StatSentence.tsx";
-import { VenuePanel } from "../ui/VenuePanel.tsx";
 import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
 import { useI18n, type Key } from "../i18n/index.tsx";
@@ -42,14 +40,7 @@ export function PoolPage() {
   // ---- the Guardian agent: its record, and the drill on replay ----------------------------------------
   const agentRef = useRef<HTMLDivElement>(null);
   const agent = useAgentRecord(useOnScreen(agentRef));
-  const [picked, setPicked] = useState<Drill>();
-  const [plays, setPlays] = useState(0);
-  // Until one is picked, the newest when the page opened: a drill in progress mustn't cut a replay short.
-  const [first, setFirst] = useState<Drill>();
-  useEffect(() => {
-    if (!first && (agent.record || agent.failed)) setFirst(agent.record?.drills.find(replayable) ?? RECORDED);
-  }, [first, agent.record, agent.failed]);
-  const drill = picked ?? first;
+  const [replay, setReplay] = useState<{ drill: Drill; play: number }>();
   // The section is drawn by React, so the browser can't find #agent by itself.
   useEffect(() => {
     if (location.hash === "#agent") agentRef.current?.scrollIntoView();
@@ -94,12 +85,20 @@ export function PoolPage() {
   const waitS = p.waitUntil ? Math.ceil((p.waitUntil - Date.now()) / 1000) : 0;
   const onIce = !!v && v.status > 1;
   const control = (
-    <>
-      <Button kind="outline" size="md" busy={p.switching} busyLabel={t(onIce ? "steps.guardian.againBusy" : "steps.guardian.busy")} disabled={waitS > 0} reason={waitS > 0 ? t("steps.guardian.limited", { s: waitS }) : undefined} onClick={() => void p.switchVenue(onIce ? "active" : "ice")}>
-        {t(onIce ? "steps.guardian.again" : "steps.guardian.cta")}
-      </Button>
-      {p.offline && <Notice kind="info">{t("poolPage.servicesDown")}</Notice>}
-    </>
+    <Button
+      kind={onIce ? "fieldline" : "field"}
+      size="md"
+      busy={p.switching}
+      busyLabel={t(onIce ? "steps.guardian.againBusy" : "steps.guardian.starting")}
+      disabled={waitS > 0}
+      reason={waitS > 0 ? t("steps.guardian.limited", { s: waitS }) : undefined}
+      onClick={() => {
+        setReplay(undefined);
+        void p.switchVenue(onIce ? "active" : "ice");
+      }}
+    >
+      {t(onIce ? "steps.guardian.again" : "steps.guardian.start")}
+    </Button>
   );
 
   return (
@@ -135,21 +134,9 @@ export function PoolPage() {
       </section>
 
       <div id="agent" className="pd-poolpage__agent" ref={agentRef}>
-      <VenuePanel
-        title={t("venue.title")}
-        intro={t("venue.intro")}
-        pulse={<AgentPulse />}
-        name={net.venueKind === "mock" ? t("venue.mock") : t("venue.blend")}
-        id={net.contracts.venue}
-        state={state}
-        statusWord={state ? t(`venue.${state}` as Key) : undefined}
-        parkedLabel={t("venue.parked")}
-        parked={v?.parked}
-        reading={p.failed && !v ? t("venue.failed") : t("venue.reading")}
-        control={control}
-      />
-      {drill && <DrillReplay key={`${drill.ice.tx}:${plays}`} drill={drill} />}
-      <AgentHistory record={agent.record} failed={agent.failed} onReplay={(d) => { setPicked(d); setPlays((n) => n + 1); }} />
+        <AgentPanel venue={v} record={agent.record} replay={replay} onLive={() => setReplay(undefined)} control={control} />
+        {p.offline && <Notice kind="info">{t("poolPage.servicesDown")}</Notice>}
+        <AgentHistory record={agent.record} failed={agent.failed} onReplay={(drill) => setReplay((r) => ({ drill, play: (r?.play ?? 0) + 1 }))} />
       </div>
     </AppFrame>
   );

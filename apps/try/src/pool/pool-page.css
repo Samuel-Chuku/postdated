@@ -11,4 +11,4 @@
 .pd-poolpage__all:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
 .pd-poolpage__done { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pd-2); font-size: 14px; line-height: 20px; color: var(--pd-ink); }
 .pd-poolpage__done .pd-id { font-size: 12px; }
-.pd-poolpage__agent { display: flex; flex-direction: column; gap: var(--pd-8); scroll-margin-top: var(--pd-6); }
+.pd-poolpage__agent { container: pd-agent / inline-size; display: flex; flex-direction: column; gap: var(--pd-8); scroll-margin-top: var(--pd-6); }
