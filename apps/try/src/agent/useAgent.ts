@@ -44,13 +44,15 @@ export interface Pulse {
   secondsAgo?: number;
   venueStatus?: number;
   parked?: bigint;
+  /** Seconds until the demo admin makes Blend active again by itself. */
+  restoreIn?: number;
 }
 
 const KEEP_BEATS = 40;
 
 export function usePulse(on: boolean): Pulse {
-  const [p, setP] = useState<Omit<Pulse, "secondsAgo"> & { seenAt?: number }>({ state: "connecting", beats: [] });
-  const last = useRef<{ loop?: number; parked?: string; changedAt: number }>({ changedAt: 0 });
+  const [p, setP] = useState<Omit<Pulse, "secondsAgo" | "restoreIn"> & { seenAt?: number; restoreAt?: number }>({ state: "connecting", beats: [] });
+  const last = useRef<{ loop?: number; parked?: string; changedAt: number; restore?: { server: number; here: number } }>({ changedAt: 0 });
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!on) return;
@@ -64,7 +66,11 @@ export function usePulse(on: boolean): Pulse {
       if (v?.lastLoopAt !== undefined && v.lastLoopAt !== l.loop) {
         const first = l.loop === undefined;
         const beat = { id: v.lastLoopAt, moved: !first && v.parked !== l.parked };
-        last.current = { loop: v.lastLoopAt, parked: v.parked, changedAt: Date.now() };
+        // Measured from the server's own last check, so a wrong clock on this device doesn't matter. That check is
+        // up to a few seconds old, which only ever adds time: the lowest estimate is the closest.
+        const here = v.restoreAt === undefined ? undefined : Date.now() + v.restoreAt - v.lastLoopAt;
+        const restore = v.restoreAt === undefined || here === undefined ? undefined : { server: v.restoreAt, here: l.restore?.server === v.restoreAt ? Math.min(l.restore.here, here) : here };
+        last.current = { loop: v.lastLoopAt, parked: v.parked, changedAt: Date.now(), restore };
         // The first answer only says when it last checked; the second one shows it's running.
         setP((x) => ({
           state: first ? x.state : "on",
@@ -72,6 +78,7 @@ export function usePulse(on: boolean): Pulse {
           seenAt: first ? x.seenAt : Date.now(),
           venueStatus: v.status,
           parked: v.parked === undefined ? undefined : BigInt(v.parked),
+          restoreAt: restore?.here,
         }));
       } else if (Date.now() - l.changedAt > SILENT_MS) setP((x) => ({ ...x, state: "off" }));
       timer = setTimeout(read, POLL_MS);
@@ -84,7 +91,11 @@ export function usePulse(on: boolean): Pulse {
       clearInterval(clock);
     };
   }, [on]);
-  return { ...p, secondsAgo: p.seenAt === undefined ? undefined : Math.max(0, Math.round((now - p.seenAt) / 1000)) };
+  return {
+    ...p,
+    secondsAgo: p.seenAt === undefined ? undefined : Math.max(0, Math.round((now - p.seenAt) / 1000)),
+    restoreIn: p.restoreAt === undefined || p.state === "off" ? undefined : Math.max(0, Math.ceil((p.restoreAt - now) / 1000)),
+  };
 }
 
 // One copy for the tab: the first read takes about 4 s, later ones only fetch what's new.

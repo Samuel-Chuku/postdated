@@ -39,8 +39,15 @@
 .pd-agent { background: var(--pd-field); display: flex; flex-direction: column; gap: var(--pd-6); padding: 28px; border-radius: var(--pd-r-panel); scroll-margin-top: var(--pd-6); }
 .pd-agent p, .pd-agent h3 { margin: 0; }
 .pd-agent__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pd-4) var(--pd-8); }
-.pd-agent__head > .pd-btn-wrap { flex: none; max-width: 220px; }
-.pd-agent__what { display: flex; flex-direction: column; gap: var(--pd-2); max-width: 520px; font-size: 16px; line-height: 24px; color: var(--pd-on-field-2); }
+.pd-agent__control { flex: none; display: flex; align-items: flex-start; gap: var(--pd-4); }
+.pd-agent__control > .pd-btn-wrap { flex: none; max-width: 220px; }
+.pd-agent__timer { display: flex; align-items: center; gap: var(--pd-2); font-size: 13px; line-height: 18px; color: var(--pd-on-field-2); }
+.pd-agent__timer span { max-width: 112px; }
+.pd-agent__timer b { display: block; font: 600 18px/22px var(--pd-mono); color: var(--pd-ice); }
+.pd-agent__timer svg { flex: none; width: 40px; height: 40px; transform: rotate(-90deg); fill: none; stroke-width: 3; }
+.pd-agent__timer circle { stroke: color-mix(in oklab, var(--pd-on-field) 22%, transparent); }
+.pd-agent__timer circle + circle { stroke: var(--pd-ice); stroke-dasharray: 1; transition: stroke-dashoffset 1s linear; }
+.pd-agent__what { display: flex; flex-direction: column; gap: var(--pd-2); max-width: 400px; font-size: 16px; line-height: 24px; color: var(--pd-on-field-2); }
 .pd-agent__title { margin: 0; font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.02em; color: var(--pd-on-field); }
 .pd-agent .pd-btn__reason, .pd-agent .pd-live, .pd-agent .pd-pulse__ago, .pd-agent .pd-pulse__doing { color: var(--pd-on-field-2); }
 .pd-agent .pd-live.is-live::before { background: var(--pd-on-field); }
@@ -51,6 +58,9 @@
 /* Where the cash is now: two tanks filled to their share, and the agent between them. */
 .pd-agent { --pd-cash-fill: #8fe0b6; --pd-lent-fill: #4fb894; --pd-ice: #c4e9f7; --pd-ice-deep: #7fbfd8; }
 .pd-agent__money { display: flex; flex-direction: column; gap: var(--pd-4); }
+.pd-agent__total { display: flex; flex-direction: column; font-size: 15px; line-height: 22px; color: var(--pd-on-field-2); }
+.pd-agent__sum { font-size: 44px; line-height: 52px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--pd-on-field); }
+.pd-agent__sum small { font-size: 18px; font-weight: 500; letter-spacing: 0; color: var(--pd-on-field-2); }
 .pd-agent__now { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; color: var(--pd-on-field); transition: color 320ms var(--pd-ease-out); }
 .pd-agent__now.is-iced { color: var(--pd-ice); }
 .pd-agent__stage { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr); align-items: end; }
@@ -95,7 +105,7 @@
 @keyframes pd-agent-drop { 0% { left: 0; opacity: 0; } 15%, 85% { opacity: 1; } 100% { left: calc(100% - 10px); opacity: 0; } }
 
 .pd-agent__drill { display: flex; flex-direction: column; gap: var(--pd-3); }
-.pd-agent__drillhead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--pd-1) var(--pd-4); }
+.pd-agent__drillhead { display: flex; flex-wrap: wrap; align-items: center; min-height: 40px; justify-content: space-between; gap: var(--pd-1) var(--pd-4); }
 .pd-agent__drillhead h3 { font-size: 15px; line-height: 22px; font-weight: 600; }
 .pd-agent__live { padding: 0; border: 0; background: none; cursor: pointer; font: 500 14px/22px var(--pd-font); color: var(--pd-on-field); text-decoration: underline; text-underline-offset: 3px; }
 .pd-agent__steps { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--pd-3); margin: 0; padding: 0; }
@@ -144,6 +154,8 @@
 @container pd-agent (max-width: 599px) {
   .pd-agent { gap: var(--pd-5); padding: 20px; }
   .pd-agent__head { flex-direction: column; }
+  .pd-agent__control { flex-wrap: wrap; }
+  .pd-agent__sum { font-size: 34px; line-height: 42px; }
   .pd-agent__stage { grid-template-columns: 1fr 1fr; gap: var(--pd-3); }
   .pd-agent__track { grid-column: 1 / -1; grid-row: 2; margin: 0; }
   .pd-tank__label { flex-direction: column; align-items: flex-start; }
@@ -162,4 +174,5 @@
   .pd-pulse__strip, .pd-pulse__strip .is-beat:last-child path { animation: none; }
   .pd-replay__cash, .pd-replay__node, .pd-replay__steps li, .pd-agent__now, .pd-agent__steps li, .pd-tank__fill, .pd-tank__wave, .pd-tank__frost { transition: none; }
   .pd-tank__wave, .pd-tank.is-iced .pd-tank__frost::after, .pd-agent__track i { animation: none; }
+  .pd-agent__timer circle + circle { transition: none; }
 }

@@ -21,6 +21,7 @@ import { useI18n, type Key } from "../i18n/index.tsx";
 import { useChainNow } from "../lib/hooks.ts";
 import { net } from "../lib/net.ts";
 import { walletError } from "../app/WalletStrip.tsx";
+import { LastActivity } from "./LastActivity.tsx";
 import { CENT, usePool, type Move } from "./usePool.ts";
 import "./pool-page.css";
 
@@ -136,6 +137,7 @@ export function PoolPage() {
       <div id="agent" className="pd-poolpage__agent" ref={agentRef}>
         <AgentPanel venue={v} record={agent.record} replay={replay} onLive={() => setReplay(undefined)} control={control} />
         {p.offline && <Notice kind="info">{t("poolPage.servicesDown")}</Notice>}
+        <LastActivity now={now} />
         <AgentHistory record={agent.record} failed={agent.failed} onReplay={(drill) => setReplay((r) => ({ drill, play: (r?.play ?? 0) + 1 }))} />
       </div>
     </AppFrame>

@@ -7,20 +7,26 @@ import { useI18n, type Key } from "../i18n/index.tsx";
 import { net } from "../lib/net.ts";
 import { Button } from "../ui/Button.tsx";
 import { Id } from "../ui/Id.tsx";
-import { AgentPulse } from "./AgentPulse.tsx";
+import { formatUsdc } from "../ui/money.ts";
+import { useUiText } from "../ui/text.tsx";
+import { PulseView } from "./AgentPulse.tsx";
 import { Tank } from "./Tank.tsx";
-import { useOnScreen } from "./useAgent.ts";
+import { useOnScreen, usePulse } from "./useAgent.ts";
 import "./agent.css";
 
 const STEP_MS = 1_800;
-/** A finished drill stays on the steps this long. */
-const LINGER_S = 30;
+/** A drill with nothing to lend again counts as finished this long after Blend is active. */
+const SETTLE_S = 30;
+/** A finished drill stays on the steps until it is reset, or this long. */
+const LINGER_S = 600;
+/** The demo admin undoes an "ice" change after this long (RESTORE_MS in the services). */
+const RESTORE_S = 180;
 const STEPS = ["ice", "back", "over", "lent"] as const;
 const reduce = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Give `replay` a new `play` to run it again. */
 export function AgentPanel({ venue, record, replay, onLive, control }: {
-  venue?: { status: number; parked: bigint; cash: bigint };
+  venue?: { status: number; value: bigint; parked: bigint; cash: bigint };
   record?: AgentRecord;
   replay?: { drill: Drill; play: number };
   onLive: () => void;
@@ -29,6 +35,9 @@ export function AgentPanel({ venue, record, replay, onLive, control }: {
   const { t, lang } = useI18n();
   const card = useRef<HTMLDivElement>(null);
   const seen = useOnScreen(card);
+  const pulse = usePulse(seen);
+  const ui = useUiText();
+  const fig = (u: bigint) => formatUsdc(u, ui.group, ui.decimal);
 
   // ---- the replay's own clock ----
   const [played, setPlayed] = useState(0);
@@ -47,9 +56,12 @@ export function AgentPanel({ venue, record, replay, onLive, control }: {
   // ---- what the stage shows: the replay, or now ----
   const newest = record?.drills[0];
   const since = (m?: Moment) => (m ? Date.now() / 1000 - m.at : Infinity);
-  const running = !!newest && (!newest.over || since(newest.lent ?? newest.over) < LINGER_S);
   const iceNow = !!venue && venue.status > 1;
-  const shown = replay?.drill ?? (running ? newest : undefined);
+  const [cleared, setCleared] = useState<string>();
+  const finished = !!newest?.over && (!!newest.lent || since(newest.over) >= SETTLE_S);
+  const running = !!newest && !finished;
+  const kept = !!newest && finished && !iceNow && newest.ice.tx !== cleared && since(newest.lent ?? newest.over) < LINGER_S;
+  const shown = replay?.drill ?? (running || kept ? newest : undefined);
   const done = (key: (typeof STEPS)[number], i: number) => (replay ? i < played && !!replay.drill[key] : !!shown?.[key] || (key === "ice" && iceNow));
 
   let iced = iceNow;
@@ -70,6 +82,9 @@ export function AgentPanel({ venue, record, replay, onLive, control }: {
     cashLevel = home ? 1 : 0;
     lentLevel = home ? 0 : 1;
   }
+  // The headline sum: everything the pool owns, cheques included; in a replay, only what the agent moved.
+  const inCheques = venue ? venue.value - venue.cash - venue.parked : 0n;
+  const sum = replay ? replay.drill.back?.amount : venue?.value;
   const status = replay ? (iced ? "ice" : "active") : venue ? venueState(venue.status) : undefined;
   const pct = Math.round(lentLevel * 100);
   const now = !status
@@ -91,12 +106,20 @@ export function AgentPanel({ venue, record, replay, onLive, control }: {
           <h2 className="pd-agent__title">{t("names.guardian")}</h2>
           <p>{t("agent.panel.text")}</p>
         </div>
-        {control}
+        <div className="pd-agent__control">
+          {iceNow && pulse.restoreIn !== undefined && <Countdown left={pulse.restoreIn} />}
+          {control}
+        </div>
       </header>
 
-      <AgentPulse brief />
+      <PulseView p={pulse} brief />
 
       <div className="pd-agent__money">
+        <div className="pd-agent__total">
+          <p>{t(replay ? "agent.panel.moved" : "agent.panel.total")}</p>
+          <p className="pd-agent__sum">{sum === undefined ? "…" : <>{fig(sum)} <small>USDC</small></>}</p>
+          <p>{replay ? t("agent.panel.movedNote") : inCheques > 0n ? t("agent.panel.totalNote", { amount: fig(inCheques) }) : t("agent.panel.totalCash")}</p>
+        </div>
         <h3 className={`pd-agent__now${iced ? " is-iced" : ""}`} aria-live="polite">
           {now}
         </h3>
@@ -123,7 +146,12 @@ export function AgentPanel({ venue, record, replay, onLive, control }: {
 
       <div className="pd-agent__drill">
         <div className="pd-agent__drillhead">
-          <h3>{replay ? t("agent.panel.replaying", { when: when(replay.drill.ice.at) }) : t(running || iceNow ? "agent.panel.running" : "agent.panel.explain")}</h3>
+          <h3>{replay ? t("agent.panel.replaying", { when: when(replay.drill.ice.at) }) : t(kept ? "agent.panel.finished" : running || iceNow ? "agent.panel.running" : "agent.panel.explain")}</h3>
+          {!replay && kept && (
+            <Button kind="fieldline" size="md" onClick={() => setCleared(newest.ice.tx)}>
+              {t("agent.panel.reset")}
+            </Button>
+          )}
           {replay && (
             <button type="button" className="pd-agent__live" onClick={onLive}>
               {t("agent.panel.live")}
@@ -158,6 +186,24 @@ export function AgentPanel({ venue, record, replay, onLive, control }: {
           {t("venue.blend")} <Id value={net.contracts.venue} kind="contract" copy={false} />
         </p>
       )}
+    </div>
+  );
+}
+
+/** How long until Blend is made active again without anyone pressing the button. */
+function Countdown({ left }: { left: number }) {
+  const { t } = useI18n();
+  const share = Math.min(1, left / RESTORE_S);
+  return (
+    <div className="pd-agent__timer" role="timer">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="17" />
+        <circle cx="20" cy="20" r="17" pathLength={1} style={{ strokeDashoffset: 1 - share }} />
+      </svg>
+      <span>
+        {t(left > 0 ? "agent.panel.restoresIn" : "agent.panel.restoring")}
+        {left > 0 && <b>{`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}</b>}
+      </span>
     </div>
   );
 }

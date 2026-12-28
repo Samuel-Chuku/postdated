@@ -11,4 +11,9 @@
 .pd-poolpage__all:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
 .pd-poolpage__done { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pd-2); font-size: 14px; line-height: 20px; color: var(--pd-ink); }
 .pd-poolpage__done .pd-id { font-size: 12px; }
+.pd-poolpage__last { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--pd-1) var(--pd-4); padding: var(--pd-4) var(--pd-5); border: var(--pd-hair); border-radius: var(--pd-r-card); background: var(--pd-surface); }
+.pd-poolpage__last h2, .pd-poolpage__last p { margin: 0; }
+.pd-poolpage__last h2 { flex-basis: 100%; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--pd-ink-3); }
+.pd-poolpage__lasttext { font-size: 16px; line-height: 24px; font-weight: 600; color: var(--pd-ink); }
+.pd-poolpage__lastmeta { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); font-variant-numeric: tabular-nums; }
 .pd-poolpage__agent { container: pd-agent / inline-size; display: flex; flex-direction: column; gap: var(--pd-8); scroll-margin-top: var(--pd-6); }

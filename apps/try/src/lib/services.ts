@@ -42,6 +42,8 @@ export interface AgentView {
   lastLoopAt?: number;
   status?: number;
   parked?: string;
+  /** Unix ms by the server's clock: when the demo admin makes Blend active again. */
+  restoreAt?: number;
 }
 
 /** The Guardian agent's latest check. Never throws. */
