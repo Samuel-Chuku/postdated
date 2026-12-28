@@ -491,9 +491,10 @@ export class Postdated {
 
   /**
    * The newest cheques written on the cheque contract, read from its `written` events and then `get(id)`.
-   * Bounded: at most RECENT_PAGES event pages and `limit × 3` cheque reads, so a busy contract can't stall it.
+   * `keep` adds one cheque or some accounts' own cheques from the same window, however many are newer.
+   * Bounded: at most RECENT_PAGES event pages and `limit × 4` cheque reads, so a busy contract can't stall it.
    */
-  async recentCheques({ state = "any", limit = 6, sinceLedgers = RECENT_WINDOW_LEDGERS }: RecentOptions = {}): Promise<RecentCheque[]> {
+  async recentCheques({ state = "any", limit = 6, sinceLedgers = RECENT_WINDOW_LEDGERS, keep }: RecentOptions = {}): Promise<RecentCheque[]> {
     try {
       const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
       const startLedger = Math.max(health.oldestLedger, health.latestLedger - sinceLedgers);
@@ -503,6 +504,7 @@ export class Postdated {
         { type: "contract" as const, contractIds: [pool], topics: [[topic("cashed"), "*"]] },
       ];
       const seen = new Map<bigint, Omit<RecentCheque, "cheque">>();
+      const payers = new Map<bigint, string | undefined>();
       const get = (id: bigint) => seen.get(id);
       let page = await withTimeout(this.server.getEvents({ startLedger, filters, limit: 200 }), RPC_TIMEOUT_MS, "cheque events read");
       for (let n = 1; ; n++) {
@@ -511,7 +513,8 @@ export class Postdated {
           const id = BigInt(scValToNative(e.topic[1]!) as bigint);
           const from = e.contractId?.contractId();
           if (from === cheque && name === "written") {
-            const v = scValToNative(e.value) as { holder?: string };
+            const v = scValToNative(e.value) as { holder?: string; payer?: string };
+            payers.set(id, v?.payer);
             seen.set(id, { writeTx: e.txHash, ledger: e.ledger, writtenAt: Math.floor(Date.parse(e.ledgerClosedAt) / 1000), payee: v?.holder ?? "" });
           } else if (get(id) && from === cheque && (name === "settled" || name === "released")) {
             get(id)!.closeTx = e.txHash;
@@ -527,7 +530,8 @@ export class Postdated {
         if (!page.cursor || at >= page.latestLedger || n >= RECENT_PAGES) break;
         page = await withTimeout(this.server.getEvents({ cursor: page.cursor, filters, limit: 200 }), RPC_TIMEOUT_MS, "cheque events read");
       }
-      const newest = [...seen.entries()].sort(([a], [b]) => (a > b ? -1 : a < b ? 1 : 0)).slice(0, limit * 3);
+      const sorted = [...seen.entries()].sort(([a], [b]) => (a > b ? -1 : a < b ? 1 : 0));
+      const newest = sorted.slice(0, limit * 3);
       const out: RecentCheque[] = [];
       for (let i = 0; i < newest.length && out.length < limit; i += limit) {
         const batch = newest.slice(i, i + limit);
@@ -535,6 +539,17 @@ export class Postdated {
         cheques.forEach((c, j) => {
           if (out.length < limit && matches(c, state, pool)) out.push({ cheque: c, ...batch[j]![1] });
         });
+      }
+      if (keep) {
+        const have = new Set(out.map((r) => BigInt(r.cheque.id)));
+        const mine = (a?: string) => !!a && !!keep.accounts?.includes(a);
+        const extra = sorted.filter(([id, r]) => !have.has(id) && (id === keep.id || mine(r.payee) || mine(payers.get(id))));
+        // The one asked for by number comes first, so the cap can't drop it.
+        extra.sort(([a], [b]) => Number(b === keep.id) - Number(a === keep.id));
+        const kept = extra.slice(0, limit);
+        const cheques = await Promise.all(kept.map(([id]) => this.getCheque(id)));
+        cheques.forEach((c, j) => matches(c, state, pool) && out.push({ cheque: c, ...kept[j]![1] }));
+        out.sort((a, b) => Number(BigInt(b.cheque.id) - BigInt(a.cheque.id)));
       }
       return out;
     } catch (e) {
@@ -556,6 +571,8 @@ export interface RecentOptions {
   limit?: number;
   /** How far back to look, in ledgers. */
   sinceLedgers?: number;
+  /** Also include this cheque, and cheques written by or to these accounts: up to `limit` more. */
+  keep?: { id?: bigint; accounts?: string[] };
 }
 
 export interface RecentCheque {
