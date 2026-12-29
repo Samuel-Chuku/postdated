@@ -238,6 +238,12 @@ The product's promises, each enforced on chain:
 | [`/request`](https://postdated-cyan.vercel.app/request) | Ask to be paid: make a link that opens a filled-in cheque for your client to sign, then watch it arrive |
 | [`/proofs`](https://postdated-cyan.vercel.app/proofs) | Every claim below, with its command and evidence |
 
+**Ask to be paid.** Ada makes a link, her client opens a cheque already filled in, and it appears on her page once it's written:
+
+<img src="docs/images/request.jpg" alt="Three screens. Ada asks for 250 USDC and copies a link; her client's phone opens the same request, ready to write; Ada's page shows cheque 786, locked for her." width="100%">
+
+<sub>Cheque 786 on testnet, from one run on the live site.</sub>
+
 The app is in English, Spanish, French, Portuguese and German. Its live figures are read from the chain, or labelled as a specimen when testnet doesn't answer. Every 10 minutes a house bot writes two 100 USDC cheques, cashes one and settles what is due, so there is always something to look at.
 
 ## Use it in your app
