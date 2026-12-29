@@ -18,3 +18,5 @@
 .pd-write__copy:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
 .pd-write__tx { display: flex; flex-wrap: wrap; gap: var(--pd-2); font-size: 13px; color: var(--pd-ink-3); }
 @media (max-width: 719px) { .pd-write__title { font-size: 32px; line-height: 40px; } }
+.pd-write__switch a { font-size: 15px; line-height: 22px; font-weight: 600; color: var(--pd-accent-text); text-underline-offset: 3px; }
+.pd-write__asker { display: block; margin-top: var(--pd-2); overflow-wrap: anywhere; font-family: var(--pd-mono); font-size: 13px; line-height: 20px; }

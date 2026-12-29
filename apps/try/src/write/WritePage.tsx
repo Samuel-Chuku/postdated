@@ -14,13 +14,12 @@ import { useUiText } from "../ui/text.tsx";
 import { useI18n, type Key } from "../i18n/index.tsx";
 import { payerReady, setUpDemo } from "../lib/demo-setup.ts";
 import { net, pd } from "../lib/net.ts";
+import { DAYS, MEMO_MAX, MIN_UNITS as USDC, cleanMemo, readRequest } from "../lib/request.ts";
 import { loadSession, saveSession } from "../lib/session.ts";
 import { useWallet, walletMoved } from "../lib/wallet.ts";
+import { CopyLink } from "./CopyLink.tsx";
 import "./write.css";
 
-const USDC = 10_000_000n;
-const DAYS = [7, 14, 30, 60, 90];
-const MEMO_MAX = 64;
 /** /write?from=northwind: the form filled in as Northwind paying the visitor. */
 const fromNorthwind = () => new URLSearchParams(location.search).get("from") === "northwind";
 /** What Northwind pays then, and how long that leaves to try Cash now. */
@@ -36,6 +35,16 @@ export function WritePage() {
     document.title = `${t("write.title")} · Postdated`;
   }, [t]);
 
+  // /write#to=…: opened from a payment request, with the form filled in as it asks.
+  const [asked, setAsked] = useState(() => readRequest(location.hash));
+  const request = asked === "broken" ? undefined : asked;
+  useEffect(() => {
+    // Another request pasted over this one changes only the hash, which doesn't load the page again.
+    const onHash = () => location.reload();
+    addEventListener("hashchange", onHash);
+    return () => removeEventListener("hashchange", onHash);
+  }, []);
+
   const [session, setSession] = useState(loadSession);
   const demo = useMemo(() => (session.secrets && payerReady(session) ? new DemoAccounts(pd, session.secrets) : undefined), [session]);
   const ada = demo?.address("receiver");
@@ -48,12 +57,12 @@ export function WritePage() {
   const signer: Signer | undefined = byWallet ? wallet?.signer : demo?.keys.payer;
   const payer = signer?.publicKey();
   const payees = [...(demo ? (["ada"] as const) : []), ...(wallet && !byWallet ? (["wallet"] as const) : []), "other" as const];
-  const [toPick, setTo] = useState<"ada" | "wallet" | "other" | undefined>(() => (fromNorthwind() ? "wallet" : undefined));
+  const [toPick, setTo] = useState<"ada" | "wallet" | "other" | undefined>(() => (request ? "other" : fromNorthwind() ? "wallet" : undefined));
   const to = toPick && payees.some((k) => k === toPick) ? toPick : payees[0];
-  const [other, setOther] = useState("");
-  const [amountText, setAmountText] = useState(() => (fromNorthwind() ? fig(GIFT.units) : ""));
-  const [days, setDays] = useState<number>(() => (fromNorthwind() ? GIFT.days : 30));
-  const [memo, setMemo] = useState("");
+  const [other, setOther] = useState(request?.to ?? "");
+  const [amountText, setAmountText] = useState(() => (request ? fig(request.units) : fromNorthwind() ? fig(GIFT.units) : ""));
+  const [days, setDays] = useState<number>(() => request?.days ?? (fromNorthwind() ? GIFT.days : 30));
+  const [memo, setMemo] = useState(request?.memo ?? "");
   const [phase, setPhase] = useState<Phase>({ at: "form" });
 
   // The payer's balance, and whether another payee can be paid USDC at all.
@@ -102,9 +111,11 @@ export function WritePage() {
       const s = await setUpDemo((step) => setSetup({ step }));
       setSession(s);
       setFrom("demo");
-      setTo("wallet");
-      setAmountText((a) => a || fig(GIFT.units));
-      setDays(GIFT.days);
+      if (!request) {
+        setTo("wallet");
+        setAmountText((a) => a || fig(GIFT.units));
+        setDays(GIFT.days);
+      }
       setSetup({});
     } catch {
       setSetup({ failed: true });
@@ -138,12 +149,17 @@ export function WritePage() {
     setPhase({ at: "form" });
     setAmountText("");
     setMemo("");
+    if (asked) {
+      setAsked(undefined);
+      setOther("");
+      setTo(undefined);
+      history.replaceState(null, "", "/write");
+    }
   };
 
   // ---- the drawer: the cheque as it is now ---------------------------------------------------------
   const payeeName = to === "ada" ? t("names.receiver") : to === "wallet" && wallet ? shortId(wallet.address) : otherValid ? shortId(otherId) : t("write.someone");
   const link = phase.at === "done" ? `${location.origin}/cheques/${phase.id}` : undefined;
-  const [copied, setCopied] = useState(false);
   const drawer = (
     <div className="pd-write__drawer">
       <h2 className="pd-write__dtitle">{phase.at === "done" ? t("cheques.drawer.title", { id: phase.id }) : t("write.drawerTitle")}</h2>
@@ -163,24 +179,7 @@ export function WritePage() {
       {phase.at === "done" && link ? (
         <div className="pd-write__link">
           <p>{t("write.written", { id: phase.id })}</p>
-          <span className="pd-write__url">
-            <a href={`/cheques/${phase.id}`}>{link}</a>
-            <button
-              type="button"
-              className="pd-write__copy"
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(link)
-                  .then(() => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1600);
-                  })
-                  .catch(() => undefined)
-              }
-            >
-              {copied ? ui.id.copied : ui.id.copy}
-            </button>
-          </span>
+          <CopyLink href={link} />
           <p className="pd-write__tx">
             {t("cheques.drawer.facts.write")} <Id value={phase.hash} kind="tx" copy={false} />
           </p>
@@ -196,11 +195,28 @@ export function WritePage() {
       <header className="pd-write__head">
         <h1 className="pd-write__title">{t("write.title")}</h1>
         <p className="pd-write__lede">{t("write.lede")}</p>
+        {!asked && (
+          <p className="pd-write__switch">
+            <a href="/request">{t("request.toRequest")}</a>
+          </p>
+        )}
       </header>
+
+      {asked === "broken" && (
+        <Notice kind="failed" title={t("request.brokenTitle")}>
+          {t("request.broken")}
+        </Notice>
+      )}
+      {request && phase.at !== "done" && (
+        <Notice kind="info" title={t("request.askedTitle", { amount: fig(request.units) })}>
+          {t("request.asked")}
+          <span className="pd-write__asker">{request.to}</span>
+        </Notice>
+      )}
 
       {!signer ? (
         <div className="pd-write__anon">
-          <p>{t("write.anon")}</p>
+          <p>{t(request ? "request.anon" : "write.anon")}</p>
           {setUpFailed}
           <div className="pd-write__actions">
             {setUpButton}
@@ -217,7 +233,7 @@ export function WritePage() {
             if (ready) void submit();
           }}
         >
-          {!demo && phase.at === "form" && (
+          {!demo && !request && phase.at === "form" && (
             <>
               <Notice kind="info" title={t("write.receiveTitle")} action={setUpButton}>
                 {t("write.receive")}
@@ -267,7 +283,7 @@ export function WritePage() {
           <TextField
             label={t("write.memo")}
             value={memo}
-            onChange={(v) => setMemo([...v].slice(0, MEMO_MAX).join(""))}
+            onChange={(v) => setMemo(cleanMemo(v))}
             placeholder={t("write.memoPlaceholder")}
             max={MEMO_MAX}
             disabled={phase.at === "pending"}

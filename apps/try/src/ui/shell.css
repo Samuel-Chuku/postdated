@@ -57,3 +57,8 @@
 .pd-header .pd-democlock { color: var(--pd-on-field-2); }
 .pd-header .pd-democlock__day { color: var(--pd-on-field); }
 @media (max-width: 719px) { .pd-header__clock { display: none; } }
+
+/* The not-found page. */
+.pd-missing { max-width: var(--pd-max); margin: 0 auto; padding: 96px var(--pd-gutter); display: flex; flex-direction: column; gap: var(--pd-3); }
+.pd-missing h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; letter-spacing: -0.02em; }
+.pd-missing a { color: var(--pd-accent-text); text-underline-offset: 3px; }

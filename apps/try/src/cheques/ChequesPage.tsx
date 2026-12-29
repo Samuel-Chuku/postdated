@@ -223,6 +223,9 @@ export function ChequesPage() {
           <Button kind="outline" size="md" href="/write" arrow>
             {t("write.title")}
           </Button>
+          <Button kind="outline" size="md" href="/request" arrow>
+            {t("request.title")}
+          </Button>
         </div>
       )}
       <ChequeList
