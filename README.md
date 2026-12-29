@@ -122,10 +122,12 @@ That runs the spec's rules, written as tests before the contracts were. It needs
 | `cargo test --workspace` | All 224 contract tests, including attacks on each function | Rust |
 | `pnpm install`, then `pnpm -r test` | The SDK, services and app, including the spec's price example, which the contract is tested against too | Node 22, pnpm |
 | `pnpm --filter @postdated/e2e test:testnet` | A whole cheque on testnet with fresh accounts: write, refused cancel, cash now, settle, withdraw | `pnpm install` |
+| `pnpm --filter @postdated/e2e example` | The [SDK example](#use-it-in-your-app): a cheque written, a refused cancel, cash now | `pnpm install` |
+| `TRY_URL=https://postdated-cyan.vercel.app pnpm --filter @postdated/e2e test:request` | Two browsers on the live site: a freelancer sends a request link, the client pays it, the freelancer cashes the cheque | `pnpm install`, Chrome |
 | `pnpm --filter @postdated/e2e test:anchor` | Cash now, then a bank withdrawal through SDF's test anchor | `pnpm install` |
 | `SERVICES_URL=https://api-postdated.hirving.dev just demo-guardian` | Puts our Blend pool on ice and times the Guardian agent's exit | `pnpm install`, [just](https://github.com/casey/just) |
 
-None of these needs a key or an `.env` file. The last three use the public testnet, so a slow answer from it can fail a run; run it again. [Proofs](#proofs) lists the command for each single claim.
+None of these needs a key or an `.env` file. The last five use the public testnet, so a slow answer from it can fail a run; run it again. [Proofs](#proofs) lists the command for each single claim.
 
 ## How it works
 
@@ -233,9 +235,28 @@ The product's promises, each enforced on chain:
 | [`/cheques`](https://postdated-cyan.vercel.app/cheques) | Recent cheques. Each has a permanent page with its transactions and what its holder can do |
 | [`/pool`](https://postdated-cyan.vercel.app/pool) | The pool's cash, its cheques by due date, where spare cash sits, and a saver's deposit and withdraw |
 | [`/write`](https://postdated-cyan.vercel.app/write) | Write a cheque to Ada, or to any Stellar account that can hold USDC |
+| [`/request`](https://postdated-cyan.vercel.app/request) | Ask to be paid: make a link that opens a filled-in cheque for your client to sign, then watch it arrive |
 | [`/proofs`](https://postdated-cyan.vercel.app/proofs) | Every claim below, with its command and evidence |
 
 The app is in English, Spanish, French, Portuguese and German. Its live figures are read from the chain, or labelled as a specimen when testnet doesn't answer. Every 10 minutes a house bot writes two 100 USDC cheques, cashes one and settles what is due, so there is always something to look at.
+
+## Use it in your app
+
+A marketplace or payroll app can write and cash cheques with the [TypeScript SDK](packages/sdk). `payer` and `receiver` are signers: a key, or a connected wallet.
+
+```ts
+const pd = new Postdated(networkFrom(deployments));
+
+// Lock 250 USDC for someone, payable in 90 days.
+const due = await pd.dueIn(90);
+const written = await pd.write(payer, { to: receiver.publicKey(), amount: usdc("250"), due, memo: "Invoice 12" });
+
+// They cash it now, for at least what the pool just quoted.
+const { price } = await pd.quote(written.value);
+const cashed = await pd.cashNow(receiver, written.value, price);
+```
+
+The [whole example](tests/e2e/src/pay-by-cheque.ts) runs on testnet with fresh accounts: `pnpm --filter @postdated/e2e example`. The SDK isn't on npm yet, so use it from this repo.
 
 ## Proofs
 

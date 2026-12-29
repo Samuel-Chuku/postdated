@@ -23,6 +23,7 @@ The habit is huge. 85% of freelancers are paid late at least some of the time ([
 | Follow the film's cheque, number 665: written, cashed early, paid | [written](https://stellar.expert/explorer/testnet/tx/8bbd268daf80401ca7d860798a9a6c4caea6d1b516cb2973e4ee708156309c26) · [cashed](https://stellar.expert/explorer/testnet/tx/2f7be0fcfc74ab556691116ee0c7f1c7d7e26483f3acdf8e4d470c6652404b98) · [paid](https://stellar.expert/explorer/testnet/tx/1d3c3eae980c1b73315599f5e6048f4a12b90aac0bedbab1cacac095c059d113) | 1 min |
 | Watch the Guardian agent bring savers' cash home in a drill | [the transaction](https://stellar.expert/explorer/testnet/tx/9d9890a45af984db4806547b11926831e301926d3d93478db228da037aff7948) | 1 min |
 | Try to cancel someone's cheque from your terminal | the command under "Built like a protocol" | 1 min |
+| Ask a client to pay you with a link | [postdated-cyan.vercel.app/request](https://postdated-cyan.vercel.app/request) | 2 min |
 | Read the code and run the tests | [github.com/Samuel-Chuku/postdated](https://github.com/Samuel-Chuku/postdated) | 2 min |
 
 ## How it works
@@ -130,7 +131,7 @@ The protocol keeps 10% of each discount, on chain, in the same transaction that 
 
 | Live on testnet | Proved on testnet | Not yet |
 | --- | --- | --- |
-| Cheques, Cash now, the savers' pool, the Guardian agent, the try page, wallet support | A cheque's whole life end to end; the agent's exit in one ledger; a SEP-24 bank withdrawal | An audit, a licensed bank partner, a public Blend pool, multisig keys |
+| Cheques, payment request links, Cash now, the savers' pool, the Guardian agent, the try page, wallet support | A cheque's whole life end to end; the agent's exit in one ledger; a SEP-24 bank withdrawal | An audit, a licensed bank partner, a public Blend pool, multisig keys |
 
 It all runs on test money. We run the Blend pool ourselves so the drill can put it on ice, and nobody borrows from it, so lent cash earns nothing yet. One testnet day lasts 4 seconds, so a 30-day cheque settles in two minutes; the contracts take the day length at deploy and price identically at either value.
 
@@ -140,7 +141,7 @@ Postdated is built to keep running after judging. The path to mainnet uses the p
 
 1. **January 2027: funding and audit.** Apply to the [SCF Build Award](https://stellar.gitbook.io/scf-handbook/scf-awards/build-award), which funds teams in milestones to bring projects to mainnet. SCF-funded financial protocols can then apply to the [Soroban Security Audit Bank](https://stellar.org/grants-and-funding/soroban-audit-bank). The contracts freeze for the audit, and we publish the threat model.
 2. **Q1 2027: mainnet beta, with limits.** Audited contracts, Circle USDC, multisig behind the admin and Guardian keys, cheques capped at 5,000 USDC and the pool at 100,000 USDC. The Guardian agent lends only to a public Blend pool that passes its rules.
-3. **Q2 2027: distribution.** The SDK on npm, "request a Postdated payment" links that any freelancer can send a client, and an integration for the Stellar Disbursement Platform so its hosts can send postdated payouts. First design partners: one marketplace and one payroll app.
+3. **Q2 2027: distribution.** The SDK on npm, the request links that already work on testnet brought to mainnet, and an integration for the Stellar Disbursement Platform so its hosts can send postdated payouts. First design partners: one marketplace and one payroll app.
 4. **Q2 to Q3 2027: real cash-out.** A licensed anchor partner, so Cash now ends in a local bank account where freelancers earn in dollars and spend in local currency.
 5. **After that: an open standard.** A SEP proposal so any Stellar wallet can show, hold and cash a Postdated cheque, followed by EURC cheques and cheques as collateral.
 
