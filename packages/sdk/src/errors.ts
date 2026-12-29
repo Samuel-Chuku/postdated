@@ -3,10 +3,11 @@
 
 import { ChequeError } from "../../bindings/cheque/src/index.ts";
 import { PoolError } from "../../bindings/pool/src/index.ts";
+import { BatchError } from "../../bindings/batch/src/index.ts";
 import { TapError } from "../../bindings/tap/src/index.ts";
 import { MockVenueError } from "../../bindings/venue/src/index.ts";
 
-export type ContractName = "cheque" | "pool" | "tap" | "venue";
+export type ContractName = "cheque" | "pool" | "tap" | "batch" | "venue";
 
 // Generated from the contracts' wasm, so the names can't drift from the spec.
 const fromBinding = (table: Record<number, { message: string }>) =>
@@ -16,6 +17,7 @@ const NAMES: Record<ContractName, Record<number, string>> = {
   cheque: fromBinding(ChequeError),
   pool: fromBinding(PoolError),
   tap: fromBinding(TapError),
+  batch: fromBinding(BatchError),
   venue: fromBinding(MockVenueError),
 };
 
@@ -32,6 +34,17 @@ const REASONS: Record<string, string> = {
   "tap.AlreadyClaimed": "This account already took its test USDC from the tap.",
   "tap.Empty": "The tap's test USDC has run out. It's restocked by hand; try again later.",
   "tap.DailyCapReached": "The tap has given out today's test USDC. It resets at midnight UTC.",
+  "batch.NoPayments": "The list is empty.",
+  "batch.TooManyPayments": "One payment list can hold at most 20 cheques.",
+  "batch.InvalidAmount": "Every cheque must be for more than zero.",
+  "batch.PaymentTooLarge": "One cheque in a list can be for at most 10,000 USDC.",
+  "batch.TotalTooLarge": "One list can lock at most 50,000 USDC.",
+  "batch.TotalMismatch": "The amounts don't add up to the total that was agreed.",
+  "batch.MemoTooLong": "A memo in the list is too long.",
+  "batch.InvalidRecipient": "A cheque can't be made out to one of Postdated's own contracts.",
+  "batch.DueTooSoon": "A due date is too close. A cheque must be due at least one day out.",
+  "batch.DueTooFar": "A due date is too far out for the cheque contract.",
+  "batch.WriteFailed": "A cheque in the list was refused, most often because the payer has too little USDC. None were written.",
   "pool.TooCloseToDue": "The cheque is too close to its due date to cash early.",
   "pool.ChequeTooLarge": "The cheque is larger than the pool buys.",
   "pool.BelowMinOut": "The price moved below what you accepted. Get a fresh quote.",

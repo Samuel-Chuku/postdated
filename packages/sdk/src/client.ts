@@ -18,6 +18,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { Client as ChequeClient, Status, type Cheque } from "../../bindings/cheque/src/index.ts";
 import { Client as PoolClient, type PoolState } from "../../bindings/pool/src/index.ts";
+import { Client as BatchClient } from "../../bindings/batch/src/index.ts";
 import { Client as TapClient } from "../../bindings/tap/src/index.ts";
 import { Client as VenueClient } from "../../bindings/venue/src/index.ts";
 import { POOL_EVENTS, poolActivity, type PoolActivity } from "./activity.ts";
@@ -31,6 +32,8 @@ export { Status, type Cheque, type PoolState };
 /** Timeouts from the spec: RPC 10 s; a transaction is watched for up to 30 s. */
 export const RPC_TIMEOUT_MS = 10_000;
 export const TX_TIMEOUT_S = 30;
+/** The batch contract's limits, compiled into it. */
+export const BATCH_LIMITS = { payments: 20, payment: 100_000_000_000n, total: 500_000_000_000n, memoBytes: 256 } as const;
 const NULL_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 /** One ledger of slack, so "due in N days" counts from when the cheque lands. */
 const LEDGER_SLACK_S = 5;
@@ -80,6 +83,7 @@ export class Postdated {
   cheque = (signer?: Signer) => new ChequeClient(this.options(this.net.contracts.cheque, signer));
   pool = (signer?: Signer) => new PoolClient(this.options(this.net.contracts.pool, signer));
   tap = (signer?: Signer) => new TapClient(this.options(this.net.contracts.tap, signer));
+  batch = (signer?: Signer) => new BatchClient(this.options(this.net.contracts.batch, signer));
   venue = (signer?: Keypair) => new VenueClient(this.options(this.net.contracts.venue, signer));
 
   /**
@@ -375,6 +379,16 @@ export class Postdated {
       this.cheque(payer).write({ payer: payer.publicKey(), to: p.to, amount: p.amount, due: p.due, memo: p.memo }),
     );
     return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /**
+   * Pay a team: one signature writes a cheque for every payment, or none if any is refused.
+   * At most BATCH_LIMITS a call. Returns the ids in the order given.
+   */
+  async writeAll(payer: Signer, payments: { to: string; amount: bigint; due: bigint; memo: string }[]): Promise<Sent<bigint[]>> {
+    const total = payments.reduce((sum, p) => sum + p.amount, 0n);
+    const r = await this.invoke("batch", payer, () => this.batch(payer).write_all({ payer: payer.publicKey(), payments, total }));
+    return { hash: r.hash, value: r.value.map(BigInt) };
   }
 
   /** Release a cheque back to its payer. Only the holder can; anyone else gets NotHolder. */
