@@ -40,6 +40,11 @@ const checks = {
     }
     for (const name of new Set([...Object.keys(code), ...Object.keys(spec)])) {
       if (name === "MockVenueError") continue;
+      // The batch contract's copy of the cheque errors it can meet.
+      if (name === "Refusal") {
+        for (const [n, c] of Object.entries(code[name])) if (spec.ChequeError?.[n] !== c) fail(`Refusal.${n} = ${c}, but ChequeError has ${spec.ChequeError?.[n]}`);
+        continue;
+      }
       const a = JSON.stringify(Object.entries(code[name] ?? {}).sort());
       const b = JSON.stringify(Object.entries(spec[name] ?? {}).sort());
       if (a !== b) fail(`${name}: contract ${a} != spec ${b}`);
@@ -90,7 +95,7 @@ const checks = {
     const recipes = new Set([...justfile.matchAll(/^([a-z][\w-]*)\b[^:\n]*:(?!=)/gm)].map((m) => m[1]).filter((r) => r !== "set"));
     const pkg = JSON.parse(read("package.json"));
     const scripts = new Set(Object.keys(pkg.scripts ?? {}));
-    for (const f of ["README.md", "CLAUDE.md", "submission.md"].filter((f) => existsSync(join(root, f)))) {
+    for (const f of ["README.md", "AGENTS.md", "CLAUDE.md", "submission.md"].filter((f) => existsSync(join(root, f)))) {
       for (const m of read(f).matchAll(/`just ([a-z][\w-]*)/g)) if (!recipes.has(m[1])) fail(`${f}: just ${m[1]} is not a recipe`);
       for (const m of read(f).matchAll(/`pnpm (?:run )?([a-z][\w:-]*)/g)) {
         if (!scripts.has(m[1]) && !["install", "i", "-r", "--filter", "dlx", "exec"].includes(m[1])) fail(`${f}: pnpm ${m[1]} is not a script`);

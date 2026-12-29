@@ -1318,6 +1318,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "postdated-batch"
+version = "0.1.0"
+dependencies = [
+ "postdated-cheque",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "postdated-cheque"
 version = "0.1.0"
 dependencies = [

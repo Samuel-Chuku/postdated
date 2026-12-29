@@ -9,6 +9,7 @@ Source of truth for the contracts. Amounts are i128 in the asset's 7 decimals; t
 | `cheque` | Every cheque and the USDC locked for it | None. No pause, no upgrade. |
 | `pool` | Savers' shares, the pool's cash, its cheques and its Blend position | Admin can change rate, fee, guardian and pause; cannot move cash anywhere except the fixed venue |
 | `tap` | The test-USDC stash given to new try-page accounts | Admin can change the daily cap |
+| `batch` | Nothing: it only calls `cheque.write` for a list | None. No pause, no upgrade. |
 | `mock_venue` | Used in tests always, and on testnet only if a real Blend pool can't be made active. `__constructor(admin, asset)`, `set_status(status)`, and the Blend v2 calls the pool uses (`submit` with Supply/Withdraw requests, `get_positions`, `get_config`, `get_reserve`) with the same types. `b_rate` stays 1e12. Labelled as a mock everywhere it's deployed | Admin sets status |
 
 ## Cheque
@@ -91,6 +92,23 @@ Errors (`TapError`): 1 `AlreadyClaimed`, 2 `Empty`, 3 `DailyCapReached`, 4 `NotA
 
 Fallback asset `tusd`, only if the day-1 spike fails: a classic asset issued by our own account whose SAC admin is the tap, so `claim` mints. Everything else is unchanged.
 
+## Batch
+Pays a team: one signature writes a list of cheques. `__constructor(cheque)`, fixed for life. It holds no USDC; each cheque's money goes from the payer to the cheque contract inside `cheque.write`.
+
+`struct Payment { to: Address, amount: i128, due: u64, memo: String }`
+
+| Function | Who | Rules |
+|---|---|---|
+| `write_all(payer, payments, total) -> Vec<u64>` | payer signs | Every limit below holds, `total` is the sum of the amounts, no payment is to the batch contract; then one `cheque.write` per payment, ids in the same order. All or nothing: any refusal undoes every cheque |
+| `limits() -> Limits` | anyone | The four limits |
+| `cheque() -> Address` | anyone | The cheque contract |
+
+Limits, compiled in, so nobody can raise them: 1 to 20 payments a call; each more than 0 and at most 10,000 USDC (the largest the pool buys); at most 50,000 USDC a call; memos of at most 256 bytes. They bound one call, not a payer: the cheque contract stays open to everyone, and a payer can call again.
+
+Errors (`BatchError`): 1 `NoPayments`, 2 `TooManyPayments`, 3 `InvalidAmount`, 4 `PaymentTooLarge`, 5 `TotalTooLarge`, 6 `TotalMismatch`, 7 `MemoTooLong`, 8 `InvalidRecipient`, 9 `DueTooSoon`, 10 `DueTooFar`, 11 `WriteFailed` (the cheque contract or USDC refused for another reason, such as too little money).
+
+Events: none of its own; each cheque emits `written`.
+
 ## Guardian agent and keeper (services)
 - **Keeper:** every 10 s, follows the cheque contract's events. 60 s after a due date it calls `cheque.settle(id)`, or `pool.settle_due(5)` when the pool holds the cheque; the minute leaves people time to settle it themselves. At most 5 sends a pass and 6 tries a cheque, further apart each time. The idempotency key is the cheque id; a second settle fails with `NotOpen` and isn't retried. It sends from its own account, derived from the house key, and has no special right.
 - **Guardian agent:** every ledger (about 5 s), reads the venue's status and the pool's reserve utilisation. It unparks everything if the status leaves 0 or 1, or if utilisation exceeds 95% for 3 reads in a row. If the parked share is over `max_venue_bps`, which withdrawals can cause, it unparks the excess in whole USDC. It parks spare cash above a 20% cash buffer when the venue is active. Each action is logged with its reason and transaction hash on `/api/guardian`.
@@ -102,7 +120,7 @@ Skipped: capacity planning, load balancing, scaling. Kept: deterministic idempot
 
 ## On-chain questions (Tier 3)
 - **Roles:** the cheque contract has none. The pool admin sets parameters within bounds and pauses; the guardian parks and unparks. The tap admin sets the cap. All are single keys on testnet.
-- **Funds flow:** USDC enters the cheque contract only through `write` and leaves only through `settle` (to the holder) or `release` (to the payer). It enters the pool through `deposit`, `settle` and `unpark`, and leaves through `withdraw`, `cash_now` (holder and treasury) and `park` (fixed venue only).
+- **Funds flow:** USDC enters the cheque contract only through `write` (called directly or by `batch`) and leaves only through `settle` (to the holder) or `release` (to the payer). It enters the pool through `deposit`, `settle` and `unpark`, and leaves through `withdraw`, `cash_now` (holder and treasury) and `park` (fixed venue only).
 - **State machine:** Open → Settled, or Open → Released. Nothing leaves Settled or Released.
 - **External calls:** effects before transfers in every function; Soroban has no reentrancy into the same contract, and tests prove a re-entering token can't double-pay.
 - **Replay:** ids are unique and monotonic, and status gates every money move.

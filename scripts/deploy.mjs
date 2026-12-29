@@ -76,7 +76,7 @@ let changed = false;
  * arguments include the ids a contract stores, so redeploying a dependency redeploys it too.
  */
 function ensure(key, crate, args, extra = {}) {
-  const entry = reg.contracts[key];
+  const entry = reg.contracts[key] ?? {};
   const hash = sha(wasm(crate));
   const argsKey = JSON.stringify(args);
   if (entry.args === argsKey && live(entry.id, hash)) {
@@ -144,6 +144,8 @@ const tap = ensure("tap", "tap", {
   daily_cap: usdcUnits(process.env.TAP_DAILY_CAP, 25_000),
 });
 
+const batch = ensure("batch", "batch", { cheque });
+
 rmSync(tmp, { recursive: true, force: true });
 if (changed) {
   reg.updated = new Date().toISOString().slice(0, 19) + "Z";
@@ -152,4 +154,4 @@ if (changed) {
 } else {
   log("nothing to deploy");
 }
-log(`cheque ${cheque}\n         pool   ${pool}\n         tap    ${tap}\n         venue  ${venue}`);
+log(`cheque ${cheque}\n         pool   ${pool}\n         tap    ${tap}\n         batch  ${batch}\n         venue  ${venue}`);
