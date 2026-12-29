@@ -8,7 +8,7 @@ Please don't open a public issue. Report it privately through GitHub: on this re
 
 ## In scope
 
-- The cheque, pool and tap contracts in [contracts/](contracts), at the addresses in [deployments/testnet.json](deployments/testnet.json)
+- The cheque, pool, tap and batch contracts in [contracts/](contracts), at the addresses in [deployments/testnet.json](deployments/testnet.json)
 - The SDK in [packages/sdk](packages/sdk)
 - The services in [packages/services](packages/services): the Guardian agent, the keeper, the house bot and the public API
 - The site in [apps/try](apps/try)

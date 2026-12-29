@@ -128,8 +128,20 @@
       ]
     },
     {
+      "id": "team-payment",
+      "claim": "One signature pays a team: 20 cheques in one transaction, and the contract refuses a 21st",
+      "command": "pnpm --filter @postdated/e2e test:team",
+      "evidence": {
+        "tx": "843a290c24e79b37596711d605e2e168a871a63392c8b9d8c1b2225259864fdc"
+      },
+      "surfaces": [
+        "readme",
+        "submission"
+      ]
+    },
+    {
       "id": "test-count",
-      "claim": "224 contract tests: what must work, and what must be refused",
+      "claim": "239 contract tests: what must work, and what must be refused",
       "command": "cargo test --workspace -- --list | grep -c ': test'",
       "evidence": {
         "file": "contracts"

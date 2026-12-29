@@ -41,7 +41,7 @@ One exception: if a test fails to compile because of a test-harness detail in so
 
 ## What Claude Code adds on top
 
-The contracts have 224 tests, each named for what it must do or refuse:
+The contracts have 239 tests, each named for what it must do or refuse:
 - For every function: a valid call, then the same call changed one thing at a time (one unit short, wrong signer, wrong id, one second early or late, a different asset). Each change must fail with the error the spec names.
 - `cargo mutants` on the contracts: every surviving mutant gets a test, or a written reason in `docs/mutants.md`.
 - A pool invariant run like `balance_equals_open_cheques_over_random_actions`: random deposits, cash-outs, settles, parks, unparks and withdrawals. Total paid out plus held never exceeds total paid in plus discounts earned, and share value never drops except through the venue.

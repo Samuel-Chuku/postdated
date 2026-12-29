@@ -24,6 +24,7 @@ The habit is huge. 85% of freelancers are paid late at least some of the time ([
 | Watch the Guardian agent bring savers' cash home in a drill | [the transaction](https://stellar.expert/explorer/testnet/tx/9d9890a45af984db4806547b11926831e301926d3d93478db228da037aff7948) | 1 min |
 | Try to cancel someone's cheque from your terminal | the command under "Built like a protocol" | 1 min |
 | Ask a client to pay you with a link | [postdated-cyan.vercel.app/request](https://postdated-cyan.vercel.app/request) | 2 min |
+| Pay a whole team with one signature | [postdated-cyan.vercel.app/write?pay=many](https://postdated-cyan.vercel.app/write?pay=many) | 2 min |
 | Read the code and run the tests | [github.com/Samuel-Chuku/postdated](https://github.com/Samuel-Chuku/postdated) | 2 min |
 
 ## How it works
@@ -66,7 +67,7 @@ The Guardian agent checks Blend every few seconds and signs its own transactions
 
 ## Built like a protocol, not a demo
 
-- **Rules first.** The spec's rules were written as acceptance tests before the contracts. There are 224 contract tests, each named for what it must do or refuse, and the contracts are mutation tested.
+- **Rules first.** The spec's rules were written as acceptance tests before the contracts. There are 239 contract tests, each named for what it must do or refuse, and the contracts are mutation tested.
 - **Every claim has a proof.** The [proofs page](https://postdated-cyan.vercel.app/proofs) lists our main claims, each with the command that checks it. CI runs every contract test on every push, and a nightly job replays a cheque's whole life on testnet.
 - **Open to build on.** MIT licensed, with a TypeScript SDK and generated contract bindings for marketplaces and payroll apps.
 
@@ -102,7 +103,8 @@ curl https://api-postdated.hirving.dev/api/guardian
 - On testnet, the Guardian agent pulled the pool's cash out of a Blend v2 pool (Blend's own contracts, deployed by us) within one ledger of it going on ice ([tx 8e3afaf8…](https://stellar.expert/explorer/testnet/tx/8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd))
 - Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24) ([tx cacb8904…](https://stellar.expert/explorer/testnet/tx/cacb89047a7cb58dc2c52c5671e531205f001ebf00a06b6e26b247b9a16e77c4) · [docs/bank-trace.json](docs/bank-trace.json))
 - The whole life of a cheque runs on testnet: write, refused cancel, cash now, settle, saver withdraws ([docs/demo-trace.json](docs/demo-trace.json))
-- 224 contract tests: what must work, and what must be refused ([contracts](contracts))
+- One signature pays a team: 20 cheques in one transaction, and the contract refuses a 21st ([tx 843a290c…](https://stellar.expert/explorer/testnet/tx/843a290c24e79b37596711d605e2e168a871a63392c8b9d8c1b2225259864fdc))
+- 239 contract tests: what must work, and what must be refused ([contracts](contracts))
 - On 20 Dec 2026, one account owed 95% of all Blend debt ($11.77M of $12.34M) ([docs/research/blend-2026-12-20.md](docs/research/blend-2026-12-20.md))
 <!-- proofs:end -->
 
@@ -112,6 +114,7 @@ curl https://api-postdated.hirving.dev/api/guardian
 | --- | --- |
 | Cheque | [CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ](https://stellar.expert/explorer/testnet/contract/CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ) |
 | Cash now pool | [CABKKM77SUFHJYOOWC3XW54OQHZZ5DPEQKUZR3R5YRDW4JGGGMYZ7CVT](https://stellar.expert/explorer/testnet/contract/CABKKM77SUFHJYOOWC3XW54OQHZZ5DPEQKUZR3R5YRDW4JGGGMYZ7CVT) |
+| Batch (team payments) | [CCL2LCIB2AONWEE6SHRU2BLSSZRTECVVASLM3DUMC76CMFSXKQJ6TNNK](https://stellar.expert/explorer/testnet/contract/CCL2LCIB2AONWEE6SHRU2BLSSZRTECVVASLM3DUMC76CMFSXKQJ6TNNK) |
 | Blend v2 pool (our deployment) | [CCMWNPBPIMLAJ7J3WUDQPFQ2JILUOQZAZC5A4PW55RPCBCSQMPU5JYVK](https://stellar.expert/explorer/testnet/contract/CCMWNPBPIMLAJ7J3WUDQPFQ2JILUOQZAZC5A4PW55RPCBCSQMPU5JYVK) |
 
 Built with Soroban (Rust), Circle's testnet USDC, Blend v2, SEP-10 and SEP-24, and TypeScript and React for the SDK, agent and app.
@@ -131,7 +134,7 @@ The protocol keeps 10% of each discount, on chain, in the same transaction that 
 
 | Live on testnet | Proved on testnet | Not yet |
 | --- | --- | --- |
-| Cheques, payment request links, Cash now, the savers' pool, the Guardian agent, the try page, wallet support | A cheque's whole life end to end; the agent's exit in one ledger; a SEP-24 bank withdrawal | An audit, a licensed bank partner, a public Blend pool, multisig keys |
+| Cheques, payment request links, team payments (20 cheques, one signature), Cash now, the savers' pool, the Guardian agent, the try page, wallet support | A cheque's whole life end to end; the agent's exit in one ledger; a SEP-24 bank withdrawal | An audit, a licensed bank partner, a public Blend pool, multisig keys |
 
 It all runs on test money. We run the Blend pool ourselves so the drill can put it on ice, and nobody borrows from it, so lent cash earns nothing yet. One testnet day lasts 4 seconds, so a 30-day cheque settles in two minutes; the contracts take the day length at deploy and price identically at either value.
 

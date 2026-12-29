@@ -119,15 +119,17 @@ That runs the spec's rules, written as tests before the contracts were. It needs
 
 | Run this | What it checks | Needs |
 |---|---|---|
-| `cargo test --workspace` | All 224 contract tests, including attacks on each function | Rust |
+| `cargo test --workspace` | All 239 contract tests, including attacks on each function | Rust |
 | `pnpm install`, then `pnpm -r test` | The SDK, services and app, including the spec's price example, which the contract is tested against too | Node 22, pnpm |
 | `pnpm --filter @postdated/e2e test:testnet` | A whole cheque on testnet with fresh accounts: write, refused cancel, cash now, settle, withdraw | `pnpm install` |
 | `pnpm --filter @postdated/e2e example` | The [SDK example](#use-it-in-your-app): a cheque written, a refused cancel, cash now | `pnpm install` |
 | `TRY_URL=https://postdated-cyan.vercel.app pnpm --filter @postdated/e2e test:request` | Two browsers on the live site: a freelancer sends a request link, the client pays it, the freelancer cashes the cheque | `pnpm install`, Chrome |
+| `pnpm --filter @postdated/e2e test:team` | One signature writes 20 cheques, and the contract refuses 21 | `pnpm install` |
+| `TRY_URL=https://postdated-cyan.vercel.app pnpm --filter @postdated/e2e test:team-page` | A visitor pastes a list on the live site and pays everyone on it | `pnpm install`, Chrome |
 | `pnpm --filter @postdated/e2e test:anchor` | Cash now, then a bank withdrawal through SDF's test anchor | `pnpm install` |
 | `SERVICES_URL=https://api-postdated.hirving.dev just demo-guardian` | Puts our Blend pool on ice and times the Guardian agent's exit | `pnpm install`, [just](https://github.com/casey/just) |
 
-None of these needs a key or an `.env` file. The last five use the public testnet, so a slow answer from it can fail a run; run it again. [Proofs](#proofs) lists the command for each single claim.
+None of these needs a key or an `.env` file. The last seven use the public testnet, so a slow answer from it can fail a run; run it again. [Proofs](#proofs) lists the command for each single claim.
 
 ## How it works
 
@@ -177,7 +179,7 @@ For 2,000 USDC due in 30 days at 700 basis points that is 1,988.56. The fee is a
 - **Anchors reach bank accounts** through SEP-24, so a freelancer paid by cheque can end up with money in the bank.
 - **Blend** gives the pool somewhere to lend idle cash, with a status the pool can read on chain before trusting it.
 - **A contract can have no owner.** The cheque contract has no admin key and can't be upgraded, so "nobody can take your cheque" is something you can check in its code. The pool, which holds savers' money and not cheques, does have an admin.
-- **Companies already pay many people at once here**, with SDF's open-source [Stellar Disbursement Platform](https://developers.stellar.org/docs/platforms/stellar-disbursement-platform). It is a natural place to write a month's cheques from. Postdated isn't connected to it yet.
+- **Companies already pay many people at once here**, with SDF's open-source [Stellar Disbursement Platform](https://developers.stellar.org/docs/platforms/stellar-disbursement-platform). It is a natural place to write a month's cheques from. Postdated already writes 20 cheques with one signature, but isn't connected to it yet.
 
 ### How Postdated earns
 
@@ -222,6 +224,7 @@ The product's promises, each enforced on chain:
 | **A lending failure can't bounce a cheque** | Cheque money never leaves the cheque contract. Only the pool's spare cash is lent, and no loan may take the lent share past half |
 | **A stolen agent key can't park cash in a frozen venue** | The pool itself reads the venue's status before every deposit |
 | **Late savers can't skim** | Held cheques are valued by straight-line accrual, not at cost |
+| **A team payment can't half happen, or run away** | One call writes at most 20 cheques, 10,000 USDC each and 50,000 in all, and the total must match what the payer signed. One refusal undoes them all. The limits are compiled in and the contract has no admin |
 | **The pool can't grow too big to use** | Settling is capped per call and valuation uses running sums, so there are no unbounded loops |
 
 ## The app
@@ -234,7 +237,7 @@ The product's promises, each enforced on chain:
 | [`/try`](https://postdated-cyan.vercel.app/try) | The guided story in nine steps |
 | [`/cheques`](https://postdated-cyan.vercel.app/cheques) | Recent cheques. Each has a permanent page with its transactions and what its holder can do |
 | [`/pool`](https://postdated-cyan.vercel.app/pool) | The pool's cash, its cheques by due date, where spare cash sits, and a saver's deposit and withdraw |
-| [`/write`](https://postdated-cyan.vercel.app/write) | Write a cheque to Ada, or to any Stellar account that can hold USDC |
+| [`/write`](https://postdated-cyan.vercel.app/write) | Write a cheque to Ada, or to any Stellar account that can hold USDC. Pick [Several people](https://postdated-cyan.vercel.app/write?pay=many) to pay up to 20 with one signature |
 | [`/request`](https://postdated-cyan.vercel.app/request) | Ask to be paid: make a link that opens a filled-in cheque for your client to sign, then watch it arrive |
 | [`/proofs`](https://postdated-cyan.vercel.app/proofs) | Every claim below, with its command and evidence |
 
@@ -243,6 +246,10 @@ The product's promises, each enforced on chain:
 <img src="docs/images/request.jpg" alt="Three screens. Ada asks for 250 USDC and copies a link; her client's phone opens the same request, ready to write; Ada's page shows cheque 786, locked for her." width="100%">
 
 <sub>Cheque 786 on testnet, from one run on the live site.</sub>
+
+**Pay a team.** On the Write page, pick Several people and paste a list from a spreadsheet. Each line has its own amount and date. Sign once, and each person chooses for themselves: wait for the date, or cash now.
+
+<img src="docs/images/team.jpg" alt="Two screens. A pasted list of three payments of 250, 350 and 450.50 USDC, ready to write; then the three cheques, each with its own number, and one of them shown locked." width="100%">
 
 The app is in English, Spanish, French, Portuguese and German. Its live figures are read from the chain, or labelled as a specimen when testnet doesn't answer. Every 10 minutes a house bot writes two 100 USDC cheques, cashes one and settles what is due, so there is always something to look at.
 
@@ -261,6 +268,8 @@ const written = await pd.write(payer, { to: receiver.publicKey(), amount: usdc("
 const { price } = await pd.quote(written.value);
 const cashed = await pd.cashNow(receiver, written.value, price);
 ```
+
+To pay many people at once, pass a list to `pd.writeAll(payer, payments)`: one signature, up to 20 cheques, all or none.
 
 The [whole example](tests/e2e/src/pay-by-cheque.ts) runs on testnet with fresh accounts: `pnpm --filter @postdated/e2e example`. The SDK isn't on npm yet, so use it from this repo.
 
@@ -281,14 +290,15 @@ Every public claim, the command that checks it and the evidence. Generated from 
 | On testnet, the Guardian agent pulled the pool's cash out of a Blend v2 pool (Blend's own contracts, deployed by us) within one ledger of it going on ice | `just demo-guardian` | [tx 8e3afaf8…](https://stellar.expert/explorer/testnet/tx/8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd) |
 | Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24) | `pnpm --filter @postdated/e2e test:anchor` | [tx cacb8904…](https://stellar.expert/explorer/testnet/tx/cacb89047a7cb58dc2c52c5671e531205f001ebf00a06b6e26b247b9a16e77c4) · [docs/bank-trace.json](docs/bank-trace.json) |
 | The whole life of a cheque runs on testnet: write, refused cancel, cash now, settle, saver withdraws | `pnpm --filter @postdated/e2e test:testnet` | [docs/demo-trace.json](docs/demo-trace.json) |
-| 224 contract tests: what must work, and what must be refused | `cargo test --workspace -- --list \| grep -c ': test'` | [contracts](contracts) |
+| One signature pays a team: 20 cheques in one transaction, and the contract refuses a 21st | `pnpm --filter @postdated/e2e test:team` | [tx 843a290c…](https://stellar.expert/explorer/testnet/tx/843a290c24e79b37596711d605e2e168a871a63392c8b9d8c1b2225259864fdc) |
+| 239 contract tests: what must work, and what must be refused | `cargo test --workspace -- --list \| grep -c ': test'` | [contracts](contracts) |
 | On 20 Dec 2026, one account owed 95% of all Blend debt ($11.77M of $12.34M) | `Method and figures in docs/research/blend-2026-12-20.md` | [docs/research/blend-2026-12-20.md](docs/research/blend-2026-12-20.md) |
 <!-- proofs:end -->
 
 ## Deployments
 
 <!-- deployments:start (generated by scripts/gen.mjs; do not edit) -->
-Network: testnet, demo clock: 1 day = 4 s. Updated 2026-12-27T08:26:07Z.
+Network: testnet, demo clock: 1 day = 4 s. Updated 2026-12-29T08:14:07Z.
 
 | Contract | Id | Wasm |
 |---|---|---|
@@ -296,6 +306,7 @@ Network: testnet, demo clock: 1 day = 4 s. Updated 2026-12-27T08:26:07Z.
 | pool | [`CABKKM77SUFHJYOOWC3XW54OQHZZ5DPEQKUZR3R5YRDW4JGGGMYZ7CVT`](https://stellar.expert/explorer/testnet/contract/CABKKM77SUFHJYOOWC3XW54OQHZZ5DPEQKUZR3R5YRDW4JGGGMYZ7CVT) | `6cda1106f977…` |
 | tap | [`CB7XU3HYL44JYXAE3R7NJ76X3SIE3NG7VX45NUBZIDXJ5UMWBIK26K3L`](https://stellar.expert/explorer/testnet/contract/CB7XU3HYL44JYXAE3R7NJ76X3SIE3NG7VX45NUBZIDXJ5UMWBIK26K3L) | `1f1cb6c07afc…` |
 | venue (blend) | [`CCMWNPBPIMLAJ7J3WUDQPFQ2JILUOQZAZC5A4PW55RPCBCSQMPU5JYVK`](https://stellar.expert/explorer/testnet/contract/CCMWNPBPIMLAJ7J3WUDQPFQ2JILUOQZAZC5A4PW55RPCBCSQMPU5JYVK) | `a41fc53d6753…` |
+| batch | [`CCL2LCIB2AONWEE6SHRU2BLSSZRTECVVASLM3DUMC76CMFSXKQJ6TNNK`](https://stellar.expert/explorer/testnet/contract/CCL2LCIB2AONWEE6SHRU2BLSSZRTECVVASLM3DUMC76CMFSXKQJ6TNNK) | `5d873165cd5e…` |
 | USDC (USDC, Circle testnet) | [`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) | |
 <!-- deployments:end -->
 
@@ -310,6 +321,8 @@ flowchart LR
         Cheque["Cheque contract<br/>no admin"]
         Pool["Cash now pool"]
         Tap["Test USDC tap"]
+        Batch["Batch<br/>pay a team"]
+        Batch -->|writes| Cheque
         Blend["Blend v2 pool"]
         Pool -->|buys and settles| Cheque
         Pool <-->|spare cash| Blend
@@ -320,7 +333,7 @@ flowchart LR
         Admin["Demo admin<br/>rate limited"]
     end
     Anchor["SDF test anchor<br/>SEP-10, SEP-24"]
-    SDK --> Cheque & Pool & Tap
+    SDK --> Cheque & Pool & Tap & Batch
     SDK --> Anchor
     App -.->|put on ice| Admin
     Admin --> Blend
@@ -334,6 +347,7 @@ The services are optional. If they are down, cheques still settle, because anyon
 |---|---|---|
 | Cheque contract | [contracts/cheque](contracts/cheque) | Holds every open cheque's USDC. `write`, `transfer`, `settle`, `release` |
 | Pool contract | [contracts/pool](contracts/pool) | Savers' shares, Cash now pricing, held cheques, parking spare cash |
+| Batch contract | [contracts/batch](contracts/batch) | Writes a list of cheques in one call, within fixed limits. Holds no money, has no admin |
 | Tap contract | [contracts/tap](contracts/tap) | Test USDC for each new try-page account, once per address, with a daily cap |
 | Mock venue | [contracts/mock-venue](contracts/mock-venue) | A stand-in for Blend with a status tests can set. On testnet the pool uses a real Blend v2 pool |
 | Acceptance tests | [tests/acceptance](tests/acceptance) | The spec's rules as tests, written before the contracts |
