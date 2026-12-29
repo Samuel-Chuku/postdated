@@ -1,7 +1,7 @@
 // The guardian loop: every 2 s, read the venue and the pool fresh, decide, and act at most once.
 import { Postdated, withTimeout, type Keypair } from "@postdated/sdk";
 import { decide, HIGH_UTIL, statusWord, type Action } from "./guardian-rules.ts";
-import { Ring, say } from "./log.ts";
+import { errorLine, Ring, say } from "./log.ts";
 
 /** Shorter than a ledger (about 5 s), so an on-ice change is seen and answered in the next ledger. */
 export const LOOP_MS = 2_000;
@@ -60,7 +60,7 @@ export class Guardian {
     try {
       return await withTimeout(this.pass(), LOOP_BUDGET_MS, "guardian loop");
     } catch (e) {
-      const message = e instanceof Error ? e.message.split("\n")[0]!.slice(0, 200) : String(e);
+      const message = errorLine(e);
       if (this.view) this.view.lastError = message;
       say("guardian: loop failed:", message);
       return undefined;
@@ -94,7 +94,7 @@ export class Guardian {
       const moved = action.kind === "unpark" && typeof sent.value === "bigint" ? sent.value : action.amount;
       this.note({ at: Date.now(), kind: action.kind, status, reason: action.reason, amount: String(moved), tx: sent.hash });
     } catch (e) {
-      const message = e instanceof Error ? e.message.split("\n")[0]!.slice(0, 200) : String(e);
+      const message = errorLine(e);
       this.note({ at: Date.now(), kind: "failed", status, reason: `${action.kind} ${action.amount}: ${message}` });
     }
     // A park that races the venue going on ice is refused by the pool itself (VenueNotActive), so nothing is lost.

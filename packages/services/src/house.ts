@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { Keypair, Postdated, Status, withTimeout } from "@postdated/sdk";
 import { CHEQUE_AMOUNT, dueToSettle, payerIndex, roundOf, ROUND_SECONDS, TERM_DAYS } from "./house-rules.ts";
-import { Ring, say } from "./log.ts";
+import { errorLine, Ring, say } from "./log.ts";
 
 /** Each round's budget: two writes, a cash-out and a few settles. */
 const ROUND_BUDGET_MS = 120_000;
@@ -65,7 +65,7 @@ export class House {
       await withTimeout(this.pass(), ROUND_BUDGET_MS, "house round");
       this.lastError = undefined;
     } catch (e) {
-      this.lastError = e instanceof Error ? e.message.split("\n")[0]!.slice(0, 200) : String(e);
+      this.lastError = errorLine(e);
       this.note({ at: Date.now(), kind: "failed", text: this.lastError });
     } finally {
       this.running = false;

@@ -2,7 +2,7 @@
 // Limits from the design doc: 1 change per 30 s per IP, 60 per day in total. An "ice" change is undone
 // automatically after RESTORE_MS, so one visitor can't leave the venue on ice for the next.
 import { Postdated, type Keypair } from "@postdated/sdk";
-import { say } from "./log.ts";
+import { errorLine, say } from "./log.ts";
 
 export const PER_IP_MS = 30_000;
 export const PER_DAY = 60;
@@ -78,7 +78,7 @@ export class DemoAdmin {
     if (wanted !== "ice") return;
     this.restoreAt = Date.now() + RESTORE_MS;
     this.restoreTimer = setTimeout(() => {
-      this.set("active").catch((e) => say("demo admin: restore failed:", e instanceof Error ? e.message.split("\n")[0] : String(e)));
+      this.set("active").catch((e) => say("demo admin: restore failed:", errorLine(e)));
     }, RESTORE_MS);
   }
 }

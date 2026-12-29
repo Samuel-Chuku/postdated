@@ -11,6 +11,12 @@ export class Ring<T> {
   }
 }
 
+/** One short line for any error, with no URL in it. The RPC client also throws plain { code, message } objects. */
+export function errorLine(e: unknown): string {
+  const message = e && typeof e === "object" && "message" in e && typeof e.message === "string" ? e.message : typeof e === "object" ? "unknown error" : String(e);
+  return message.split("\n")[0]!.replace(/https?:\/\/\S+/g, "<url>").slice(0, 200);
+}
+
 /** One line for the console: no keys, no envelopes, no URLs. */
 export function say(...parts: unknown[]) {
   const line = parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p, (_, v) => (typeof v === "bigint" ? v.toString() : v)))).join(" ");

@@ -3,7 +3,7 @@
 // down, cheques stay locked and anyone can still settle them.
 import { Postdated, PostdatedError, Status, withTimeout, type Keypair } from "@postdated/sdk";
 import { afterFailure, MAX_SENDS, readyToSettle, track, type Tracked } from "./keeper-rules.ts";
-import { Ring, say } from "./log.ts";
+import { errorLine, Ring, say } from "./log.ts";
 
 const LOOP_MS = 10_000;
 /** Each pass's budget: reading events, then a few settles. */
@@ -65,7 +65,7 @@ export class Keeper {
       this.lastError = undefined;
       this.failures = 0;
     } catch (e) {
-      this.lastError = short(e);
+      this.lastError = errorLine(e);
       say("keeper: pass failed:", this.lastError);
       if (++this.failures >= RESET_AFTER) {
         this.cursor = undefined;
@@ -121,7 +121,7 @@ export class Keeper {
       const next = afterFailure(c, now);
       if (next) this.open.set(c.id, next);
       else this.open.delete(c.id);
-      this.note("failed", `cheque ${c.id}: ${short(e)}${next ? "" : " (left for a person to settle)"}`);
+      this.note("failed", `cheque ${c.id}: ${errorLine(e)}${next ? "" : " (left for a person to settle)"}`);
     }
   }
 
@@ -132,4 +132,3 @@ export class Keeper {
 }
 
 /** The first line only, without URLs: an RPC address may carry a key. */
-const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0]!.replace(/https?:\/\/\S+/g, "<url>").slice(0, 200);
