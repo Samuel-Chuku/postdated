@@ -19,6 +19,7 @@ import {
 import { Client as ChequeClient, Status, type Cheque } from "../../bindings/cheque/src/index.ts";
 import { Client as PoolClient, type PoolState } from "../../bindings/pool/src/index.ts";
 import { Client as BatchClient } from "../../bindings/batch/src/index.ts";
+import { Client as AllowanceClient, type Allowance } from "../../bindings/allowance/src/index.ts";
 import { Client as TapClient } from "../../bindings/tap/src/index.ts";
 import { Client as VenueClient } from "../../bindings/venue/src/index.ts";
 import { POOL_EVENTS, poolActivity, type PoolActivity } from "./activity.ts";
@@ -27,7 +28,7 @@ import { PostdatedError, errorFromName, toPostdatedError, type ContractName } fr
 import type { Network } from "./network.ts";
 import type { Signer } from "./signer.ts";
 
-export { Status, type Cheque, type PoolState };
+export { Status, type Allowance, type Cheque, type PoolState };
 
 /** Timeouts from the spec: RPC 10 s; a transaction is watched for up to 30 s. */
 export const RPC_TIMEOUT_MS = 10_000;
@@ -84,6 +85,7 @@ export class Postdated {
   pool = (signer?: Signer) => new PoolClient(this.options(this.net.contracts.pool, signer));
   tap = (signer?: Signer) => new TapClient(this.options(this.net.contracts.tap, signer));
   batch = (signer?: Signer) => new BatchClient(this.options(this.net.contracts.batch, signer));
+  allowance = (signer?: Signer) => new AllowanceClient(this.options(this.net.contracts.allowance, signer));
   venue = (signer?: Keypair) => new VenueClient(this.options(this.net.contracts.venue, signer));
 
   /**
@@ -407,6 +409,48 @@ export class Postdated {
   /** Settle a due cheque: pays the face amount to the current holder. Anyone can call it. */
   async settle(caller: Signer, id: bigint): Promise<Sent<void>> {
     return this.invoke("cheque", caller, () => this.cheque(caller).settle({ id }));
+  }
+
+  // ---- an agent's allowance ---------------------------------------------
+
+  /** Put USDC in an allowance and let `agent`'s key write cheques with it, within these limits. Returns its id. */
+  async openAllowance(owner: Signer, p: { agent: string; perCheque: bigint; perDay: bigint; expires: bigint; amount: bigint }): Promise<Sent<bigint>> {
+    const r = await this.invoke("allowance", owner, () =>
+      this.allowance(owner).open({ owner: owner.publicKey(), agent: p.agent, per_cheque: p.perCheque, per_day: p.perDay, expires: p.expires, amount: p.amount }),
+    );
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /** The owner adds USDC. The limits and end date don't change. */
+  async topUpAllowance(owner: Signer, id: bigint, amount: bigint): Promise<Sent<void>> {
+    return this.invoke("allowance", owner, () => this.allowance(owner).top_up({ id, amount }));
+  }
+
+  /** The agent writes a cheque from its allowance. Going past a limit throws and moves nothing. Returns the cheque id. */
+  async writeAsAgent(agent: Signer, allowance: bigint, p: { to: string; amount: bigint; due: bigint; memo: string }): Promise<Sent<bigint>> {
+    const r = await this.invoke("allowance", agent, () => this.allowance(agent).write({ id: allowance, ...p }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /** The owner stops the agent for good and gets back what is left. Returns that amount. */
+  async closeAllowance(owner: Signer, id: bigint): Promise<Sent<bigint>> {
+    const r = await this.invoke("allowance", owner, () => this.allowance(owner).close({ id }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /** Send a returned cheque's money to the allowance's owner. Anyone can call it. */
+  async reclaimReturned(caller: Signer, cheque: bigint): Promise<Sent<bigint>> {
+    const r = await this.invoke("allowance", caller, () => this.allowance(caller).reclaim({ cheque }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  async getAllowance(id: bigint): Promise<Allowance> {
+    return this.read("allowance", () => this.allowance().get({ id }));
+  }
+
+  /** The largest cheque the agent could write right now. */
+  async availableTo(id: bigint): Promise<bigint> {
+    return BigInt(await this.read("allowance", () => this.allowance().available({ id })));
   }
 
   // ---- pool -------------------------------------------------------------

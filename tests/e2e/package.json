@@ -14,6 +14,7 @@
     "test:request": "vite-node src/request.ts",
     "test:team": "vite-node src/team.ts",
     "test:team-page": "vite-node src/team-page.ts",
+    "test:allowance": "vite-node src/allowance.ts",
     "example": "vite-node src/pay-by-cheque.ts",
     "typecheck": "tsc --noEmit"
   },
