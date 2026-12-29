@@ -15,6 +15,13 @@
 .pd-input__box input:focus { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; border-color: var(--pd-accent-text); }
 .pd-input__box input:disabled { opacity: 0.6; }
 .pd-input__unit { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--pd-ink-3); pointer-events: none; }
+.pd-input__area {
+  width: 100%; min-height: 144px; padding: 12px 16px; border-radius: var(--pd-r-input); border: 1px solid var(--pd-rule-strong); background: var(--pd-mist);
+  font: 400 13px/20px var(--pd-mono); color: var(--pd-ink); resize: vertical;
+}
+.pd-input__area::placeholder { color: var(--pd-ink-3); }
+.pd-input__area:focus { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; border-color: var(--pd-accent-text); }
+.pd-input__area:disabled { opacity: 0.6; }
 .pd-input__help { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
 .pd-input__help.is-problem { color: var(--pd-ink); }
 

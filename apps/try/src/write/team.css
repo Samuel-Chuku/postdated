@@ -1,0 +1,10 @@
+/* /write for several people: the pasted list, then the same list as rows. Built on the cheque list and the write form. */
+.pd-team { max-width: 720px; }
+.pd-team__example { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pd-2); }
+.pd-team__row { grid-template-columns: 44px minmax(0, 1fr) 84px 120px; padding: 12px 20px; }
+.pd-team__row[aria-pressed="true"] { background: var(--pd-mist); }
+.pd-team__due { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); white-space: nowrap; }
+.pd-team__problem { grid-column: 2 / -1; font-size: 13px; line-height: 18px; color: var(--pd-ink); }
+.pd-team__total { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 16px; line-height: 24px; }
+.pd-team__total strong { font-weight: 600; }
+@media (max-width: 719px) { .pd-team__row { grid-template-columns: 32px minmax(0, 1fr) auto auto; gap: 10px; padding: 12px 16px; } }

@@ -49,6 +49,24 @@ export function TextField({ label, value, onChange, placeholder, help, problem, 
   );
 }
 
+/** Several lines of text, in mono: for a pasted list. */
+export function TextArea({ label, value, onChange, placeholder, help, disabled }: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  help?: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="pd-input">
+      <span className="pd-input__label">{label}</span>
+      <textarea className="pd-input__area" rows={6} wrap="off" autoComplete="off" spellCheck={false} value={value} placeholder={placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+      {help && <span className="pd-input__help">{help}</span>}
+    </label>
+  );
+}
+
 /** The day picker: 40 px segments; the selected one on the field green. */
 export function DayPicker({ label, days, value, onChange, help, disabled }: {
   label: string;

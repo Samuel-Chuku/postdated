@@ -1,7 +1,7 @@
-// /write (S1): write a cheque to anyone. The form is the main column; the drawer shows the cheque as a live
-// Draft, then Pending, then Locked, and finally its permanent link. Signed by the connected wallet or this tab's payer key.
-import { useEffect, useMemo, useState } from "react";
-import { DemoAccounts, PostdatedError, isAccountId, type SetupStep, type Signer } from "@postdated/sdk";
+// /write (S1): write a cheque to one person, or one each to several (team.tsx). The form is the main column; the drawer
+// shows the cheque as a live Draft, then Pending, then Locked, and finally its permanent link.
+import { useEffect, useState } from "react";
+import { PostdatedError, isAccountId } from "@postdated/sdk";
 import { AppFrame } from "../app/AppFrame.tsx";
 import { walletError } from "../app/WalletStrip.tsx";
 import { Button } from "../ui/Button.tsx";
@@ -12,16 +12,19 @@ import { Notice } from "../ui/Notice.tsx";
 import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
 import { useI18n, type Key } from "../i18n/index.tsx";
-import { payerReady, setUpDemo } from "../lib/demo-setup.ts";
 import { net, pd } from "../lib/net.ts";
 import { DAYS, MEMO_MAX, MIN_UNITS as USDC, cleanMemo, readRequest } from "../lib/request.ts";
 import { loadSession, saveSession } from "../lib/session.ts";
-import { useWallet, walletMoved } from "../lib/wallet.ts";
+import { walletMoved } from "../lib/wallet.ts";
 import { CopyLink } from "./CopyLink.tsx";
+import { Choice, PayFrom, usePayer } from "./payer.tsx";
+import { useTeam } from "./team.tsx";
 import "./write.css";
 
 /** /write?from=northwind: the form filled in as Northwind paying the visitor. */
 const fromNorthwind = () => new URLSearchParams(location.search).get("from") === "northwind";
+/** /write?pay=many: opened on the list for several people. */
+const MANY = "?pay=many";
 /** What Northwind pays then, and how long that leaves to try Cash now. */
 const GIFT = { units: 250n * USDC, days: 90 };
 
@@ -45,17 +48,18 @@ export function WritePage() {
     return () => removeEventListener("hashchange", onHash);
   }, []);
 
-  const [session, setSession] = useState(loadSession);
-  const demo = useMemo(() => (session.secrets && payerReady(session) ? new DemoAccounts(pd, session.secrets) : undefined), [session]);
+  const payer = usePayer(fromNorthwind() ? "demo" : undefined);
+  const { demo, wallet, rev, byWallet, signer, balance, setup } = payer;
   const ada = demo?.address("receiver");
-  const { wallet, rev } = useWallet();
 
-  // Who pays: the wallet when one is connected, else this tab's Northwind. With both, the visitor picks.
-  const [fromPick, setFrom] = useState<"wallet" | "demo" | undefined>(() => (fromNorthwind() ? "demo" : undefined));
-  const from = !wallet ? "demo" : !demo ? "wallet" : (fromPick ?? "wallet");
-  const byWallet = from === "wallet";
-  const signer: Signer | undefined = byWallet ? wallet?.signer : demo?.keys.payer;
-  const payer = signer?.publicKey();
+  // One person or several. A payment request is always for one.
+  const team = useTeam(payer);
+  const [many, setMany] = useState(() => !asked && location.search === MANY);
+  const choose = (v: "one" | "many") => {
+    setMany(v === "many");
+    history.replaceState(null, "", v === "many" ? `/write${MANY}` : "/write");
+  };
+
   const payees = [...(demo ? (["ada"] as const) : []), ...(wallet && !byWallet ? (["wallet"] as const) : []), "other" as const];
   const [toPick, setTo] = useState<"ada" | "wallet" | "other" | undefined>(() => (request ? "other" : fromNorthwind() ? "wallet" : undefined));
   const to = toPick && payees.some((k) => k === toPick) ? toPick : payees[0];
@@ -65,19 +69,7 @@ export function WritePage() {
   const [memo, setMemo] = useState(request?.memo ?? "");
   const [phase, setPhase] = useState<Phase>({ at: "form" });
 
-  // The payer's balance, and whether another payee can be paid USDC at all.
-  const [balance, setBalance] = useState<bigint | undefined>();
-  useEffect(() => {
-    setBalance(undefined);
-    if (!payer) return;
-    let live = true;
-    pd.usdcBalance(payer)
-      .then((b) => live && setBalance(b))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [payer, phase.at, rev]);
+  // Whether another payee can be paid USDC at all.
   const otherId = other.trim();
   const otherValid = isAccountId(otherId);
   const [trust, setTrust] = useState<{ id: string; ok: boolean } | undefined>();
@@ -98,28 +90,17 @@ export function WritePage() {
   const amountProblem =
     amountText === "" ? undefined : units === undefined || units < USDC ? t("write.problem.min") : balance !== undefined && units > balance ? t(byWallet ? "wallet.tooMuch" : "write.problem.balance", { amount: fig(balance) }) : undefined;
   const otherProblem =
-    to !== "other" || otherId === "" ? undefined : !otherValid ? t("write.problem.address") : otherId === payer ? t(byWallet ? "wallet.self" : "write.problem.self") : trust?.id === otherId && !trust.ok ? t("write.problem.trust") : undefined;
+    to !== "other" || otherId === "" ? undefined : !otherValid ? t("write.problem.address") : otherId === payer.id ? t(byWallet ? "wallet.self" : "write.problem.self") : trust?.id === otherId && !trust.ok ? t("write.problem.trust") : undefined;
   const walletProblem = to === "wallet" && trust?.id === wallet?.address && !trust?.ok ? t("write.problem.wallet") : undefined;
   const memoChars = [...memo].length;
   const ready = !!signer && !!payee && !otherProblem && !walletProblem && !!units && !amountProblem && memoChars <= MEMO_MAX && phase.at !== "pending";
 
-  // No Northwind in this tab yet: make the demo accounts here, then fill the form in as Northwind paying the visitor.
-  const [setup, setSetup] = useState<{ step?: SetupStep; failed?: boolean }>({});
+  // Demo accounts made for one cheque: fill the form in as Northwind paying the visitor.
   const setUp = async () => {
-    setSetup({ step: "fund" });
-    try {
-      const s = await setUpDemo((step) => setSetup({ step }));
-      setSession(s);
-      setFrom("demo");
-      if (!request) {
-        setTo("wallet");
-        setAmountText((a) => a || fig(GIFT.units));
-        setDays(GIFT.days);
-      }
-      setSetup({});
-    } catch {
-      setSetup({ failed: true });
-    }
+    if (!(await payer.setUp()) || request || many) return;
+    setTo("wallet");
+    setAmountText((a) => a || fig(GIFT.units));
+    setDays(GIFT.days);
   };
   const setUpButton = (
     <Button size={wallet ? "md" : "lg"} busy={!!setup.step} busyLabel={t("steps.accounts.busy")} onClick={() => void setUp()}>
@@ -141,6 +122,7 @@ export function WritePage() {
         saveSession({ ...s, receipts: [...(s.receipts ?? []), { kind: "write", hash: r.hash, at: Date.now(), id, amount: units.toString() }] });
       }
       setPhase({ at: "done", id, hash: r.hash });
+      payer.refresh();
     } catch (e) {
       setPhase({ at: "failed", name: e instanceof PostdatedError ? e.errorName : undefined, message: e instanceof Error ? e.message : String(e) });
     }
@@ -168,8 +150,8 @@ export function WritePage() {
         number={phase.at === "done" ? phase.id : undefined}
         writeTx={phase.at === "done" ? phase.hash : undefined}
         payee={payeeName}
-        payer={byWallet && payer ? shortId(payer) : t("names.payer")}
-        payerId={payer}
+        payer={byWallet && payer.id ? shortId(payer.id) : t("names.payer")}
+        payerId={payer.id}
         amount={units && !amountProblem ? units : 0n}
         memo={memo.trim() || undefined}
         dueDay={days}
@@ -191,10 +173,10 @@ export function WritePage() {
   );
 
   return (
-    <AppFrame page="write" drawer={drawer} drawerLabel={t("write.drawerTitle")} inline>
+    <AppFrame page="write" drawer={many ? team.drawer : drawer} drawerLabel={t("write.drawerTitle")} inline>
       <header className="pd-write__head">
         <h1 className="pd-write__title">{t("write.title")}</h1>
-        <p className="pd-write__lede">{t("write.lede")}</p>
+        <p className="pd-write__lede">{t(many ? "team.lede" : "write.lede")}</p>
         {!asked && (
           <p className="pd-write__switch">
             <a href="/request">{t("request.toRequest")}</a>
@@ -214,9 +196,19 @@ export function WritePage() {
         </Notice>
       )}
 
+      {!asked && (
+        <Choice
+          label={t("team.who")}
+          options={[["one", t("team.one")], ["many", t("team.many")]]}
+          value={many ? "many" : "one"}
+          onChange={choose}
+          disabled={phase.at === "pending" || team.pending}
+        />
+      )}
+
       {!signer ? (
         <div className="pd-write__anon">
-          <p>{t(request ? "request.anon" : "write.anon")}</p>
+          <p>{t(request ? "request.anon" : many ? "team.anon" : "write.anon")}</p>
           {setUpFailed}
           <div className="pd-write__actions">
             {setUpButton}
@@ -225,6 +217,8 @@ export function WritePage() {
             </Button>
           </div>
         </div>
+      ) : many ? (
+        team.form
       ) : (
         <form
           className="pd-write__form"
@@ -241,35 +235,20 @@ export function WritePage() {
               {setUpFailed}
             </>
           )}
-          {demo && wallet && (
-            <fieldset className="pd-write__payee" disabled={phase.at === "pending"}>
-              <legend className="pd-input__label">{t("wallet.from")}</legend>
-              <div className="pd-days" role="radiogroup" aria-label={t("wallet.from")}>
-                {(["wallet", "demo"] as const).map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={from === k} className={`pd-days__seg${from === k ? " is-on" : ""}`} onClick={() => setFrom(k)}>
-                    {k === "wallet" ? t("wallet.mine") : t("names.payer")}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          <fieldset className="pd-write__payee" disabled={phase.at === "pending"}>
-            <legend className="pd-input__label">{t("write.payee")}</legend>
-            {payees.length > 1 && (
-              <div className="pd-days" role="radiogroup" aria-label={t("write.payee")}>
-                {payees.map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={to === k} className={`pd-days__seg${to === k ? " is-on" : ""}`} onClick={() => setTo(k)}>
-                    {k === "ada" ? t("write.toAda") : k === "wallet" ? t("wallet.mine") : t("write.toOther")}
-                  </button>
-                ))}
-              </div>
-            )}
+          <PayFrom payer={payer} disabled={phase.at === "pending"} />
+          <Choice
+            label={t("write.payee")}
+            options={payees.map((k) => [k, k === "ada" ? t("write.toAda") : k === "wallet" ? t("wallet.mine") : t("write.toOther")] as const)}
+            value={to ?? "other"}
+            onChange={setTo}
+            disabled={phase.at === "pending"}
+          >
             {to === "other" ? (
               <TextField label={t("write.address")} value={other} onChange={setOther} placeholder="G…" mono problem={otherProblem} help={t("write.addressHelp")} />
             ) : (
               <span className={`pd-input__help${walletProblem ? " is-problem" : ""}`}>{walletProblem ?? t(to === "wallet" ? "wallet.payeeHelp" : "write.adaHelp")}</span>
             )}
-          </fieldset>
+          </Choice>
           <AmountField
             label={t("write.amount")}
             value={amountText}
