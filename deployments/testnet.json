@@ -43,7 +43,13 @@
       "wasm_hash": "5d873165cd5ea07b02eec9a23aa87cfeae9d1afaf9dd3194208f14a1eaa47113",
       "deploy_tx": "409ea6e1fbec72b3f8462d7d216548ed116735411644a2dc6e9404c0df008fe1",
       "args": "{\"cheque\":\"CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ\"}"
+    },
+    "allowance": {
+      "id": "CCV7VOBKPJ4TZZL73BXKK2RTPS6HH2QUFP54PSFJQDNINNW47ZWMXJIG",
+      "wasm_hash": "e6cbdce2bcb06b00c1b84a234eb5d7b290a4f8e95f8cbcb7dffe6f951a3dd9f2",
+      "deploy_tx": "63d9c054f5975119020e0cf700db7a3d9c72c163c0ba4ef716394f1820ac4cad",
+      "args": "{\"cheque\":\"CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ\"}"
     }
   },
-  "updated": "2026-12-29T08:14:07Z"
+  "updated": "2026-12-29T10:09:37Z"
 }

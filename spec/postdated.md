@@ -109,6 +109,28 @@ Errors (`BatchError`): 1 `NoPayments`, 2 `TooManyPayments`, 3 `InvalidAmount`, 4
 
 Events: none of its own; each cheque emits `written`.
 
+## Allowance
+Lets an agent, such as a program that hires and pays others, write cheques within limits its owner set. `__constructor(cheque)`, fixed for life, with the cheque contract's asset. No admin, pause or upgrade. The agent's key can only write cheques: it can't withdraw, raise a limit or reopen an allowance.
+
+`struct Allowance { owner: Address, agent: Address, per_cheque: i128, per_day: i128, expires: u64, balance: i128, closed: bool, recent: Vec<Spend> }`, `struct Spend { at: u64, amount: i128 }`
+
+| Function | Who | Rules |
+|---|---|---|
+| `open(owner, agent, per_cheque, per_day, expires, amount) -> u64` | owner signs | `0 < per_cheque ≤ per_day`; every limit below holds; `now < expires`; the agent is neither the owner nor this contract; takes `amount` from the owner; returns the allowance id |
+| `top_up(id, amount)` | owner signs | Not closed or expired; the balance stays within the limit |
+| `write(id, to, amount, due, memo) -> u64` | agent signs | Not closed; `now < expires`; `0 < amount ≤ per_cheque`; at most `per_day` and 20 cheques in any 24 hours, this one included; `amount ≤ balance`; `to` isn't this contract; then one `cheque.write` with this contract as the payer; returns the cheque id |
+| `close(id) -> i128` | owner signs | Not closed, also after `expires`; ends the allowance for good and pays the owner what is left. Cheques already written stay written |
+| `reclaim(cheque) -> i128` | anyone | The cheque was written here and its holder released it; pays its amount to the owner, once. It doesn't go back to the agent |
+| `get(id)`, `available(id)`, `limits()`, `cheque()` | anyone | `available` is the largest cheque the agent could write now |
+
+Limits, compiled in, so nobody can raise them: at most 10,000 USDC a cheque, 50,000 in any 24 hours, 50,000 held in one allowance, 20 cheques in any 24 hours, 90 days, memos of 256 bytes. The owner picks lower ones. The 24 hours slide, and they and `expires` are real time even where `DAY_SECONDS` is shorter, because they guard a key. They bound one allowance, not an owner, who can open several.
+
+A stolen agent key can write cheques to anyone, itself included. The most it can lock away is the allowance's balance, no faster than `per_day`, until the owner closes it.
+
+Errors (`AllowanceError`): 1 `NotFound`, 2 `InvalidAmount`, 3 `InvalidLimit`, 4 `InvalidExpiry`, 5 `InvalidAgent`, 6 `BalanceTooLarge`, 7 `Closed`, 8 `Expired`, 9 `OverChequeLimit`, 10 `OverDayLimit`, 11 `TooManyCheques`, 12 `NotEnoughLeft`, 13 `MemoTooLong`, 14 `InvalidRecipient`, 15 `DueTooSoon`, 16 `DueTooFar`, 17 `WriteFailed`, 18 `NotReturned`.
+
+Events: `opened`, `topped_up`, `agent_wrote`, `closed`, `reclaimed`.
+
 ## Guardian agent and keeper (services)
 - **Keeper:** every 10 s, follows the cheque contract's events. 60 s after a due date it calls `cheque.settle(id)`, or `pool.settle_due(5)` when the pool holds the cheque; the minute leaves people time to settle it themselves. At most 5 sends a pass and 6 tries a cheque, further apart each time. The idempotency key is the cheque id; a second settle fails with `NotOpen` and isn't retried. It sends from its own account, derived from the house key, and has no special right.
 - **Guardian agent:** every ledger (about 5 s), reads the venue's status and the pool's reserve utilisation. It unparks everything if the status leaves 0 or 1, or if utilisation exceeds 95% for 3 reads in a row. If the parked share is over `max_venue_bps`, which withdrawals can cause, it unparks the excess in whole USDC. It parks spare cash above a 20% cash buffer when the venue is active. Each action is logged with its reason and transaction hash on `/api/guardian`.
@@ -120,7 +142,7 @@ Skipped: capacity planning, load balancing, scaling. Kept: deterministic idempot
 
 ## On-chain questions (Tier 3)
 - **Roles:** the cheque contract has none. The pool admin sets parameters within bounds and pauses; the guardian parks and unparks. The tap admin sets the cap. All are single keys on testnet.
-- **Funds flow:** USDC enters the cheque contract only through `write` (called directly or by `batch`) and leaves only through `settle` (to the holder) or `release` (to the payer). It enters the pool through `deposit`, `settle` and `unpark`, and leaves through `withdraw`, `cash_now` (holder and treasury) and `park` (fixed venue only).
+- **Funds flow:** USDC enters the cheque contract only through `write` (called directly, by `batch` or by `allowance`) and leaves only through `settle` (to the holder) or `release` (to the payer). It enters the pool through `deposit`, `settle` and `unpark`, and leaves through `withdraw`, `cash_now` (holder and treasury) and `park` (fixed venue only).
 - **State machine:** Open → Settled, or Open → Released. Nothing leaves Settled or Released.
 - **External calls:** effects before transfers in every function; Soroban has no reentrancy into the same contract, and tests prove a re-entering token can't double-pay.
 - **Replay:** ids are unique and monotonic, and status gates every money move.

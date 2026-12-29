@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mutation testing: every mutant of the cheque, pool, tap and batch contracts must be caught by the workspace's
+# Mutation testing: every mutant of the cheque, pool, tap, batch and allowance contracts must be caught by the workspace's
 # tests (unit and acceptance). The mock venue is a test double and is skipped.
 #   bash scripts/mutants.sh              everything (hours on a laptop)
 #   bash scripts/mutants.sh 3/8          one shard of eight, as the nightly CI runs it

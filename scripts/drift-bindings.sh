@@ -6,7 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 status=0
 # binding folder:wasm name
-for pair in cheque:cheque pool:pool tap:tap batch:batch venue:mock_venue; do
+for pair in cheque:cheque pool:pool tap:tap batch:batch allowance:allowance venue:mock_venue; do
   c=${pair%%:*}
   wasm="target/wasm32v1-none/release/postdated_${pair#*:}.wasm"
   [[ -f "$wasm" ]] || { echo "missing $wasm (run just build)"; exit 1; }

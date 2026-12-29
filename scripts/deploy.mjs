@@ -145,6 +145,7 @@ const tap = ensure("tap", "tap", {
 });
 
 const batch = ensure("batch", "batch", { cheque });
+const allowance = ensure("allowance", "allowance", { cheque });
 
 rmSync(tmp, { recursive: true, force: true });
 if (changed) {
@@ -154,4 +155,4 @@ if (changed) {
 } else {
   log("nothing to deploy");
 }
-log(`cheque ${cheque}\n         pool   ${pool}\n         tap    ${tap}\n         batch  ${batch}\n         venue  ${venue}`);
+log(`cheque ${cheque}\n         pool   ${pool}\n         tap    ${tap}\n         batch  ${batch}\n         allowance ${allowance}\n         venue  ${venue}`);

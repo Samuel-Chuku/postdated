@@ -10,6 +10,7 @@ COPY packages/bindings/cheque/package.json packages/bindings/cheque/
 COPY packages/bindings/pool/package.json packages/bindings/pool/
 COPY packages/bindings/tap/package.json packages/bindings/tap/
 COPY packages/bindings/batch/package.json packages/bindings/batch/
+COPY packages/bindings/allowance/package.json packages/bindings/allowance/
 COPY packages/bindings/venue/package.json packages/bindings/venue/
 RUN pnpm install --frozen-lockfile --filter @postdated/services...
 COPY packages/sdk packages/sdk
