@@ -40,7 +40,20 @@ With no key it still runs, read-only: `pnpm --filter @postdated/mcp build`, then
 | `my_cheques` | Cheques made out to this agent in about the last day | No |
 | `request_payment` | A link that asks someone to pay this agent | No |
 | `write_cheque` | Pay someone from the allowance | Yes |
+| `write_cheques` | Pay up to 20 at once, after the owner approves the list | Yes |
 | `cash_cheque` | Collect a cheque on its date, or slightly less before it | Yes |
+
+## When it asks you
+
+The agent can write one cheque an hour on its own. Before anything more, the server asks you in a dialog that shows each account, amount and memo:
+
+- another cheque within an hour, however it's asked for;
+- a list of cheques (`write_cheques`), always;
+- a cheque that takes one account past your limit for one cheque within 24 hours, so a large payment can't be cut into small ones.
+
+The question goes from the server to you, and the assistant can't answer it. No answer means no. An assistant that can't show the dialog can write only the one cheque an hour. Claude Code 2.1.287 or later can.
+
+This rule is the server's. The limits below are the contract's, so they hold even if someone copies the agent's key and skips the server.
 
 ## What holds the limits
 

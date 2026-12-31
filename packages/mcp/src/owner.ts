@@ -106,7 +106,7 @@ const byWallet = (known: Record<string, string>) =>
   `Your wallet owns this agent's allowance, so only it can change or stop it. Open: ${pageFor(Keypair.fromSecret(known.POSTDATED_AGENT_SECRET!))}`;
 
 const add = (name?: string) => `Add it to Claude Code:
-  claude mcp add postdated${name ? `-${name} -e POSTDATED_AGENT=${name}` : ""} -- node ${SERVER}`;
+  claude mcp add postdated${name ? `-${name} --env POSTDATED_AGENT=${name}` : ""} -- node ${SERVER}`;
 
 /** How long to wait for the owner to approve in their wallet, and how often to look. */
 const WAIT_MS = 15 * 60_000;
