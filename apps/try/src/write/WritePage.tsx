@@ -180,6 +180,7 @@ export function WritePage() {
         {!asked && (
           <p className="pd-write__switch">
             <a href="/request">{t("request.toRequest")}</a>
+            <a href="/agent">{t("allow.link")}</a>
           </p>
         )}
       </header>

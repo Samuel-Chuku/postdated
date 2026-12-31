@@ -1,0 +1,284 @@
+// /agent (S1): the visitor's wallet lets an AI agent write cheques within limits. The agent's key is made on its owner's
+// computer, which prints a link here with the agent's account in it. Only that public account ever reaches this page.
+import { useCallback, useEffect, useState } from "react";
+import { ALLOWANCE_LIMITS, PostdatedError, isAccountId, type Allowance } from "@postdated/sdk";
+import { AppFrame } from "../app/AppFrame.tsx";
+import { walletError } from "../app/WalletStrip.tsx";
+import { Button } from "../ui/Button.tsx";
+import { AmountField, DayPicker, TextField } from "../ui/Fields.tsx";
+import { Id } from "../ui/Id.tsx";
+import { Notice } from "../ui/Notice.tsx";
+import { useI18n } from "../i18n/index.tsx";
+import { pd } from "../lib/net.ts";
+import { useWallet, walletMoved } from "../lib/wallet.ts";
+import { ConnectButton } from "../write/payer.tsx";
+import { DAY, STEPS, agentIn, least, refundable } from "./allow.ts";
+import "../write/write.css";
+import "./allow.css";
+
+type Mine = Allowance & { id: bigint };
+type Phase =
+  | { at: "form" }
+  | { at: "closing" | "opening" }
+  | { at: "done"; id: bigint; hash: string }
+  | { at: "failed"; name?: string; closed: boolean };
+
+const ONE = 10_000_000n;
+
+export function AgentPage() {
+  const { t, money, parseMoney, locale } = useI18n();
+  useEffect(() => {
+    document.title = `${t("allow.title")} · Postdated`;
+  }, [t]);
+  useEffect(() => {
+    // Another agent's link pasted over this one changes only the hash, which doesn't load the page again.
+    const onHash = () => location.reload();
+    addEventListener("hashchange", onHash);
+    return () => removeEventListener("hashchange", onHash);
+  }, []);
+
+  const { wallet, rev } = useWallet();
+  const me = wallet?.address;
+
+  // ---- what this wallet has already allowed --------------------------------------------------------
+  const [mine, setMine] = useState<{ owner: string; open: Mine[]; now: number } | undefined>();
+  const [unread, setUnread] = useState(false);
+  const [balance, setBalance] = useState<bigint | undefined>();
+  const read = useCallback(async (owner: string) => {
+    const [all, now, b] = await Promise.all([pd.findAllowances({ owner }), pd.chainTime(), pd.usdcBalance(owner)]);
+    return { open: { owner, open: all.filter((a) => !a.closed), now }, b };
+  }, []);
+  useEffect(() => {
+    if (!me) return;
+    let live = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const look = () =>
+      read(me)
+        .then((r) => {
+          if (!live) return;
+          setMine(r.open);
+          setBalance(r.b);
+          setUnread(false);
+        })
+        .catch(() => {
+          if (!live) return;
+          setUnread(true);
+          again = setTimeout(look, 5_000);
+        });
+    void look();
+    return () => {
+      live = false;
+      clearTimeout(again);
+    };
+  }, [me, rev, read]);
+  const open = mine && mine.owner === me ? mine.open : undefined;
+
+  // ---- the form ------------------------------------------------------------------------------------
+  const [agentText, setAgent] = useState(() => agentIn(location.hash) ?? "");
+  const [linked] = useState(() => !!agentIn(location.hash));
+  const [total, setTotal] = useState("1000");
+  const [each, setEach] = useState("100");
+  const [daily, setDaily] = useState("250");
+  const [days, setDays] = useState(30);
+  const [phase, setPhase] = useState<Phase>({ at: "form" });
+  const [editing, setEditing] = useState(false);
+  const [stopping, setStopping] = useState<{ id: bigint; at: "ask" | "sending" | "failed"; name?: string } | undefined>();
+  const busy = phase.at === "closing" || phase.at === "opening" || stopping?.at === "sending";
+
+  const agent = agentText.trim();
+  const agentProblem = agent === "" ? undefined : !isAccountId(agent) ? t("write.problem.address") : agent === me ? t("allow.problem.self") : undefined;
+  // One agent, one allowance: limits are fixed on chain, so new ones replace the old allowance.
+  const old = open?.find((a) => a.agent === agent);
+  const spare = balance === undefined || !open ? undefined : refundable(balance, old && BigInt(old.balance));
+
+  const [units, eachUnits, dailyUnits] = [parseMoney(total), parseMoney(each), parseMoney(daily)];
+  const problem = (text: string, u: bigint | undefined, most: bigint) => (text === "" ? undefined : !u || u < ONE ? t("write.problem.min") : u > most ? t("allow.problem.most", { amount: money(most) }) : undefined);
+  const totalProblem =
+    problem(total, units, ALLOWANCE_LIMITS.balance) ?? (units && spare !== undefined && units > spare ? t(old ? "allow.problem.withOld" : "wallet.tooMuch", { amount: money(spare) }) : undefined);
+  const eachProblem = problem(each, eachUnits, ALLOWANCE_LIMITS.perCheque);
+  const dailyProblem = problem(daily, dailyUnits, ALLOWANCE_LIMITS.perDay) ?? (eachUnits && dailyUnits && dailyUnits < eachUnits ? t("allow.problem.daily") : undefined);
+  const ready = !!wallet && spare !== undefined && !!agent && !agentProblem && !!units && !totalProblem && !!eachUnits && !eachProblem && !!dailyUnits && !dailyProblem && !busy;
+
+  const edit = (a: Mine) => {
+    setEditing(true);
+    setAgent(a.agent);
+    // Written the way this language writes amounts, so the form reads it back.
+    const plain = (u: bigint) => money(BigInt(u), 0).replace(/[^\d.,]/g, "");
+    setTotal(plain(a.balance));
+    setEach(plain(a.per_cheque));
+    setDaily(plain(a.per_day));
+    setPhase({ at: "form" });
+    requestAnimationFrame(() => document.getElementById("pd-allow-form")?.scrollIntoView({ block: "start" }));
+  };
+
+  const submit = async () => {
+    if (!ready || !wallet || !units || !eachUnits || !dailyUnits) return;
+    let closed = false;
+    let amount = units;
+    try {
+      if (old) {
+        setPhase({ at: "closing" });
+        const back = (await pd.closeAllowance(wallet.signer, old.id)).value;
+        closed = true;
+        // The agent may have written a cheque since the page read what was left.
+        amount = least(units, back, BigInt(old.balance));
+        // Testnet's nodes can trail each other, so the money that came back may take a moment to show.
+        for (let n = 0; n < 10 && (await pd.usdcBalance(wallet.address)) < amount; n++) await new Promise((r) => setTimeout(r, 2_000));
+      }
+      setPhase({ at: "opening" });
+      const expires = BigInt((await pd.chainTime()) + days * DAY);
+      const r = await pd.openAllowance(wallet.signer, { agent, perCheque: eachUnits, perDay: dailyUnits, expires, amount });
+      setPhase({ at: "done", id: r.value, hash: r.hash });
+      setEditing(false);
+    } catch (e) {
+      setPhase({ at: "failed", name: e instanceof PostdatedError ? e.errorName : undefined, closed });
+    }
+    walletMoved();
+  };
+
+  const stop = async (id: bigint) => {
+    if (!wallet) return;
+    setStopping({ id, at: "sending" });
+    try {
+      await pd.closeAllowance(wallet.signer, id);
+      setStopping(undefined);
+      if (phase.at === "done" && phase.id === id) setPhase({ at: "form" });
+    } catch (e) {
+      setStopping({ id, at: "failed", name: e instanceof PostdatedError ? e.errorName : undefined });
+    }
+    walletMoved();
+  };
+
+  // Opened again from its link, an agent that already has limits shows them, not a form that would replace them.
+  const settled = linked && !!old && !editing && phase.at === "form";
+
+  const until = (a: Mine) => new Date(Number(a.expires) * 1000).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+
+  const drawer = (
+    <div className="pd-write__drawer">
+      <h2 className="pd-write__dtitle">{t("allow.rules")}</h2>
+      <dl className="pd-allow__rules">
+        <dt>{t("allow.can")}</dt>
+        <dd>{t("allow.canText")}</dd>
+        <dt>{t("allow.cannot")}</dt>
+        <dd>{t("allow.cannotText")}</dd>
+        <dt>{t("allow.fees")}</dt>
+        <dd>{t("allow.feesText")}</dd>
+        <dt>{t("allow.keys")}</dt>
+        <dd>{t("allow.keysText")}</dd>
+      </dl>
+    </div>
+  );
+
+  return (
+    <AppFrame page="write" drawer={drawer} drawerLabel={t("allow.rules")} inline>
+      <header className="pd-write__head">
+        <h1 className="pd-write__title">{t("allow.title")}</h1>
+        <p className="pd-write__lede">{t("allow.lede")}</p>
+      </header>
+
+      {!linked && (
+        <Notice kind="info" title={t("allow.startTitle")}>
+          {t("allow.start")}
+          <code className="pd-allow__cmd">pnpm --filter @postdated/mcp agent:connect</code>
+        </Notice>
+      )}
+
+      {!wallet ? (
+        <div className="pd-write__anon">
+          <p>{t("allow.anon")}</p>
+          <ConnectButton kind="primary" />
+        </div>
+      ) : (
+        <>
+          {!open && <Notice kind="pending">{t(unread ? "allow.unread" : "strip.reading")}</Notice>}
+          {!!open?.length && (
+            <section className="pd-allow__list" aria-label={t("allow.yours")}>
+              <h2 className="pd-write__dtitle">{t("allow.yours")}</h2>
+              <ul>
+                {open.map((a) => {
+                  const ended = Number(a.expires) <= (mine?.now ?? 0);
+                  const s = stopping?.id === a.id ? stopping : undefined;
+                  return (
+                    <li key={String(a.id)}>
+                      <p className="pd-allow__who">
+                        <Id value={a.agent} kind="account" />
+                        <span className="pd-allow__no">{t("allow.number", { id: String(a.id) })}</span>
+                      </p>
+                      <p className="pd-allow__left">{t("allow.left", { amount: money(BigInt(a.balance)) })}</p>
+                      <p className="pd-allow__limits">
+                        {t("allow.limits", { each: money(BigInt(a.per_cheque)), daily: money(BigInt(a.per_day)) })} {t(ended ? "allow.ended" : "allow.until", { date: until(a) })}
+                      </p>
+                      {s?.at === "ask" ? (
+                        <div className="pd-allow__ask">
+                          <p>{t("allow.stopAsk", { amount: money(BigInt(a.balance)) })}</p>
+                          <div className="pd-write__actions">
+                            <Button size="md" onClick={() => void stop(a.id)}>
+                              {t("allow.stop")}
+                            </Button>
+                            <Button kind="quiet" onClick={() => setStopping(undefined)}>
+                              {t("allow.keep")}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="pd-write__actions">
+                          <Button kind="outline" size="md" disabled={busy} onClick={() => edit(a)}>
+                            {t("allow.change")}
+                          </Button>
+                          <Button kind="quiet" busy={s?.at === "sending"} busyLabel={t("allow.approve")} disabled={busy} onClick={() => setStopping({ id: a.id, at: "ask" })}>
+                            {t("allow.stop")}
+                          </Button>
+                        </div>
+                      )}
+                      {s?.at === "failed" && (
+                        <Notice kind="failed" title={t("notice.failed")}>
+                          {walletError(t, s.name) ?? t("allow.stopFailed")}
+                        </Notice>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          {settled || !open ? null : phase.at === "done" ? (
+            <Notice kind="info" title={t("allow.doneTitle")}>
+              {t("allow.done")}
+              <span className="pd-write__tx">
+                {t("allow.number", { id: String(phase.id) })} <Id value={phase.hash} kind="tx" copy={false} />
+              </span>
+            </Notice>
+          ) : (
+            <form
+              id="pd-allow-form"
+              className="pd-write__form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit();
+              }}
+            >
+              <TextField label={t("allow.agent")} value={agentText} onChange={setAgent} placeholder="G…" mono problem={agentProblem} help={t(linked ? "allow.agentLinked" : "allow.agentHelp")} disabled={busy} />
+              <AmountField label={t("allow.total")} value={total} onChange={setTotal} problem={totalProblem} help={balance !== undefined ? t("wallet.balance", { amount: money(balance) }) : undefined} disabled={busy} />
+              <AmountField label={t("allow.each")} value={each} onChange={setEach} problem={eachProblem} help={t("allow.most", { amount: money(ALLOWANCE_LIMITS.perCheque, 0) })} disabled={busy} />
+              <AmountField label={t("allow.daily")} value={daily} onChange={setDaily} problem={dailyProblem} help={t("allow.most", { amount: money(ALLOWANCE_LIMITS.perDay, 0) })} disabled={busy} />
+              <DayPicker label={t("allow.days")} days={STEPS} value={days} onChange={setDays} help={t("allow.daysHelp")} disabled={busy} />
+              {old && <Notice kind="info">{t("allow.replaces")}</Notice>}
+              {phase.at === "failed" && (
+                <Notice kind="failed" title={t("notice.failed")}>
+                  {phase.closed ? t("allow.halfway") : (walletError(t, phase.name) ?? t("allow.failed"))}
+                </Notice>
+              )}
+              <div className="pd-write__actions">
+                <Button busy={phase.at === "closing" || phase.at === "opening"} busyLabel={t(phase.at === "closing" ? "allow.approveOld" : "allow.approve")} disabled={!ready} reason={!agent ? t("allow.needAgent") : undefined} onClick={() => void submit()}>
+                  {t(old ? "allow.ctaChange" : "allow.cta")}
+                </Button>
+              </div>
+            </form>
+          )}
+        </>
+      )}
+    </AppFrame>
+  );
+}

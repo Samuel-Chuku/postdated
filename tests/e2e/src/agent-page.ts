@@ -1,0 +1,170 @@
+// pnpm --filter @postdated/e2e test:agent-page: a visitor's own wallet lets a local agent write cheques, on testnet.
+// The terminal command makes the agent's key and prints a link; the wallet approves on the page; the terminal and a running
+// MCP server find the allowance on chain by themselves. Then new limits, and Stop. Runs from a copy of the built command
+// in a temporary folder, so your own agent.env isn't touched. Takes one 2,500 test USDC grant. Needs Chrome.
+//   TRY_URL    the site, default http://localhost:5291
+//   SHOTS_DIR  if set, saves a screenshot of each state there
+import { spawn } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Keypair, Postdated, networkFrom, usdc } from "@postdated/sdk";
+import { TransactionBuilder } from "@stellar/stellar-sdk";
+import { chromium } from "playwright-core";
+
+const root = new URL("../../../", import.meta.url).pathname;
+const site = new URL(process.env.TRY_URL || "http://localhost:5291").origin;
+const net = networkFrom(JSON.parse(readFileSync(`${root}deployments/testnet.json`, "utf8")));
+const pd = new Postdated(net);
+const TX_MS = 90_000;
+function expect(ok: boolean, what: string) {
+  if (!ok) throw new Error(what);
+  console.log(`ok    ${what}`);
+}
+
+const home = mkdtempSync(join(tmpdir(), "postdated-agent-"));
+cpSync(`${root}packages/mcp/dist`, join(home, "dist"), { recursive: true });
+const command = (name: string) => {
+  const p = spawn(process.execPath, ["--no-deprecation", join(home, "dist/owner.mjs"), name], { env: { ...process.env, POSTDATED_SITE: site } });
+  let out = "";
+  p.stdout.on("data", (d) => (out += d));
+  p.stderr.on("data", (d) => (out += d));
+  const ended = new Promise<number | null>((r) => p.on("close", r));
+  return { p, ended, text: () => out };
+};
+const until = async <T>(what: string, read: () => T | undefined | false | Promise<T | undefined | false>, ms = TX_MS): Promise<T> => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 500))) {
+    const v = await read();
+    if (v) return v;
+  }
+  throw new Error(`timed out: ${what}`);
+};
+
+const wallet = Keypair.random();
+let approve = true;
+function answer(m: { type: string; transactionXdr?: string; accountToSign?: string }) {
+  const publicKey = wallet.publicKey();
+  if (m.type === "REQUEST_CONNECTION_STATUS") return { isConnected: true };
+  if (m.type === "REQUEST_ALLOWED_STATUS") return { isAllowed: true };
+  if (m.type === "REQUEST_PUBLIC_KEY" || m.type === "REQUEST_ACCESS") return { publicKey };
+  if (m.type === "REQUEST_NETWORK_DETAILS") return { networkDetails: { network: "", networkUrl: "", networkPassphrase: net.passphrase } };
+  if (m.type === "SUBMIT_TRANSACTION") {
+    if (!approve) return { apiError: { code: -4, message: "The user rejected this request." } };
+    const tx = TransactionBuilder.fromXDR(m.transactionXdr!, net.passphrase);
+    tx.sign(wallet);
+    return { signedTransaction: tx.toXDR(), signerAddress: publicKey };
+  }
+  return {};
+}
+
+const connect = command("connect");
+const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+let tools: Client | undefined;
+try {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US" });
+  await context.exposeFunction("standInWallet", answer);
+  await context.addInitScript(() => {
+    addEventListener("message", async (e) => {
+      if (e.data?.source !== "FREIGHTER_EXTERNAL_MSG_REQUEST") return;
+      const reply = await (window as unknown as { standInWallet: (m: unknown) => Promise<object> }).standInWallet(e.data);
+      postMessage({ source: "FREIGHTER_EXTERNAL_MSG_RESPONSE", messagedId: e.data.messageId, ...reply }, location.origin);
+    });
+  });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  // From another page, as a pasted link opens: only the hash changing would make the page reload itself.
+  const visit = async (url: string) => {
+    await page.goto("about:blank");
+    await page.goto(url);
+  };
+  const shot = async (name: string) => {
+    if (!process.env.SHOTS_DIR) return;
+    for (const [w, h, scheme] of [[1440, 900, "light"], [390, 844, "dark"]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}-${w}.png`, fullPage: true });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits ${w} px`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+  };
+
+  await page.goto(`${site}/agent`);
+  await page.getByText("agent:connect").first().waitFor();
+  await shot("1-no-agent");
+
+  const link = await until("the link", () => /https?:\S+\/agent#agent=G\w{55}/.exec(connect.text())?.[0]);
+  const agent = link.split("=")[1]!;
+  await visit(link);
+  await page.locator(".pd-write__anon").getByRole("button", { name: "Connect wallet" }).click();
+  await button("Set up wallet").click();
+  await page.getByText("Your wallet holds 2,500.00 USDC.").waitFor({ timeout: 2 * TX_MS });
+  expect((await page.getByLabel("The agent's account").inputValue()) === agent, "the link filled in the agent's account");
+
+  await page.getByLabel("Most for one cheque").fill("300");
+  await page.getByText("It can't be less than one cheque.").waitFor();
+  await page.getByLabel("USDC it can use in total").fill("2501");
+  expect(await button("Allow this agent").isDisabled(), "limits the contract would refuse can't be sent");
+  await page.getByLabel("USDC it can use in total").fill("1000");
+  await page.getByLabel("Most for one cheque").fill("100");
+  await shot("2-form");
+
+  approve = false;
+  await button("Allow this agent").click();
+  await page.getByText("It wasn't approved in your wallet. Nothing was sent.").waitFor({ timeout: TX_MS });
+  approve = true;
+  await button("Allow this agent").click();
+  await page.getByText("Your agent can write cheques now").waitFor({ timeout: TX_MS });
+  await page.getByText("1,000.00 USDC left").waitFor({ timeout: TX_MS });
+  await shot("3-allowed");
+  expect((await Promise.race([connect.ended, new Promise((r) => setTimeout(() => r("late"), 40_000))])) === 0, "the terminal found the allowance by itself");
+  expect(connect.text().includes(wallet.publicKey()) && !/\bS[A-Z2-7]{55}\b/.test(connect.text()), "it names the wallet and prints no key");
+
+  tools = new Client({ name: "e2e", version: "1" });
+  await tools.connect(new StdioClientTransport({ command: process.execPath, args: [join(home, "dist/main.mjs")], stderr: "ignore" }));
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const r = await tools!.callTool({ name, arguments: args });
+    const text = (r.content as { text: string }[])[0]!.text;
+    return { error: !!r.isError, text, data: r.isError ? undefined : JSON.parse(text) };
+  };
+  const pay = { to: wallet.publicKey(), due_in_days: 90, memo: "Research" };
+  expect((await call("my_account")).data.allowance.per_cheque === "100.00", "the assistant reads the wallet's limits");
+  expect((await call("write_cheque", { ...pay, amount: "150" })).error, "150, over the limit, is refused");
+  const paid = await call("write_cheque", { ...pay, amount: "60" });
+  expect(!paid.error, `it wrote cheque ${paid.data?.cheque} from the wallet's money`);
+
+  await visit(link);
+  await page.getByText("940.00 USDC left").waitFor({ timeout: TX_MS });
+  expect((await page.getByLabel("USDC it can use in total").count()) === 0, "coming back shows its limits, not a form that would replace them");
+  await button("Change limits").click();
+  expect((await page.getByLabel("USDC it can use in total").inputValue()) === "940", "Change limits starts from the limits it has");
+  await page.getByLabel("Most for one cheque").fill("200");
+  await shot("4-change");
+  await button("Set new limits").click();
+  await page.getByText("Your agent can write cheques now").waitFor({ timeout: 2 * TX_MS });
+  expect((await call("my_account")).data.allowance.per_cheque === "200.00", "the running assistant follows the new limits, with no restart");
+  expect(!(await call("write_cheque", { ...pay, amount: "150" })).error, "150 is allowed now");
+
+  await page.reload();
+  await page.getByText("790.00 USDC left").waitFor({ timeout: TX_MS });
+  await button("Stop agent").click();
+  await shot("5-stop");
+  await button("Stop agent").click();
+  await page.getByText("790.00 USDC left").waitFor({ state: "detached", timeout: TX_MS });
+  await until("the money back", async () => (await pd.usdcBalance(wallet.publicKey())) === usdc(2290), 30_000);
+  expect(true, "Stop returned the other 790 to the wallet");
+  const after = await call("write_cheque", { ...pay, amount: "10" });
+  expect(after.error && /closed/.test(after.text), `a stopped agent is refused: ${after.text}`);
+  const limits = command("limits");
+  expect((await limits.ended) === 0 && limits.text().includes("/agent#agent="), "agent:limits sends the owner to the page");
+  expect(errors.length === 0, `no page errors ${errors.join("; ")}`);
+} finally {
+  connect.p.kill();
+  await tools?.close();
+  await browser.close();
+  rmSync(home, { recursive: true, force: true });
+}

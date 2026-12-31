@@ -4,16 +4,17 @@ import { TryPage } from "./try/TryPage.tsx";
 import { PoolPage } from "./pool/PoolPage.tsx";
 import { ChequesPage } from "./cheques/ChequesPage.tsx";
 import { ProofsPage } from "./proofs/ProofsPage.tsx";
+import { AgentPage } from "./allow/AgentPage.tsx";
 import { RequestPage } from "./write/RequestPage.tsx";
 import { WritePage } from "./write/WritePage.tsx";
 import { Header, LanguagePicker } from "./ui/Shell.tsx";
 import { LANGS } from "./i18n/index.tsx";
 
-/** One app: the landing at /, the try page at /try, the cheques at /cheques[/:id], the pool at /pool, proofs at /proofs, writing at /write, asking to be paid at /request, and a not-found page. */
+/** One app: the landing at /, the try page at /try, the cheques at /cheques[/:id], the pool at /pool, proofs at /proofs, writing at /write, asking to be paid at /request, an agent's limits at /agent, and a not-found page. */
 export function App() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
   return (
-    <I18nProvider>{path === "/" ? <Landing /> : path === "/try" ? <TryPage /> : path === "/pool" ? <PoolPage /> : path === "/cheques" || /^\/cheques\/\d+$/.test(path) ? <ChequesPage /> : path === "/proofs" ? <ProofsPage /> : path === "/write" ? <WritePage /> : path === "/request" ? <RequestPage /> : <NotFound />}</I18nProvider>
+    <I18nProvider>{path === "/" ? <Landing /> : path === "/try" ? <TryPage /> : path === "/pool" ? <PoolPage /> : path === "/cheques" || /^\/cheques\/\d+$/.test(path) ? <ChequesPage /> : path === "/proofs" ? <ProofsPage /> : path === "/write" ? <WritePage /> : path === "/request" ? <RequestPage /> : path === "/agent" ? <AgentPage /> : <NotFound />}</I18nProvider>
   );
 }
 

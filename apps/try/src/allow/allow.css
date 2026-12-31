@@ -1,0 +1,16 @@
+/* /agent: what a wallet lets an agent do. The form and headings are the Write page's. */
+.pd-allow__cmd { display: block; margin-top: var(--pd-3); padding: 10px 12px; border-radius: 8px; background: var(--pd-mist-2); overflow-wrap: anywhere; font-family: var(--pd-mono); font-size: 13px; line-height: 20px; color: var(--pd-ink); }
+.pd-allow__rules { margin: 0; font-size: 15px; line-height: 22px; }
+.pd-allow__rules dt { font-weight: 600; }
+.pd-allow__rules dd { margin: 2px 0 var(--pd-4); color: var(--pd-ink-2); }
+.pd-allow__rules dd:last-child { margin-bottom: 0; }
+.pd-allow__list { display: flex; flex-direction: column; gap: var(--pd-3); max-width: 560px; }
+.pd-allow__list ul { display: flex; flex-direction: column; gap: var(--pd-3); margin: 0; padding: 0; list-style: none; }
+.pd-allow__list li { display: flex; flex-direction: column; gap: var(--pd-2); padding: var(--pd-4) var(--pd-5); border: 1px solid var(--pd-rule); border-radius: 12px; background: var(--pd-surface); }
+.pd-allow__list p { margin: 0; }
+.pd-allow__who { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--pd-2); }
+.pd-allow__no { font-family: var(--pd-mono); font-size: 13px; line-height: 20px; color: var(--pd-ink-3); }
+.pd-allow__left { font-size: 18px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pd-allow__limits, .pd-allow__ask { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
+.pd-allow__ask { display: flex; flex-direction: column; gap: var(--pd-3); }
+.pd-allow__list .pd-write__actions { align-items: center; margin-top: var(--pd-1); }
