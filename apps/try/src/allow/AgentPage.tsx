@@ -13,6 +13,7 @@ import { pd } from "../lib/net.ts";
 import { useWallet, walletMoved } from "../lib/wallet.ts";
 import { ConnectButton } from "../write/payer.tsx";
 import { AgentActivity, AgentCard, type Mine } from "./AgentView.tsx";
+import { Setup } from "./Setup.tsx";
 import { DAY, STEPS, agentIn, least, refundable } from "./allow.ts";
 import "../write/write.css";
 import "./allow.css";
@@ -168,12 +169,7 @@ export function AgentPage() {
   const sending = phase.at === "closing" || phase.at === "opening";
   // The form: for a first agent, for one more when asked for, and for new limits.
   const form = !!open && phase.at !== "done" && (own ? editing || sending || phase.at === "failed" : linked || !open.length || adding || sending || phase.at === "failed");
-  const command = (
-    <Notice kind="info" title={t("allow.startTitle")}>
-      {t(open?.length ? "allow.startNamed" : "allow.start")}
-      <code className="pd-allow__cmd">pnpm --filter @postdated/mcp agent:connect{open?.length ? " --name research" : ""}</code>
-    </Notice>
-  );
+  const command = <Setup more={!!open?.length} />;
 
   const drawer = (
     <div className="pd-write__drawer">
@@ -183,6 +179,8 @@ export function AgentPage() {
         <dd>{t("allow.canText")}</dd>
         <dt>{t("allow.cannot")}</dt>
         <dd>{t("allow.cannotText")}</dd>
+        <dt>{t("allow.several")}</dt>
+        <dd>{t("allow.severalText")}</dd>
         <dt>{t("allow.fees")}</dt>
         <dd>{t("allow.feesText")}</dd>
         <dt>{t("allow.keys")}</dt>

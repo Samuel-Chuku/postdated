@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { Keypair, Postdated, networkFrom, usdc } from "@postdated/sdk";
@@ -94,7 +95,14 @@ try {
   };
 
   await page.goto(`${site}/agent`);
-  await page.getByText("agent:connect").first().waitFor();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: site });
+  const copied = async (name: string) => {
+    await button(name).click();
+    await page.getByText(/^(Commands|Instructions) copied\./).waitFor();
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  expect(/git clone[\s\S]*agent:connect\n[\s\S]*claude mcp add/.test(await copied("CLI")), "CLI copies the commands");
+  expect(/^Set up the Postdated tools[\s\S]*never open/.test(await copied("Agent")), "Agent copies instructions for an assistant");
   await shot("1-no-agent");
 
   const link = await until("the link", () => /https?:\S+\/agent#agent=G\w{55}/.exec(connect.text())?.[0]);
@@ -124,7 +132,9 @@ try {
   expect((await Promise.race([connect.ended, new Promise((r) => setTimeout(() => r("late"), 40_000))])) === 0, "the terminal found the allowance by itself");
   expect(connect.text().includes(wallet.publicKey()) && !/\bS[A-Z2-7]{55}\b/.test(connect.text()), "it names the wallet and prints no key");
 
-  tools = new Client({ name: "e2e", version: "1" });
+  tools = new Client({ name: "e2e", version: "1" }, { capabilities: { elicitation: { form: {} } } });
+  let [asked, yes] = [0, false];
+  tools.setRequestHandler(ElicitRequestSchema, async () => (asked++, { action: "accept", content: { approve: yes } }));
   await tools.connect(new StdioClientTransport({ command: process.execPath, args: [join(home, "dist/main.mjs")], stderr: "ignore" }));
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const r = await tools!.callTool({ name, arguments: args });
@@ -147,10 +157,10 @@ try {
   await shot("6-activity");
   await page.goto(`${site}/agent`);
   await button("Set up another agent").waitFor({ timeout: TX_MS });
-  expect((await page.getByText("agent:connect").count()) === 0, "with an agent at work, the setup command waits behind Set up another agent");
+  expect((await button("CLI").count()) === 0, "with an agent at work, the setup buttons wait behind Set up another agent");
   await shot("7-list");
   await button("Set up another agent").click();
-  await page.getByText("agent:connect --name research").waitFor();
+  expect((await copied("CLI")).includes("agent:connect --name research"), "another agent's commands give it a name");
   const second = command("connect", "--name", "research");
   const secondLink = await until("the second agent's link", () => /#agent=(G\w{55})/.exec(second.text())?.[1]);
   second.p.kill();
@@ -170,7 +180,9 @@ try {
   await button("Set new limits").click();
   await page.getByText("Your agent can write cheques now").waitFor({ timeout: 2 * TX_MS });
   expect((await call("my_account")).data.allowance.per_cheque === "200.00", "the running assistant follows the new limits, with no restart");
-  expect(!(await call("write_cheque", { ...pay, amount: "150" })).error, "150 is allowed now");
+  expect((await call("write_cheque", { ...pay, amount: "150" })).error && asked === 1, "a second cheque within the hour asks the owner, and a no writes nothing");
+  yes = true;
+  expect(!(await call("write_cheque", { ...pay, amount: "150" })).error, "with the owner's yes, 150 is written under the new limits");
 
   await page.getByText("Limits changed").waitFor({ timeout: TX_MS });
   await page.reload();

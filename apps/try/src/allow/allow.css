@@ -1,5 +1,10 @@
 /* /agent: what a wallet lets an agent do. The form and headings are the Write page's. */
-.pd-allow__cmd { display: block; margin-top: var(--pd-3); padding: 10px 12px; border-radius: 8px; background: var(--pd-mist-2); overflow-wrap: anywhere; font-family: var(--pd-mono); font-size: 13px; line-height: 20px; color: var(--pd-ink); }
+.pd-allow__setup { display: flex; flex-direction: column; gap: var(--pd-3); max-width: 560px; padding: var(--pd-5); border: 1px solid var(--pd-rule); border-radius: 12px; background: var(--pd-surface); font-size: 15px; line-height: 22px; color: var(--pd-ink-2); }
+.pd-allow__setup h2 { color: var(--pd-ink); }
+.pd-allow__setup p { margin: 0; }
+.pd-allow__pick { display: inline-flex; align-items: center; gap: var(--pd-2); }
+.pd-allow__setup .pd-allow__said { font-size: 14px; line-height: 20px; }
+.pd-allow__cmd { margin: 0; white-space: pre-wrap; padding: 10px 12px; border-radius: 8px; background: var(--pd-mist-2); overflow-wrap: anywhere; font-family: var(--pd-mono); font-size: 13px; line-height: 20px; color: var(--pd-ink); }
 .pd-allow__rules { margin: 0; font-size: 15px; line-height: 22px; }
 .pd-allow__rules dt { font-weight: 600; }
 .pd-allow__rules dd { margin: 2px 0 var(--pd-4); color: var(--pd-ink-2); }
