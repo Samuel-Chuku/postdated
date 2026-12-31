@@ -29,11 +29,16 @@ export const refusalTest = (name?: string, pool?: boolean) =>
           : { name: "payer_cannot_cancel_a_cheque", href: `${TESTS}/cheque.rs#L68` };
 
 /** The line under a refusal: the contract's error, and the test that holds it. */
-export function RefusalFoot({ code, name, pool }: { code?: number; name?: string; pool?: boolean }) {
+export function RefusalFoot({ code, name, pool, tx }: { code?: number; name?: string; pool?: boolean; tx?: string }) {
   const test = refusalTest(name, pool);
   return (
     <>
       error {code ?? 5} · {name ?? "NotHolder"} ·{" "}
+      {tx && (
+        <>
+          tx <Id value={tx} kind="tx" copy={false} /> ·{" "}
+        </>
+      )}
       <a href={test.href} target="_blank" rel="noreferrer">
         test {test.name}
         <span className="pd-out" aria-hidden="true">{" ↗\uFE0E"}</span>
@@ -176,7 +181,7 @@ function Controls({ c, s }: { c: BoardCheque; s: TryState }) {
         </Notice>
       ) : (
         last && (
-          <Notice kind="refused" title={`${t(`board.try.${last.kind}` as Key)}: ${t("board.refused")}`} foot={<RefusalFoot code={last.code} name={last.name} pool={last.kind.startsWith("as") || last.kind === "again"} />}>
+          <Notice kind="refused" title={`${t(`board.try.${last.kind}` as Key)}: ${t("board.refused")}`} foot={<RefusalFoot code={last.code} name={last.name} pool={last.kind.startsWith("as") || last.kind === "again"} tx={last.tx} />}>
             {attemptText(last, t, c.days)}
           </Notice>
         )

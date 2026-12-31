@@ -71,7 +71,7 @@ export function storyRows(session: Session, t: T, fig: (u: bigint) => string, du
     }
   });
   if (session.refusal)
-    rows.push({ key: "refused-cancel", who: ["payer"], at: session.refusal.at, mark: "refused", title: t("story.cancel.title"), text: t(session.refusal.name === "PastDue" || session.refusal.name === "NotOpen" ? "story.cancel.late" : "story.cancel.text"), chip: t("story.nothing") });
+    rows.push({ key: "refused-cancel", who: ["payer"], at: session.refusal.at, mark: "refused", title: t("story.cancel.title"), text: t(session.refusal.name === "PastDue" || session.refusal.name === "NotOpen" ? "story.cancel.late" : "story.cancel.text"), tx: session.refusal.tx, chip: t("story.nothing") });
   for (const a of session.attempts ?? [])
     rows.push({
       key: `refused-${a.id}-${a.kind}`,
@@ -80,6 +80,7 @@ export function storyRows(session: Session, t: T, fig: (u: bigint) => string, du
       mark: "refused",
       title: t(`board.tried.${a.kind}` as Key, { id: a.id }),
       text: attemptText(a, t, session.team?.find((c) => c.id === a.id)?.days ?? dueDay),
+      tx: a.tx,
       chip: t("story.nothing"),
     });
   if (session.guardian?.refusal)

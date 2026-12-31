@@ -23,6 +23,8 @@ export interface Refusal {
   code?: number;
   message: string;
   at: number;
+  /** The refused call on testnet: a failed transaction. */
+  tx?: string;
 }
 
 /** Moves a visitor can try on one of several cheques, all refused: Northwind takes it back, the saver or Ada cashes a cheque

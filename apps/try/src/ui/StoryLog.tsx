@@ -14,7 +14,7 @@ export interface StoryRow {
   title: string;
   text: ReactNode;
   tx?: string;
-  /** Shown instead of a tx (a refusal: "nothing moved"). */
+  /** A refusal: "nothing moved", beside its failed transaction when there is one. */
   chip?: string;
 }
 
@@ -113,7 +113,7 @@ export function StoryLog({ title, rows, filter, empty, attempt, showAll, showFew
                   </p>
                   <p className="pd-story__text">{r.text}</p>
                 </div>
-                <div className="pd-story__proof">{r.tx ? <Id value={r.tx} kind="tx" copy={false} /> : r.chip ? <span className="pd-story__chip">{r.chip}</span> : null}</div>
+                <div className="pd-story__proof">{r.chip && <span className="pd-story__chip">{r.chip}</span>}{r.tx && <Id value={r.tx} kind="tx" copy={false} />}</div>
               </li>
             ))}
           </ol>

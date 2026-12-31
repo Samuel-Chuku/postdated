@@ -14,7 +14,6 @@ import { MaturityRail } from "../ui/MaturityRail.tsx";
 import { Notice } from "../ui/Notice.tsx";
 import { PoolPanel } from "../ui/PoolPanel.tsx";
 import { StoryLog, type StoryRow } from "../ui/StoryLog.tsx";
-import { AgentPulse } from "../agent/AgentPulse.tsx";
 import { VenuePanel } from "../ui/VenuePanel.tsx";
 import { PageNav } from "../app/PageNav.tsx";
 import sources from "../content/sources.json";
@@ -93,7 +92,7 @@ export function TryPage() {
     <Notice
       kind="refused"
       title={t("notice.refused")}
-      foot={<RefusalFoot code={session.refusal.code} name={session.refusal.name} />}
+      foot={<RefusalFoot code={session.refusal.code} name={session.refusal.name} tx={session.refusal.tx} />}
     >
       {session.refusal.name === "PastDue" ? t("board.no.late") : session.refusal.name === "NotOpen" ? t("board.no.paid") : s.cashed
         ? t("notice.cancelRefusedPool", { amount: cheque ? fig(BigInt(cheque.amount)) : "", due: dueDay })
@@ -132,46 +131,25 @@ export function TryPage() {
   );
 
   // ---- the guardian panel, step 8 --------------------------------------------------------------------
-  const ago = (when: number) => {
-    const secs = Math.max(0, Math.round(clockMs / 1000 - when));
-    return secs < 90 ? t("venue.secondsAgo", { n: secs }) : secs < 5400 ? t("venue.minutesAgo", { n: Math.round(secs / 60) }) : t("venue.hoursAgo", { n: Math.round(secs / 3600) });
-  };
   const vState = v ? venueState(v.status) : undefined;
   const restoreLeft = s.restoreAt ? Math.max(0, Math.ceil((s.restoreAt - clockMs) / 1000)) : 0;
   const guardianPanel = (
     <VenuePanel
-      title={t("venue.title")}
-      intro={t("venue.intro")}
-      pulse={<AgentPulse />}
-      name={net.venueKind === "mock" ? t("venue.mock") : t("venue.blend")}
+      label={net.venueKind === "mock" ? t("venue.mock") : t("venue.blend")}
       id={net.contracts.venue}
       state={vState}
-      statusWord={vState ? t(`venue.${vState}` as Key) : undefined}
+      title={vState ? t(`venue.is.${vState}` as Key) : undefined}
+      text={t(vState === "active" ? "venue.open" : "venue.shut")}
       parkedLabel={t("venue.parked")}
       parked={v?.parked}
-      logTitle={t("venue.log")}
-      log={v?.moves.map((m) => ({
-        key: m.tx,
-        text: `${ago(m.at)} · ${t(m.kind === "park" ? "venue.park" : m.byGuardian ? "venue.unpark" : "venue.unparkAnyone", { amount: fig(m.amount) })}`,
-        tx: m.tx,
-      }))}
-      empty={t("venue.empty")}
       reading={s.venueFailed && !v ? t("venue.failed") : t("venue.reading")}
-      control={
-        vState && vState !== "active" && session.guardian ? (
+      foot={
+        vState && vState !== "active" && session.guardian?.refusal ? (
           <>
-            <Button
-              kind="outline"
-              size="md"
-              busy={s.activating.state === "running"}
-              busyLabel={t("steps.guardian.againBusy")}
-              onClick={s.actions.makeActive}
-              disabled={waitLeft > 0}
-              reason={t("steps.guardian.limited", { s: waitLeft })}
-            >
+            {restoreLeft > 0 && <p className="pd-try__small">{t("steps.guardian.restores", { time: duration(restoreLeft) })}</p>}
+            <Button kind="quiet" busy={s.activating.state === "running"} busyLabel={t("steps.guardian.againBusy")} onClick={s.actions.makeActive} disabled={waitLeft > 0} reason={t("steps.guardian.limited", { s: waitLeft })}>
               {t("steps.guardian.again")}
             </Button>
-            {restoreLeft > 0 && <p className="pd-try__small">{t("steps.guardian.restores", { time: duration(restoreLeft) })}</p>}
           </>
         ) : undefined
       }
@@ -267,7 +245,7 @@ export function TryPage() {
     cancel: () => ({
       text: t("steps.cancel.text"),
       action: (
-        <Button busy={s.cancelling.state === "running"} busyLabel={t("steps.cancel.busy")} onClick={s.actions.tryCancel}>
+        <Button busy={s.cancelling.state === "running"} busyLabel={t("steps.cancel.busy")} onClick={s.actions.tryCancel} {...hold}>
           {t("steps.cancel.cta")}
         </Button>
       ),
@@ -345,6 +323,7 @@ export function TryPage() {
         text: t(over ? "steps.guardian.done" : g && !missed ? "steps.guardian.waiting" : "steps.guardian.text"),
         region: (
           <>
+            {guardianPanel}
             {g && !missed && (
               <BankStatus
                 label={t("steps.guardian.title")}
@@ -356,19 +335,26 @@ export function TryPage() {
                     done: over,
                     tx: g.unparkTx,
                   },
-                  { text: t(over ? "steps.guardian.lineRefused" : "steps.guardian.lineAsking"), done: over },
+                  // Its answer is the notice under this list.
+                  ...(over ? [] : [{ text: t("steps.guardian.lineAsking"), done: false }]),
                 ]}
                 running={!over}
               />
             )}
-            {guardianPanel}
           </>
         ),
         action:
           over || failedToStart ? (
-            <Button kind={over ? "primary" : "outline"} onClick={s.actions.toBankStep}>
-              {t("steps.guardian.next")}
-            </Button>
+            <>
+              <Button kind={over ? "primary" : "outline"} onClick={s.actions.toBankStep}>
+                {t("steps.guardian.next")}
+              </Button>
+              {over && (
+                <Button kind="quiet" href="/pool#agent">
+                  {t("steps.guardian.more")}
+                </Button>
+              )}
+            </>
           ) : (
             (!g || missed) && (
               <Button busy={s.icing.state === "running"} busyLabel={t("steps.guardian.starting")} onClick={s.actions.putOnIce} disabled={waitLeft > 0} reason={t("steps.guardian.limited", { s: waitLeft })}>

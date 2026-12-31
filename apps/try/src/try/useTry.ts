@@ -214,6 +214,9 @@ export function useTry(memos: readonly string[]) {
         ...s,
         refusal: { label: refusal.label ?? refusal.errorName ?? "refused", name: refusal.errorName, code: refusal.code, message: refusal.message, at: Date.now() },
       }));
+      // The story moves on now. The failed transaction joins the refusal when testnet has it.
+      const tx = refusal.code ? await pd.sendRefused(demo.keys.payer, "release", id, refusal.code).catch(() => undefined) : undefined;
+      if (tx) update((s) => (s.refusal && s.cheque?.id === cheque.id ? { ...s, refusal: { ...s.refusal, tx } } : s));
       setCancelling({ state: "done" });
     } catch (e) {
       const err = toPostdatedError("cheque", e);
@@ -263,10 +266,11 @@ export function useTry(memos: readonly string[]) {
   const settled = !!session.settled;
   /**
    * Cheque `id` was settled without a press here: keep it with the transaction that did it. False while testnet's
-   * events don't show that transaction yet, unless `anyway`.
+   * events don't show that transaction yet, unless `anyway`. `pressed`: the visitor pressed Settle and someone else
+   * was a moment quicker, so step 6 is done and has nothing more to tell them.
    */
   const recordSettled = useCallback(
-    async (id: string, holder: SettleResult["holder"], anyway: boolean) => {
+    async (id: string, holder: SettleResult["holder"], anyway: boolean, pressed = false) => {
       const tx = await pd.settledBy(BigInt(id)).catch(() => undefined);
       if (!tx && !anyway) return false;
       update((s) => {
@@ -277,7 +281,7 @@ export function useTry(memos: readonly string[]) {
         const r: SessionReceipt = { kind: "settle", hash: tx?.hash ?? "", at: tx?.at ?? Date.now(), id, amount, who: holder, day: mine ? s.cheque!.days : c!.days, auto: true };
         return {
           ...s,
-          ...(mine ? { settled: { hash: r.hash, holder, amount }, selfSettled: "new" as const } : { team: s.team!.map((x) => (x.id === id ? { ...x, closed: { hash: r.hash, holder } } : x)) }),
+          ...(mine ? { settled: { hash: r.hash, holder, amount }, selfSettled: pressed ? ("seen" as const) : ("new" as const) } : { team: s.team!.map((x) => (x.id === id ? { ...x, closed: { hash: r.hash, holder } } : x)) }),
           receipts: [...(s.receipts ?? []), r],
         };
       });
@@ -295,7 +299,7 @@ export function useTry(memos: readonly string[]) {
       if (e.state === "done" && e.result) {
         const r = e.result;
         setSettling({ state: "done", hash: r.hash });
-        if (!r.hash) return void recordSettled(cheque.id, r.holder, true);
+        if (!r.hash) return void recordSettled(cheque.id, r.holder, true, true);
         update((s) => ({ ...s, settled: r, receipts: [...(s.receipts ?? []), { kind: "settle", hash: r.hash, at: Date.now(), id: cheque.id, amount: r.amount }] }));
         refresh();
       }
@@ -324,7 +328,7 @@ export function useTry(memos: readonly string[]) {
 
   // ---- the cheques the story doesn't follow: cash, settle, or try to break them ------------------
   const [side, setSide] = useState<SideRun | undefined>();
-  const sideBusy = side?.state === "running" && (side.what === "cash" || side.what === "settle");
+  const sideBusy = side?.state === "running";
   const cashSide = useCallback(
     async (c: BoardCheque) => {
       if (!demo) return;
@@ -383,7 +387,10 @@ export function useTry(memos: readonly string[]) {
     },
     [demo, beginStep, update, refresh, recordSettled],
   );
-  /** Ask the live contract for something it must refuse. Nothing is sent, so nothing can move. */
+  /**
+   * Ask the live contract for something it must refuse, then send it all the same: the answer shows at once, and the failed
+   * transaction joins it for anyone to open. Without one (testnet was slow), the refusal still stands without a link.
+   */
   const attempt = useCallback(
     async (c: BoardCheque, kind: AttemptKind) => {
       if (!demo) return;
@@ -392,15 +399,20 @@ export function useTry(memos: readonly string[]) {
       const id = BigInt(c.id);
       const { payer, receiver, saver } = demo.keys;
       try {
-        const no = await (kind === "takeback"
-          ? pd.releaseRefusal(payer, id)
-          : kind === "early" || kind === "twice"
-            ? pd.settleRefusal(payer, id)
-            : pd.cashRefusal(kind === "asSaver" ? saver : kind === "asReceiver" ? receiver : demo.keys[c.to], id));
+        const cashing = kind === "asSaver" ? saver : kind === "asReceiver" ? receiver : demo.keys[c.to];
+        const [who, call, ask] =
+          kind === "takeback"
+            ? ([payer, "release", pd.releaseRefusal(payer, id)] as const)
+            : kind === "early" || kind === "twice"
+              ? ([payer, "settle", pd.settleRefusal(payer, id)] as const)
+              : ([cashing, "cash_now", pd.cashRefusal(cashing, id)] as const);
+        const no = await ask;
         // Only settling early can turn legal between the press and the answer: its date came.
         if (!no) throw new PostdatedError("The contract would allow that now.", "contract");
         const made = { id: c.id, kind, label: no.label ?? "", name: no.errorName, code: no.code, message: no.message, at: Date.now() };
         update((s) => ({ ...s, attempts: [...(s.attempts ?? []).filter((a) => a.id !== c.id || a.kind !== kind), made] }));
+        const tx = no.code ? await pd.sendRefused(who, call, id, no.code).catch(() => undefined) : undefined;
+        if (tx) update((s) => ({ ...s, attempts: s.attempts?.map((a) => (a.at === made.at && a.id === c.id ? { ...a, tx } : a)) }));
         setSide(undefined);
       } catch (e) {
         const err = toPostdatedError("cheque", e);
@@ -761,7 +773,7 @@ export function useTry(memos: readonly string[]) {
     side,
     sideBusy,
     /** A payment the story is making now: the other cheques wait for it. */
-    storyBusy: cashRunning || settling.state === "running" || withdrawing.state === "running" || (!!session.bank?.pay && !session.bank.paid),
+    storyBusy: cashRunning || cancelling.state === "running" || settling.state === "running" || withdrawing.state === "running" || (!!session.bank?.pay && !session.bank.paid),
     dueDay,
     isDue,
     dayAt,
