@@ -14,6 +14,10 @@ Open the link in the browser that has your wallet, choose the limits and approve
 
 The link opens the live site. For a page running on your computer, set `POSTDATED_SITE`, such as `POSTDATED_SITE=http://localhost:5173`.
 
+### More than one agent
+
+Give each one a name: `pnpm --filter @postdated/mcp agent:connect --name research`. It gets its own key and allowance, and the command prints the line that adds it to Claude Code. The server reads the name from `POSTDATED_AGENT`.
+
 ### Without a wallet
 
 `agent:open` makes an owner key on your computer too, opens an allowance, and needs no browser. It asks how much the agent can use, and shows the most each limit can be. To skip the questions, name what you want: `--deposit 1000 --per-cheque 100 --per-day 250 --days 30`.
