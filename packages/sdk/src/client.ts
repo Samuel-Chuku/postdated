@@ -8,6 +8,7 @@ import {
   Contract,
   Keypair,
   Operation,
+  SorobanDataBuilder,
   TransactionBuilder,
   contract as sc,
   nativeToScVal,
@@ -426,6 +427,87 @@ export class Postdated {
     }
   }
 
+  /**
+   * Send a call the contract refuses, so the refusal is on chain for anyone to open: a failed transaction that
+   * moves nothing but its fee. Its footprint comes from reads of the same cheque, because a refused call simulates
+   * without one, and covers no token balance. Returns the hash once testnet has recorded the refusal with error
+   * `code`; undefined if it ended any other way.
+   */
+  async sendRefused(signer: Keypair, call: "release" | "settle" | "cash_now", id: bigint, code: number): Promise<string | undefined> {
+    const me = signer.publicKey();
+    const target = call === "cash_now" ? this.net.contracts.pool : this.net.contracts.cheque;
+    const u64 = nativeToScVal(id, { type: "u64" });
+    const who = new Address(me).toScVal();
+    const args = call === "settle" ? [u64] : call === "release" ? [u64, who] : [who, u64, nativeToScVal(0n, { type: "i128" })];
+    try {
+      const send = async () => {
+        const reads: sc.AssembledTransaction<unknown>[] = await withTimeout(
+          Promise.all(call === "cash_now" ? [this.pool(signer).quote({ id }), this.pool(signer).settle_due({ max: 5 })] : [this.cheque(signer).get({ id })]),
+          RPC_TIMEOUT_MS,
+          "refusal reads",
+        );
+        const only = new Map<string, xdr.LedgerKey>();
+        const write = new Map<string, xdr.LedgerKey>();
+        let fee = 0n;
+        const used = { cpu: 0, read: 0, write: 0 };
+        for (const r of reads) {
+          const sim = r.simulation;
+          if (!sim || !rpc.Api.isSimulationSuccess(sim)) throw new PostdatedError("The reads for this refusal failed.", "network");
+          const res = sim.transactionData.build().resources();
+          used.cpu += res.instructions();
+          used.read += res.diskReadBytes();
+          used.write += res.writeBytes();
+          fee += BigInt(sim.minResourceFee);
+          for (const k of sim.transactionData.getReadOnly()) only.set(k.toXDR("base64"), k);
+          for (const k of sim.transactionData.getReadWrite()) write.set(k.toXDR("base64"), k);
+        }
+        for (const k of write.keys()) only.delete(k);
+        const invoke = new xdr.InvokeContractArgs({ contractAddress: new Address(target).toScAddress(), functionName: call, args });
+        const auth = new xdr.SorobanAuthorizationEntry({
+          credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+          rootInvocation: new xdr.SorobanAuthorizedInvocation({ function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(invoke), subInvocations: [] }),
+        });
+        const data = new SorobanDataBuilder()
+          .setReadOnly([...only.values()])
+          .setReadWrite([...write.values()])
+          .setResources(used.cpu * 2 + 2_000_000, used.read * 2 + 2_000, used.write * 2 + 1_000)
+          .setResourceFee(fee * 3n + 500_000n)
+          .build();
+        const account = await withTimeout(this.server.getAccount(me), RPC_TIMEOUT_MS, "account read");
+        const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.net.passphrase })
+          .addOperation(Operation.invokeHostFunction({ func: xdr.HostFunction.hostFunctionTypeInvokeContract(invoke), auth: call === "settle" ? [] : [auth] }))
+          .setSorobanData(data)
+          .setTimeout(TX_TIMEOUT_S)
+          .build();
+        tx.sign(signer);
+        return withTimeout(this.server.sendTransaction(tx), RPC_TIMEOUT_MS, "send");
+      };
+      // A testnet node can be a few ledgers behind: it may not know this account's last transaction, or the account.
+      let sent: rpc.Api.SendTransactionResponse | undefined;
+      for (let n = 1; n <= MAX_TRIES && sent?.status !== "PENDING"; n++) {
+        if (n > 1) await sleep(2000);
+        sent = await send().catch((e) => {
+          if (n === MAX_TRIES) throw e;
+          return undefined;
+        });
+      }
+      if (sent?.status !== "PENDING") return undefined;
+      const deadline = Date.now() + TX_TIMEOUT_S * 1000;
+      while (Date.now() < deadline) {
+        await sleep(1000);
+        const got = await withTimeout(this.server.getTransaction(sent.hash), RPC_TIMEOUT_MS, "transaction read").catch(() => undefined);
+        if (!got || got.status === rpc.Api.GetTransactionStatus.NOT_FOUND) continue;
+        if (got.status !== rpc.Api.GetTransactionStatus.FAILED) return undefined;
+        // Only the refusal itself is worth showing: running out of a resource also ends as a failed transaction.
+        if (got.diagnosticEventsXdr?.length && !got.diagnosticEventsXdr.some((e) => refusedWith(e, code))) return undefined;
+        return sent.hash;
+      }
+      return undefined;
+    } catch (e) {
+      throw toPostdatedError(call === "cash_now" ? "pool" : "cheque", e);
+    }
+  }
+
   /** Settle a due cheque: pays the face amount to the current holder. Anyone can call it. */
   async settle(caller: Signer, id: bigint): Promise<Sent<void>> {
     return this.invoke("cheque", caller, () => this.cheque(caller).settle({ id }));
@@ -743,6 +825,10 @@ export class Postdated {
     }
   }
 }
+
+/** Whether a diagnostic event carries this contract error. */
+const refusedWith = (e: xdr.DiagnosticEvent, code: number) =>
+  e.event().body().v0().topics().some((v) => v.switch() === xdr.ScValType.scvError() && v.error().switch() === xdr.ScErrorType.sceContract() && v.error().contractCode() === code);
 
 /** An event's first topic, as the RPC filter wants it. */
 const topic = (name: string) => nativeToScVal(name, { type: "symbol" }).toXDR("base64");
