@@ -32,6 +32,12 @@ import { clearSession, loadSession, saveSession, type Session, type SessionRecei
 /** The story's cheque: Northwind owes Ada 2,000 USDC for December, due in 30 days. */
 export const CHEQUE_AMOUNT = usdc(2000);
 export const CHEQUE_DAYS = 30;
+/** The same 2,000 USDC paid as three cheques, to the two accounts here that can be paid. The story follows the first. */
+const TEAM = [
+  { to: "receiver", amount: usdc(1200), days: CHEQUE_DAYS },
+  { to: "receiver", amount: usdc(350), days: 60 },
+  { to: "saver", amount: usdc(450), days: 90 },
+] as const;
 
 /** Cash now comes right after the cheque is written: it is what sets Postdated apart, so it is the first thing a visitor does with it. */
 export const STEP_IDS = ["accounts", "write", "cash", "cancel", "clock", "settle", "saver", "guardian", "bank"] as const;
@@ -58,7 +64,8 @@ export interface SaverPosition {
   totalShares: bigint;
 }
 
-export function useTry(memo: string) {
+/** `memos`: one for each cheque of TEAM, and the first is also the memo of a cheque written alone. Keep the array stable. */
+export function useTry(memos: readonly string[]) {
   const [session, setSession] = useState<Session>(loadSession);
   const update = useCallback((fn: (s: Session) => Session) => {
     setSession((s) => {
@@ -149,26 +156,34 @@ export function useTry(memo: string) {
 
   // ---- 2. write ---------------------------------------------------------------------------
   const [writing, setWriting] = useState<Run>(cheque ? { state: "done", hash: cheque.hash } : idle);
+  /** Step 2's picker: Northwind pays Ada alone, or several people at once. */
+  const [many, setMany] = useState(false);
+  const plan = useMemo(() => (many ? TEAM.map((p, i) => ({ ...p, memo: memos[i]! })) : [{ to: "receiver" as const, amount: CHEQUE_AMOUNT, days: CHEQUE_DAYS, memo: memos[0]! }]), [many, memos]);
   const writeCheque = useCallback(async () => {
     if (!demo) return;
     beginStep();
     setWriting({ state: "running" });
     try {
-      const due = await pd.dueIn(CHEQUE_DAYS);
-      const r = await pd.write(demo.keys.payer, { to: demo.address("receiver"), amount: CHEQUE_AMOUNT, due, memo });
-      const id = r.value.toString();
+      const start = await pd.dueIn(0);
+      const payments = plan.map((p) => ({ to: demo.address(p.to), amount: p.amount, due: start + BigInt(p.days * daySeconds), memo: p.memo }));
+      const r = many ? await pd.writeAll(demo.keys.payer, payments) : await pd.write(demo.keys.payer, payments[0]!).then((one) => ({ hash: one.hash, value: [one.value] }));
+      const ids = r.value.map(String);
+      const [first] = plan;
+      const amount = plan.reduce((sum, p) => sum + p.amount, 0n).toString();
+      const at = Date.now();
       update((s) => ({
         ...s,
-        cheque: { id, amount: CHEQUE_AMOUNT.toString(), due: Number(due), days: CHEQUE_DAYS, memo, hash: r.hash, writtenAt: Date.now() },
-        receipts: [...(s.receipts ?? []), { kind: "write", hash: r.hash, at: Date.now(), id, amount: CHEQUE_AMOUNT.toString() }],
+        cheque: { id: ids[0]!, amount: first!.amount.toString(), due: Number(payments[0]!.due), days: first!.days, memo: first!.memo, hash: r.hash, writtenAt: at },
+        team: many ? plan.map((p, i) => ({ ...p, id: ids[i]!, amount: p.amount.toString() })) : undefined,
+        receipts: [...(s.receipts ?? []), many ? { kind: "team", hash: r.hash, at, count: ids.length, amount } : { kind: "write", hash: r.hash, at, id: ids[0], amount }],
       }));
       setWriting({ state: "done", hash: r.hash });
       refresh();
     } catch (e) {
-      const err = toPostdatedError("cheque", e);
+      const err = toPostdatedError(many ? "batch" : "cheque", e);
       setWriting({ state: "failed", error: err.message, errorName: err.errorName, network: err.kind === "network" });
     }
-  }, [demo, memo, update, refresh, beginStep]);
+  }, [demo, many, plan, daySeconds, update, refresh, beginStep]);
 
   // ---- 4. the payer's cancel, refused (whoever holds the cheque now, it isn't the payer) ------
   const [cancelling, setCancelling] = useState<Run>(session.refusal ? { state: "done" } : idle);
@@ -548,6 +563,7 @@ export function useTry(memo: string) {
     setSession({ progress: {} });
     setSetup(Object.fromEntries(SETUP_STEPS.map((s) => [s, idle])) as Record<SetupStep, Run>);
     setWriting(idle);
+    setMany(false);
     setCancelling(idle);
     setCashing(Object.fromEntries(CASH_STEPS.map((s) => [s, idle])) as Record<CashStep, Run>);
     setSettling(idle);
@@ -581,6 +597,8 @@ export function useTry(memo: string) {
     setupRunning,
     setupFailed,
     writing,
+    many,
+    plan,
     cancelling,
     cashing,
     cashed,
@@ -605,7 +623,7 @@ export function useTry(memo: string) {
     banking,
     formBlocked,
     formOpen,
-    actions: { openAccounts, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, putOnIce, makeActive, toBankStep, toBank, skipBank, startOver },
+    actions: { openAccounts, setMany, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, putOnIce, makeActive, toBankStep, toBank, skipBank, startOver },
   };
 }
 

@@ -41,6 +41,8 @@ export function storyRows(session: Session, t: T, fig: (u: bigint) => string, du
         return row(["saver"], "claimSaver", { amount });
       case "write":
         return row(["payer", "receiver"], "write", { id: r.id ?? "", amount, due: dueDay });
+      case "team":
+        return row(["payer", "receiver", "saver"], "team", { n: r.count ?? 0, amount });
       case "deposit":
         return row(["saver"], "deposit", { amount });
       case "cash":

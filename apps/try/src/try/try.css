@@ -20,6 +20,13 @@
 .pd-try__confirm { color: var(--pd-ink-2); }
 .pd-try__pin { display: none; }
 
+/* The cheques of a list payment, in step 2 and under the step once written. */
+.pd-try__teamhead { display: flex; flex-direction: column; gap: 2px; padding: 14px 20px; border-bottom: var(--pd-hair); }
+.pd-try__team .pd-try__teamrow { grid-template-columns: 44px minmax(0, 1fr) auto 100px; padding: 12px 20px; }
+.pd-try__team .pd-try__teamrow.is-plan { cursor: default; }
+.pd-try__team .pd-try__teamrow.is-plan:hover { background: none; }
+.pd-try__teamdue { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); white-space: nowrap; }
+
 /* The bar has no room for the clock and the language here: they sit under the title. */
 @media (max-width: 959px) {
   .pd-try__phone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pd-2); margin-top: var(--pd-1); }
@@ -29,6 +36,9 @@
   .pd-try__main { gap: var(--pd-6); padding-top: var(--pd-6); padding-bottom: 96px; }
   .pd-try__title { font-size: 28px; line-height: 34px; }
   .pd-try__step { padding: var(--pd-5) var(--pd-4); }
+  .pd-try__teamhead { padding: 12px 16px; }
+  .pd-try__team .pd-try__teamrow { grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 10px; padding: 12px 16px; }
+  .pd-try__team .pd-list__sub { display: block; }
   .pd-try__pin {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center;
     height: 72px; padding: 0 var(--pd-gutter); background: var(--pd-mist); border-top: var(--pd-hair);

@@ -52,6 +52,15 @@ export const de: Messages = {
       text: "Northwind schuldet Ada {amount} USDC für die Arbeit im Dezember, fällig in {days} Tagen. Mit dem Scheck wird das Geld sofort gesperrt.",
       cta: "Scheck ausstellen",
       busy: "Scheck wird ausgestellt…",
+      who: "Wen bezahlt Northwind?",
+      many: {
+        title: "Northwind stellt drei Schecks aus",
+        text: "Northwind bezahlt drei Rechnungen mit einer Unterschrift. Jeder Scheck hat seinen eigenen Betrag und sein eigenes Datum, und das ganze Geld wird sofort gesperrt. Die Geschichte folgt danach Adas erstem Scheck.",
+        memo2: "Zweite Rate",
+        memo3: "Buchhaltung",
+        written: "{n} Schecks in einer Transaktion ausgestellt",
+        after: "Öffnen Sie einen von Adas Schecks, um ihn früher einzulösen, oder warten Sie: Jeder Scheck zahlt an seinem Datum von selbst.",
+      },
     },
     cancel: {
       title: "Northwind versucht zu stornieren",
@@ -219,6 +228,7 @@ export const de: Messages = {
     claimPayer: { title: "Northwind hat Test-USDC genommen", text: "{amount} USDC aus dem Hahn." },
     claimSaver: { title: "Der Sparer hat Test-USDC genommen", text: "{amount} USDC aus dem Hahn." },
     write: { title: "Northwind hat Scheck {id} ausgestellt", text: "{amount} USDC sind bis Tag {due} für Ada gesperrt." },
+    team: { title: "Northwind hat {n} Schecks auf einmal ausgestellt", text: "{amount} USDC sind in einer Transaktion gesperrt, jeder Scheck mit eigenem Betrag und Datum." },
     deposit: { title: "Der Sparer hat den Pool aufgefüllt", text: "{amount} USDC in den Jetzt-einlösen-Pool." },
     cash: { title: "Ada hat Scheck {id} jetzt eingelöst", text: "Der Pool hat ihr {amount} USDC gezahlt und hält jetzt den Scheck." },
     cancel: { title: "Northwind hat versucht zu stornieren", text: "Abgelehnt: Nur der Inhaber kann einen Scheck zurückgeben." },

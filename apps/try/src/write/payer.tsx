@@ -6,6 +6,8 @@ import { payerReady, setUpDemo } from "../lib/demo-setup.ts";
 import { pd } from "../lib/net.ts";
 import { loadSession } from "../lib/session.ts";
 import { useWallet } from "../lib/wallet.ts";
+import "../ui/fields.css";
+import "./write.css";
 
 export type From = "wallet" | "demo";
 

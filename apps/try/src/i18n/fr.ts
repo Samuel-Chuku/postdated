@@ -52,6 +52,15 @@ export const fr: Messages = {
       text: "Northwind doit à Ada {amount} USDC pour le travail de décembre, payables dans {days} jours. Émettre le chèque bloque l'argent dès maintenant.",
       cta: "Émettre le chèque",
       busy: "Émission du chèque…",
+      who: "Qui Northwind paie-t-il ?",
+      many: {
+        title: "Northwind émet trois chèques",
+        text: "Northwind règle trois factures avec une seule signature. Chaque chèque a son montant et sa date, et tout l'argent est bloqué dès maintenant. L'histoire suit ensuite le premier chèque d'Ada.",
+        memo2: "Deuxième versement",
+        memo3: "Comptabilité",
+        written: "{n} chèques émis en une transaction",
+        after: "Ouvrez l'un de ceux d'Ada pour l'encaisser plus tôt, ou laissez-le : chaque chèque est payé de lui-même à sa date.",
+      },
     },
     cancel: {
       title: "Northwind tente d'annuler",
@@ -219,6 +228,7 @@ export const fr: Messages = {
     claimPayer: { title: "Northwind a pris des USDC de test", text: "{amount} USDC du robinet." },
     claimSaver: { title: "L'épargnant a pris des USDC de test", text: "{amount} USDC du robinet." },
     write: { title: "Northwind a émis le chèque {id}", text: "{amount} USDC sont bloqués pour Ada jusqu'au jour {due}." },
+    team: { title: "Northwind a émis {n} chèques d'un coup", text: "{amount} USDC sont bloqués en une transaction, chaque chèque avec son montant et sa date." },
     deposit: { title: "L'épargnant a alimenté le fonds", text: "{amount} USDC dans le fonds Encaisser maintenant." },
     cash: { title: "Ada a encaissé le chèque {id} maintenant", text: "Le fonds lui a payé {amount} USDC et détient désormais le chèque." },
     cancel: { title: "Northwind a tenté d'annuler", text: "Refusé : seul le porteur peut rendre un chèque." },

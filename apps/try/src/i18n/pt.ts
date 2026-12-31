@@ -52,6 +52,15 @@ export const pt: Messages = {
       text: "A Northwind deve a Ada {amount} USDC pelo trabalho de dezembro, com vencimento em {days} dias. Emitir o cheque bloqueia o dinheiro agora.",
       cta: "Emitir cheque",
       busy: "Emitindo cheque…",
+      who: "Quem a Northwind vai pagar?",
+      many: {
+        title: "A Northwind emite três cheques",
+        text: "A Northwind paga três contas com uma única assinatura. Cada cheque tem seu valor e sua data, e todo o dinheiro fica bloqueado agora. Depois a história segue o primeiro cheque da Ada.",
+        memo2: "Segunda parcela",
+        memo3: "Contabilidade",
+        written: "{n} cheques emitidos em uma transação",
+        after: "Abra um dos cheques da Ada para receber antes, ou deixe: cada cheque se paga sozinho na sua data.",
+      },
     },
     cancel: {
       title: "A Northwind tenta cancelar",
@@ -219,6 +228,7 @@ export const pt: Messages = {
     claimPayer: { title: "A Northwind pegou USDC de teste", text: "{amount} USDC da torneira." },
     claimSaver: { title: "O poupador pegou USDC de teste", text: "{amount} USDC da torneira." },
     write: { title: "A Northwind emitiu o cheque {id}", text: "{amount} USDC ficam bloqueados para Ada até o dia {due}." },
+    team: { title: "A Northwind emitiu {n} cheques de uma vez", text: "{amount} USDC ficam bloqueados em uma transação, cada cheque com seu valor e sua data." },
     deposit: { title: "O poupador abasteceu o fundo", text: "{amount} USDC no fundo do Receber agora." },
     cash: { title: "Ada recebeu o cheque {id} agora", text: "O fundo pagou {amount} USDC a ela e agora tem o cheque." },
     cancel: { title: "A Northwind tentou cancelar", text: "Recusado: só quem está com o cheque pode devolvê-lo." },

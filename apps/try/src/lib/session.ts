@@ -23,21 +23,34 @@ export interface Refusal {
   at: number;
 }
 
-export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "deposit" | "cash" | "settle" | "withdraw" | "ice" | "unpark" | "bank";
+export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "team" | "deposit" | "cash" | "settle" | "withdraw" | "ice" | "unpark" | "bank";
 
 export interface SessionReceipt {
   kind: ReceiptKind;
   hash: string;
   at: number;
-  /** write, cash and settle: the cheque number. write, deposit and cash: the amount in units. */
+  /** write, cash and settle: the cheque number. write, team, deposit and cash: the amount in units. */
   id?: string;
   amount?: string;
+  /** team: how many cheques the one transaction wrote. */
+  count?: number;
+}
+
+/** One of the cheques the story wrote together. */
+export interface TeamCheque {
+  id: string;
+  to: "receiver" | "saver";
+  amount: string;
+  days: number;
+  memo: string;
 }
 
 export interface Session {
   secrets?: DemoSecrets;
   progress: SetupProgress;
   cheque?: WrittenCheque;
+  /** Step 2 with several people: every cheque of that transaction. The story follows the first, `cheque`. */
+  team?: TeamCheque[];
   refusal?: Refusal;
   receipts?: SessionReceipt[];
   /** Cash now's two steps, kept so a retry resumes instead of repeating. */

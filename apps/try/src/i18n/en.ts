@@ -52,6 +52,15 @@ export const en = {
       text: "Northwind owes Ada {amount} USDC for December's work, due in {days} days. Writing the cheque locks the money now.",
       cta: "Write cheque",
       busy: "Writing cheque…",
+      who: "Who does Northwind pay?",
+      many: {
+        title: "Northwind writes three cheques",
+        text: "Northwind pays three bills with one signature. Each cheque has its own amount and date, and all the money is locked now. The story then follows Ada's first cheque.",
+        memo2: "Second instalment",
+        memo3: "Bookkeeping",
+        written: "{n} cheques written in one transaction",
+        after: "Open one of Ada's to cash it early, or leave it: each cheque pays by itself on its own date.",
+      },
     },
     cancel: {
       title: "Northwind tries to cancel",
@@ -219,6 +228,7 @@ export const en = {
     claimPayer: { title: "Northwind took test USDC", text: "{amount} USDC from the tap." },
     claimSaver: { title: "The saver took test USDC", text: "{amount} USDC from the tap." },
     write: { title: "Northwind wrote cheque {id}", text: "{amount} USDC is locked for Ada until day {due}." },
+    team: { title: "Northwind wrote {n} cheques at once", text: "{amount} USDC is locked in one transaction, each cheque with its own amount and date." },
     deposit: { title: "The saver funded the pool", text: "{amount} USDC into the Cash now pool." },
     cash: { title: "Ada cashed cheque {id} now", text: "The pool paid her {amount} USDC and now holds the cheque." },
     cancel: { title: "Northwind tried to cancel", text: "Refused: only the holder can return a cheque." },

@@ -1,6 +1,6 @@
 // /try (S2 focused flow): a judge with no wallet plays all three sides of one cheque on testnet, in about
 // three minutes. One column: the cheque, the current step's card, the accounts, the story so far.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SETUP_STEPS, CASH_STEPS, usdc, venueState } from "@postdated/sdk";
 import { AccountStrip } from "../ui/AccountStrip.tsx";
 import { BankStatus } from "../ui/BankStatus.tsx";
@@ -22,8 +22,10 @@ import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
 import { LANGS, useI18n, type Key } from "../i18n/index.tsx";
 import { net } from "../lib/net.ts";
-import { CHEQUE_AMOUNT, CHEQUE_DAYS, STEP_IDS, useTry, type Run, type StepId } from "./useTry.ts";
+import { STEP_IDS, useTry, type Run, type StepId } from "./useTry.ts";
 import { storyFilter, storyRows } from "./story.ts";
+import { TeamList } from "./TeamList.tsx";
+import { Choice } from "../write/payer.tsx";
 import "./try.css";
 
 /** An SDK message as a sentence: capital first, full stop last. */
@@ -37,8 +39,9 @@ const OUT = <span className="pd-out" aria-hidden="true">{" ↗\uFE0E"}</span>;
 export function TryPage() {
   const { t, lang, setLang, duration } = useI18n();
   const ui = useUiText();
-  const memo = t("cheque.defaultMemo");
-  const s = useTry(memo);
+  const memos = useMemo(() => [t("cheque.defaultMemo"), t("steps.write.many.memo2"), t("steps.write.many.memo3")], [t]);
+  const s = useTry(memos);
+  const draft = s.plan[0]!;
   const { session, current, day, dueDay } = s;
   const cheque = session.cheque;
   const fig = (units: bigint) => formatUsdc(units, ui.group, ui.decimal);
@@ -188,10 +191,22 @@ export function TryPage() {
       notices: failed(s.setupFailed, s.actions.openAccounts),
     }),
     write: () => ({
-      text: t("steps.write.text", { amount: fig(CHEQUE_AMOUNT), days: CHEQUE_DAYS }),
+      text: s.many ? t("steps.write.many.text") : t("steps.write.text", { amount: fig(draft.amount), days: draft.days }),
+      region: (
+        <>
+          <Choice
+            label={t("steps.write.who")}
+            options={[["one", t("team.one")], ["many", t("team.many")]]}
+            value={s.many ? "many" : "one"}
+            onChange={(v) => s.actions.setMany(v === "many")}
+            disabled={s.writing.state === "running"}
+          />
+          {s.many && <TeamList title={t("team.total", { n: s.plan.length, amount: fig(s.plan.reduce((sum, p) => sum + p.amount, 0n)) })} cheques={s.plan} names={names} />}
+        </>
+      ),
       action: (
-        <Button busy={s.writing.state === "running"} busyLabel={t("steps.write.busy")} onClick={s.actions.writeCheque}>
-          {t("steps.write.cta")}
+        <Button busy={s.writing.state === "running"} busyLabel={t(s.many ? "team.busy" : "steps.write.busy")} onClick={s.actions.writeCheque}>
+          {t(s.many ? "team.cta" : "steps.write.cta")}
         </Button>
       ),
       notices: (
@@ -514,8 +529,8 @@ export function TryPage() {
             payee={names.receiver}
             payer={names.payer}
             payerId={addresses.payer}
-            amount={cheque ? BigInt(cheque.amount) : CHEQUE_AMOUNT}
-            memo={cheque?.memo ?? memo}
+            amount={cheque ? BigInt(cheque.amount) : draft.amount}
+            memo={cheque?.memo ?? draft.memo}
             dueDay={dueDay}
             contractId={net.contracts.cheque}
             writeTx={cheque?.hash}
@@ -541,13 +556,17 @@ export function TryPage() {
         <section className="pd-try__step" aria-labelledby="pd-try-step">
           <p className="pd-try__eyebrow">{stepOf}</p>
           <h2 className="pd-try__steptitle" id="pd-try-step">
-            {t(`steps.${current}.title` as Key)}
+            {t(current === "write" && s.many ? "steps.write.many.title" : (`steps.${current}.title` as Key))}
           </h2>
           <p className="pd-try__text">{card.text}</p>
           {card.region && <div className="pd-try__region">{card.region}</div>}
           {card.notices}
           {card.action && <div className="pd-try__action">{card.action}</div>}
         </section>
+
+        {session.team && (
+          <TeamList title={t("steps.write.many.written", { n: session.team.length })} note={t("steps.write.many.after")} cheques={session.team.map((c) => ({ ...c, amount: BigInt(c.amount) }))} names={names} />
+        )}
 
         <AccountStrip
           label={t("strip.label")}
@@ -638,7 +657,7 @@ function PinnedAction({ id, s, t }: { id: StepId; s: ReturnType<typeof useTry>; 
     case "accounts":
       return b(s.setupRunning, "steps.accounts.busy", a.openAccounts, "steps.accounts.cta");
     case "write":
-      return b(s.writing.state === "running", "steps.write.busy", a.writeCheque, "steps.write.cta");
+      return b(s.writing.state === "running", s.many ? "team.busy" : "steps.write.busy", a.writeCheque, s.many ? "team.cta" : "steps.write.cta");
     case "cash":
       return s.cashFailed?.errorName === "TooCloseToDue" ? (
         <Button block onClick={a.skipCash}>

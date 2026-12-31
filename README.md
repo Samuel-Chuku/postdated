@@ -234,7 +234,7 @@ The product's promises, each enforced on chain:
 | Page | What it shows |
 |---|---|
 | [`/`](https://postdated-cyan.vercel.app/) | A live cheque from testnet and a quote you can play with |
-| [`/try`](https://postdated-cyan.vercel.app/try) | The guided story in nine steps |
+| [`/try`](https://postdated-cyan.vercel.app/try) | The guided story in nine steps, paying one person or several |
 | [`/cheques`](https://postdated-cyan.vercel.app/cheques) | Recent cheques. Each has a permanent page with its transactions and what its holder can do |
 | [`/pool`](https://postdated-cyan.vercel.app/pool) | The pool's cash, its cheques by due date, where spare cash sits, and a saver's deposit and withdraw |
 | [`/write`](https://postdated-cyan.vercel.app/write) | Write a cheque to Ada, or to any Stellar account that can hold USDC. Pick [Several people](https://postdated-cyan.vercel.app/write?pay=many) to pay up to 20 with one signature |
