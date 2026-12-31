@@ -98,6 +98,9 @@ export interface WithdrawResult {
 
 /** Pool sweeps tried before giving up; each settles up to 20 overdue cheques, oldest first. */
 const SETTLE_SWEEPS = 5;
+/** Reads after a sweep, this far apart: a testnet node can be a ledger behind the one that took the transaction. */
+const SETTLE_READS = 4;
+const SETTLE_READ_MS = 1_500;
 
 export class DemoAccounts {
   readonly keys: Record<Role, Keypair>;
@@ -238,9 +241,16 @@ export class DemoAccounts {
     }
     const h = await this.pd.held(id);
     const gain = h ? (h.face - h.cost).toString() : undefined;
+    let hash = "";
     for (let i = 0; i < SETTLE_SWEEPS; i++) {
       const r = await this.pd.settleDue(this.keys.payer, 20);
-      if ((await this.pd.getCheque(id)).status === Status.Settled) return { hash: r.hash, holder, amount, gain };
+      hash = r.hash || hash;
+      for (let n = 0; n < SETTLE_READS; n++) {
+        if (n) await new Promise((done) => setTimeout(done, SETTLE_READ_MS));
+        if ((await this.pd.getCheque(id)).status === Status.Settled) return { hash, holder, amount, gain };
+        // A full sweep may have stopped before this cheque: sweep again at once.
+        if (r.value === 20) break;
+      }
       if (r.value === 0) break;
     }
     throw new PostdatedError("The pool hasn't settled this cheque yet. Try again in a few seconds.", "network");
