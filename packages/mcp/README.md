@@ -10,7 +10,14 @@ pnpm --filter @postdated/mcp agent:open    # two testnet accounts and an allowan
 claude mcp add postdated -- node "$PWD/packages/mcp/dist/main.mjs"
 ```
 
-`agent:open` takes `--deposit 1000 --per-cheque 100 --per-day 250 --days 30`. `agent:close` stops the agent and returns what's left.
+`agent:open` asks how much the agent can use, and shows the most each limit can be. To skip the questions, name what you want: `--deposit 1000 --per-cheque 100 --per-day 250 --days 30`.
+
+| Command | What it does |
+|---|---|
+| `agent:limits` | Changes the limits. It asks, or changes only what you name, such as `--per-cheque 50` |
+| `agent:close` | Stops the agent and returns what's left |
+
+Limits are fixed on chain once an allowance is open, so `agent:limits` closes it and opens a new one with the same keys. The 24-hour count starts again, and your assistant needs a new session. The server gives the assistant no tool for any of this, and the agent's key can't do it: it takes the owner's.
 
 With no key it still runs, read-only: `pnpm --filter @postdated/mcp build`, then the `claude mcp add` line.
 

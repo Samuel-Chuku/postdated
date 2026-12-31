@@ -7,8 +7,9 @@
   "description": "MCP server: an AI agent checks, asks for, writes and cashes Postdated cheques on testnet",
   "scripts": {
     "build": "esbuild src/main.ts src/owner.ts --bundle --platform=node --format=esm --target=node22 --outdir=dist --out-extension:.js=.mjs --log-level=warning --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
-    "agent:open": "pnpm -s build && node dist/owner.mjs open",
-    "agent:close": "pnpm -s build && node dist/owner.mjs close",
+    "agent:open": "pnpm -s build && node --no-deprecation dist/owner.mjs open",
+    "agent:limits": "pnpm -s build && node --no-deprecation dist/owner.mjs limits",
+    "agent:close": "pnpm -s build && node --no-deprecation dist/owner.mjs close",
     "test": "tsc --noEmit && vitest run",
     "typecheck": "tsc --noEmit"
   },

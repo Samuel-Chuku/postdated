@@ -1,45 +1,92 @@
-// The owner's two commands, on testnet:
-//   pnpm --filter @postdated/mcp agent:open [--deposit 1000] [--per-cheque 100] [--per-day 250] [--days 30]
+// The owner's three commands, on testnet:
+//   pnpm --filter @postdated/mcp agent:open    [--deposit 1000] [--per-cheque 100] [--per-day 250] [--days 30]
+//   pnpm --filter @postdated/mcp agent:limits  the same options: only what you name changes
 //   pnpm --filter @postdated/mcp agent:close
-// open makes a key for the owner and one for the agent, funds the owner with test USDC, and opens the allowance.
-// Safe to run again: it carries on where it stopped.
+// With no options, open and limits ask. open makes a key for the owner and one for the agent, funds the owner with
+// test USDC, and opens the allowance. An allowance's limits are fixed on chain, so limits closes it and opens another.
+// Safe to run again: each carries on where it stopped.
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { Keypair, PostdatedError, formatUsdc, setUpWallet, txUrl, usdc } from "@postdated/sdk";
 import { AGENT_ENV, OWNER_ENV, SERVER, client, readEnv, writeEnv } from "./config.ts";
+import { DAY, askLimits, describe, fromOptions, load, same, save, type Limits, type Most, type Options } from "./limits.ts";
 
 const pd = client();
-const DAY = 86_400;
+const RUN = "pnpm --filter @postdated/mcp";
+const START = { deposit: usdc(1000), perCheque: usdc(100), perDay: usdc(250), days: 30 };
+
+const optionsFrom = (args: string[]): Options =>
+  parseArgs({ args, options: { deposit: { type: "string" }, "per-cheque": { type: "string" }, "per-day": { type: "string" }, days: { type: "string" } } }).values;
+
+const canAsk = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
+
+async function asked(start: Limits, most: Most, now: number): Promise<Limits> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  let done = false;
+  // Ctrl+C or Ctrl+D while a question waits.
+  rl.on("close", () => {
+    if (done) return;
+    console.log("\nStopped. Nothing was changed.");
+    process.exit(130);
+  });
+  console.log("Press Enter to keep the value in brackets.\n");
+  const limits = await askLimits((q) => rl.question(q), console.log, start, most, now);
+  done = true;
+  rl.close();
+  console.log("");
+  return limits;
+}
+
+/** The contract's limits, and no more than the owner has to put in. */
+async function most(funds: bigint): Promise<Most> {
+  const l = await pd.allowanceLimits();
+  const balance = BigInt(l.max_balance);
+  return { deposit: funds < balance ? funds : balance, perCheque: BigInt(l.max_per_cheque), perDay: BigInt(l.max_per_day), days: Number(l.max_days) };
+}
+
+/** What the owner has, or will have once the tap has paid its one grant. */
+async function ownerFunds(address: string): Promise<bigint> {
+  if (!(await pd.accountExists(address))) return pd.tapGrant();
+  const has = await pd.usdcBalance(address);
+  if (has > 0n) return has;
+  if (await pd.hasClaimed(address)) throw new Error(`the owner's account has no test USDC left. Send it some: ${address}`);
+  return pd.tapGrant();
+}
+
+const openWith = (owner: Keypair, agent: Keypair, l: Limits) =>
+  pd.openAllowance(owner, { agent: agent.publicKey(), perCheque: l.perCheque, perDay: l.perDay, expires: l.expires, amount: l.deposit });
 
 async function open(args: string[]) {
-  const { values } = parseArgs({
-    args,
-    options: { deposit: { type: "string", default: "1000" }, "per-cheque": { type: "string", default: "100" }, "per-day": { type: "string", default: "250" }, days: { type: "string", default: "30" } },
-  });
-  const [amount, perCheque, perDay, days] = [usdc(values.deposit), usdc(values["per-cheque"]), usdc(values["per-day"]), Number(values.days)];
-  if (!(days > 0)) throw new Error("--days must be more than zero");
-
+  const options = optionsFrom(args);
   const known = readEnv(AGENT_ENV);
-  if (known.POSTDATED_ALLOWANCE_ID) return console.log(`Your agent already has allowance ${known.POSTDATED_ALLOWANCE_ID}. Close it first with: pnpm --filter @postdated/mcp agent:close`);
+  if (known.POSTDATED_ALLOWANCE_ID)
+    return console.log(`Your agent already has allowance ${known.POSTDATED_ALLOWANCE_ID}. Change its limits with: ${RUN} agent:limits\nOr stop it with: ${RUN} agent:close`);
+
   const ownerSecret = readEnv(OWNER_ENV).POSTDATED_OWNER_SECRET || Keypair.random().secret();
   const agentSecret = known.POSTDATED_AGENT_SECRET || Keypair.random().secret();
+  const [owner, agent] = [Keypair.fromSecret(ownerSecret), Keypair.fromSecret(agentSecret)];
+  const [now, max] = await Promise.all([pd.chainTime(), ownerFunds(owner.publicKey()).then(most)]);
+  const start: Limits = { ...START, expires: BigInt(now + START.days * DAY) };
+  const limits = Object.keys(options).length || !canAsk() ? fromOptions(options, start, max, now) : await asked(start, max, now);
+
   // Saved before any money moves, so a failure halfway never loses a key.
   writeEnv(OWNER_ENV, { POSTDATED_OWNER_SECRET: ownerSecret });
   writeEnv(AGENT_ENV, { POSTDATED_AGENT_SECRET: agentSecret, POSTDATED_ALLOWANCE_ID: "" });
-  const [owner, agent] = [Keypair.fromSecret(ownerSecret), Keypair.fromSecret(agentSecret)];
-
   console.log("Setting up two testnet accounts, the owner's and the agent's. About 30 seconds.");
   await Promise.all([setUpWallet(pd, owner, () => undefined), openAgent(agent)]);
-  const r = await pd.openAllowance(owner, { agent: agent.publicKey(), perCheque, perDay, expires: BigInt((await pd.chainTime()) + Math.floor(days * DAY)), amount });
+  const r = await openWith(owner, agent, limits);
   writeEnv(AGENT_ENV, { POSTDATED_AGENT_SECRET: agentSecret, POSTDATED_ALLOWANCE_ID: String(r.value) });
 
   console.log(`
-Allowance ${r.value} is open: ${formatUsdc(amount)} test USDC, at most ${formatUsdc(perCheque)} a cheque and ${formatUsdc(perDay)} in any 24 hours, for ${days} days.
+Allowance ${r.value} is open: ${describe(limits, now)}.
   owner  ${owner.publicKey()}
   agent  ${agent.publicKey()}
   tx     ${txUrl(pd.net, r.hash)}
 
 Add it to Claude Code:
   claude mcp add postdated -- node ${SERVER}
+
+Change the limits any time with: ${RUN} agent:limits
 
 The keys are in packages/mcp/agent.env and packages/mcp/owner.env, which git ignores. An assistant that can read
 your files can read both, so this layout is for testnet.`);
@@ -51,27 +98,86 @@ async function openAgent(agent: Keypair) {
   if (!(await pd.canReceiveUsdc(agent.publicKey()))) await pd.trustUsdc(agent);
 }
 
+/** Closes it and says what came back, or undefined when it was closed before. */
+async function closed(owner: Keypair, id: string) {
+  try {
+    return await pd.closeAllowance(owner, BigInt(id));
+  } catch (e) {
+    // A close that landed but wasn't confirmed in time.
+    if (e instanceof PostdatedError && e.errorName === "Closed") return undefined;
+    throw e;
+  }
+}
+
+async function limits(args: string[]) {
+  const options = optionsFrom(args);
+  const { POSTDATED_AGENT_SECRET: agentSecret, POSTDATED_ALLOWANCE_ID: id } = readEnv(AGENT_ENV);
+  const { POSTDATED_OWNER_SECRET: ownerSecret, POSTDATED_NEXT_LIMITS: saved } = readEnv(OWNER_ENV);
+  if (!id || !agentSecret || !ownerSecret) return console.log(`There's no open allowance here. Open one with: ${RUN} agent:open`);
+  const [owner, agent] = [Keypair.fromSecret(ownerSecret), Keypair.fromSecret(agentSecret)];
+
+  const [now, old, spare] = await Promise.all([pd.chainTime(), pd.getAllowance(BigInt(id)), pd.usdcBalance(owner.publicKey())]);
+  const left = BigInt(old.balance);
+  // An earlier run closed the old allowance and stopped before the new one opened.
+  const halfway = old.closed ? load(saved) : undefined;
+  if (old.closed && !halfway) {
+    writeEnv(AGENT_ENV, { POSTDATED_AGENT_SECRET: agentSecret, POSTDATED_ALLOWANCE_ID: "" });
+    return console.log(`Allowance ${id} is closed. Open a new one with: ${RUN} agent:open`);
+  }
+  const start: Limits = halfway ?? { deposit: left, perCheque: BigInt(old.per_cheque), perDay: BigInt(old.per_day), expires: BigInt(old.expires) };
+  const max = await most(spare + left);
+  const given = Object.keys(options).length > 0;
+  if (!given && !halfway && !canAsk()) throw new Error("say what to change, such as --per-cheque 50");
+  if (!halfway) console.log(`Allowance ${id} now: ${describe(start, now)}.`);
+  const next = given || halfway ? fromOptions(options, start, max, now) : await asked(start, max, now);
+  if (!halfway && same(start, next)) return console.log("Those are its limits already. Nothing was changed.");
+
+  // Saved first, so a run that stops after closing can carry on with the same limits.
+  const remember = () => writeEnv(OWNER_ENV, { POSTDATED_OWNER_SECRET: ownerSecret, POSTDATED_NEXT_LIMITS: save(next) });
+  remember();
+  // Closed before the new one opens, so the agent never holds two allowances at once.
+  if (!old.closed) {
+    const back = await closed(owner, id);
+    // The agent may have written a cheque since the balance was read.
+    if (back && next.deposit === left && back.value !== left && back.value > 0n) {
+      next.deposit = back.value;
+      remember();
+    }
+  }
+  let opened;
+  try {
+    // Testnet's nodes can trail each other, so the money that came back may take a moment to show.
+    for (let n = 0; n < 10 && (await pd.usdcBalance(owner.publicKey())) < next.deposit; n++) await new Promise((r) => setTimeout(r, 2_000));
+    opened = await openWith(owner, agent, next);
+  } catch (e) {
+    const why = e instanceof Error ? e.message.split("\n")[0] : "testnet didn't answer";
+    throw new Error(`allowance ${id} is closed and its money is back with the owner, but the new one didn't open: ${why}. Carry on with: ${RUN} agent:limits`);
+  }
+  writeEnv(AGENT_ENV, { POSTDATED_AGENT_SECRET: agentSecret, POSTDATED_ALLOWANCE_ID: String(opened.value) });
+  writeEnv(OWNER_ENV, { POSTDATED_OWNER_SECRET: ownerSecret });
+  console.log(`Allowance ${opened.value} replaces ${id}: ${describe(next, now)}.
+  tx  ${txUrl(pd.net, opened.hash)}
+
+The 24-hour count starts again. Cheques already written stay written.
+Restart your assistant's session so its tools use the new allowance.`);
+}
+
 async function close() {
   const { POSTDATED_AGENT_SECRET: agent = "", POSTDATED_ALLOWANCE_ID: id } = readEnv(AGENT_ENV);
   const secret = readEnv(OWNER_ENV).POSTDATED_OWNER_SECRET;
   if (!id || !secret) return console.log("There's no open allowance here.");
-  let done = "It was already closed.";
-  try {
-    const r = await pd.closeAllowance(Keypair.fromSecret(secret), BigInt(id));
-    done = `${formatUsdc(r.value)} USDC went back to the owner: ${txUrl(pd.net, r.hash)}`;
-  } catch (e) {
-    // A close that landed but wasn't confirmed in time.
-    if (!(e instanceof PostdatedError && e.errorName === "Closed")) throw e;
-  }
+  const r = await closed(Keypair.fromSecret(secret), id);
   writeEnv(AGENT_ENV, { POSTDATED_AGENT_SECRET: agent, POSTDATED_ALLOWANCE_ID: "" });
-  console.log(`Allowance ${id} is closed. ${done}`);
+  writeEnv(OWNER_ENV, { POSTDATED_OWNER_SECRET: secret });
+  console.log(`Allowance ${id} is closed. ${r ? `${formatUsdc(r.value)} USDC went back to the owner: ${txUrl(pd.net, r.hash)}` : "It was already closed."}`);
 }
 
 const [command, ...args] = process.argv.slice(2);
 try {
   if (command === "open") await open(args);
+  else if (command === "limits") await limits(args);
   else if (command === "close") await close();
-  else throw new Error("say open or close");
+  else throw new Error("say open, limits or close");
 } catch (e) {
   console.error(e instanceof Error ? e.message.split("\n")[0] : "failed");
   process.exit(1);
