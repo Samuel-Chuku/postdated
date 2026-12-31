@@ -58,16 +58,26 @@ export function usePayer(first?: From) {
 
 export type Payer = ReturnType<typeof usePayer>;
 
-/** A labelled choice between a few options, as segments. */
-export function Choice<T extends string>({ label, options, value, onChange, disabled, children }: { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void; disabled?: boolean; children?: ReactNode }) {
+/** A labelled choice between a few options, as segments; with `cards`, as larger cards with a picture and a line each. */
+export function Choice<T extends string>({ label, options, value, onChange, disabled, cards, children }: { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void; disabled?: boolean; cards?: Record<T, { icon: ReactNode; hint: string }>; children?: ReactNode }) {
   return (
     <fieldset className="pd-write__payee" disabled={disabled}>
       <legend className="pd-input__label">{label}</legend>
       {options.length > 1 && (
-        <div className="pd-days" role="radiogroup" aria-label={label}>
+        <div className={cards ? "pd-pick" : "pd-days"} role="radiogroup" aria-label={label}>
           {options.map(([k, text]) => (
-            <button key={k} type="button" role="radio" aria-checked={value === k} className={`pd-days__seg${value === k ? " is-on" : ""}`} onClick={() => onChange(k)}>
-              {text}
+            <button key={k} type="button" role="radio" aria-checked={value === k} aria-label={cards && text} className={`${cards ? "pd-pick__card" : "pd-days__seg"}${value === k ? " is-on" : ""}`} onClick={() => onChange(k)}>
+              {cards ? (
+                <>
+                  <span className="pd-pick__icon">{cards[k].icon}</span>
+                  <span className="pd-pick__words">
+                    <span className="pd-pick__name">{text}</span>
+                    <span className="pd-pick__hint">{cards[k].hint}</span>
+                  </span>
+                </>
+              ) : (
+                text
+              )}
             </button>
           ))}
         </div>

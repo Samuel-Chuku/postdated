@@ -30,3 +30,16 @@
 .pd-days__seg.is-on { background: var(--pd-field); border-color: var(--pd-field); color: var(--pd-on-field); }
 .pd-days__seg:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
 .pd-days__seg:disabled { cursor: default; opacity: 0.6; }
+
+/* The same choice as cards, where it is the step's main decision: a picture, the name and what it does. */
+.pd-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--pd-3); }
+.pd-pick__card { display: flex; align-items: center; gap: var(--pd-4); min-height: 84px; padding: var(--pd-4); border-radius: 12px; border: 1px solid var(--pd-rule-strong); background: transparent; cursor: pointer; text-align: left; font: inherit; color: var(--pd-ink); }
+.pd-pick__card:hover { background: var(--pd-mist); }
+.pd-pick__card.is-on { border-color: var(--pd-accent-text); box-shadow: inset 0 0 0 1px var(--pd-accent-text); background: var(--pd-mist); }
+.pd-pick__card:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
+.pd-pick__card:disabled { cursor: default; opacity: 0.6; }
+.pd-pick__icon { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--pd-mist-2); color: var(--pd-ink-2); }
+.pd-pick__card.is-on .pd-pick__icon { background: var(--pd-field); color: var(--pd-on-field); }
+.pd-pick__words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pd-pick__name { font-size: 17px; line-height: 24px; font-weight: 600; }
+.pd-pick__hint { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
