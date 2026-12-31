@@ -17,6 +17,12 @@ export interface Pricing {
   savers: bigint;
 }
 
+/** The same price, for a cheque due in `seconds`: it rises to the face value as the date comes. */
+export function priceAt(face: bigint, seconds: number, rateBps: number, daySeconds: number): bigint {
+  const year = 365n * BigInt(daySeconds) * BPS;
+  return (face * year) / (year + BigInt(rateBps) * BigInt(Math.max(0, Math.ceil(seconds))));
+}
+
 export function priceFor(face: bigint, days: number, rateBps: number, feeBps: number): Pricing {
   if (face < 0n || days < 0 || !Number.isInteger(days)) throw new RangeError("face and days must be non-negative, days whole");
   const year = 365n;

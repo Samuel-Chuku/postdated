@@ -98,7 +98,7 @@ export function useTeam(payer: Payer) {
       if (byWallet) walletMoved();
       else {
         const s = loadSession();
-        saveSession({ ...s, receipts: [...(s.receipts ?? []), ...ids.map((id, i) => ({ kind: "write" as const, hash: r.hash, at: Date.now(), id, amount: sent[i]!.units!.toString() }))] });
+        saveSession({ ...s, receipts: [...(s.receipts ?? []), { kind: "team", hash: r.hash, at: Date.now(), count: ids.length, amount: teamTotal(sent).toString() }] });
       }
       setPhase({ at: "done", ids, hash: r.hash, rows: sent });
       payer.refresh();

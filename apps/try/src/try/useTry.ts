@@ -16,6 +16,7 @@ import {
   type Quote,
   type Role,
   type SettleEvent,
+  type SettleResult,
   type SetupEvent,
   type SetupStep,
   type WithdrawEvent,
@@ -27,11 +28,18 @@ import { changeVenue, restoreAt as readRestoreAt } from "../lib/services.ts";
 import { useVenue } from "../lib/useVenue.ts";
 import { withSetupStep } from "../lib/demo-setup.ts";
 import { net, pd } from "../lib/net.ts";
-import { clearSession, loadSession, saveSession, type Session, type SessionReceipt } from "../lib/session.ts";
+import { clearSession, loadSession, saveSession, type AttemptKind, type Session, type SessionReceipt } from "../lib/session.ts";
+import { boardOf, type BoardCheque } from "./board.ts";
 
 /** The story's cheque: Northwind owes Ada 2,000 USDC for December, due in 30 days. */
 export const CHEQUE_AMOUNT = usdc(2000);
 export const CHEQUE_DAYS = 30;
+/** The same 2,000 USDC paid as three cheques, to the two accounts here that can be paid. The story follows the first. */
+const TEAM = [
+  { to: "receiver", amount: usdc(1200), days: CHEQUE_DAYS },
+  { to: "receiver", amount: usdc(350), days: 60 },
+  { to: "saver", amount: usdc(450), days: 90 },
+] as const;
 
 /** Cash now comes right after the cheque is written: it is what sets Postdated apart, so it is the first thing a visitor does with it. */
 export const STEP_IDS = ["accounts", "write", "cash", "cancel", "clock", "settle", "saver", "guardian", "bank"] as const;
@@ -51,6 +59,14 @@ const idle: Run = { state: "idle" };
 /** Settle tries again this often while the chain's clock catches up with the page's estimate. */
 const NOT_DUE_RETRY_MS = 2500;
 const NOT_DUE_TRIES = 6;
+/** Reads of a settled cheque's transaction before it is shown without one. */
+const TX_TRIES = 4;
+
+/** What is happening to one of the cheques the story doesn't follow. */
+export interface SideRun extends Run {
+  id: string;
+  what: "cash" | "settle" | AttemptKind;
+}
 
 export interface SaverPosition {
   shares: bigint;
@@ -58,7 +74,8 @@ export interface SaverPosition {
   totalShares: bigint;
 }
 
-export function useTry(memo: string) {
+/** `memos`: one for each cheque of TEAM, and the first is also the memo of a cheque written alone. Keep the array stable. */
+export function useTry(memos: readonly string[]) {
   const [session, setSession] = useState<Session>(loadSession);
   const update = useCallback((fn: (s: Session) => Session) => {
     setSession((s) => {
@@ -79,6 +96,10 @@ export function useTry(memo: string) {
   const day = start !== undefined ? Math.max(0, Math.min(cheque!.days, Math.floor((now - start) / daySeconds))) : undefined;
   const dueDay = cheque?.days ?? CHEQUE_DAYS;
   const isDue = cheque ? now >= cheque.due : false;
+  /** Every cheque of a list payment, with where it is now. */
+  const board = boardOf(session, now, daySeconds);
+  /** With several cheques the clock runs on to the last one's date. */
+  const clockDay = board.length ? Math.max(...board.map((c) => c.day)) : day;
   /** The demo day of a moment on this tab's wall clock, for the Ledger. */
   const dayAt = useCallback(
     (atMs: number) => (cheque ? Math.max(0, Math.min(cheque.days, Math.floor((atMs - cheque.writtenAt) / 1000 / daySeconds))) : undefined),
@@ -149,26 +170,34 @@ export function useTry(memo: string) {
 
   // ---- 2. write ---------------------------------------------------------------------------
   const [writing, setWriting] = useState<Run>(cheque ? { state: "done", hash: cheque.hash } : idle);
+  /** Step 2's picker: Northwind pays Ada alone, or several people at once. */
+  const [many, setMany] = useState(false);
+  const plan = useMemo(() => (many ? TEAM.map((p, i) => ({ ...p, memo: memos[i]! })) : [{ to: "receiver" as const, amount: CHEQUE_AMOUNT, days: CHEQUE_DAYS, memo: memos[0]! }]), [many, memos]);
   const writeCheque = useCallback(async () => {
     if (!demo) return;
     beginStep();
     setWriting({ state: "running" });
     try {
-      const due = await pd.dueIn(CHEQUE_DAYS);
-      const r = await pd.write(demo.keys.payer, { to: demo.address("receiver"), amount: CHEQUE_AMOUNT, due, memo });
-      const id = r.value.toString();
+      const start = await pd.dueIn(0);
+      const payments = plan.map((p) => ({ to: demo.address(p.to), amount: p.amount, due: start + BigInt(p.days * daySeconds), memo: p.memo }));
+      const r = many ? await pd.writeAll(demo.keys.payer, payments) : await pd.write(demo.keys.payer, payments[0]!).then((one) => ({ hash: one.hash, value: [one.value] }));
+      const ids = r.value.map(String);
+      const [first] = plan;
+      const amount = plan.reduce((sum, p) => sum + p.amount, 0n).toString();
+      const at = Date.now();
       update((s) => ({
         ...s,
-        cheque: { id, amount: CHEQUE_AMOUNT.toString(), due: Number(due), days: CHEQUE_DAYS, memo, hash: r.hash, writtenAt: Date.now() },
-        receipts: [...(s.receipts ?? []), { kind: "write", hash: r.hash, at: Date.now(), id, amount: CHEQUE_AMOUNT.toString() }],
+        cheque: { id: ids[0]!, amount: first!.amount.toString(), due: Number(payments[0]!.due), days: first!.days, memo: first!.memo, hash: r.hash, writtenAt: at },
+        team: many ? plan.map((p, i) => ({ ...p, id: ids[i]!, amount: p.amount.toString() })) : undefined,
+        receipts: [...(s.receipts ?? []), many ? { kind: "team", hash: r.hash, at, count: ids.length, amount } : { kind: "write", hash: r.hash, at, id: ids[0], amount }],
       }));
       setWriting({ state: "done", hash: r.hash });
       refresh();
     } catch (e) {
-      const err = toPostdatedError("cheque", e);
+      const err = toPostdatedError(many ? "batch" : "cheque", e);
       setWriting({ state: "failed", error: err.message, errorName: err.errorName, network: err.kind === "network" });
     }
-  }, [demo, memo, update, refresh, beginStep]);
+  }, [demo, many, plan, daySeconds, update, refresh, beginStep]);
 
   // ---- 4. the payer's cancel, refused (whoever holds the cheque now, it isn't the payer) ------
   const [cancelling, setCancelling] = useState<Run>(session.refusal ? { state: "done" } : idle);
@@ -178,14 +207,16 @@ export function useTry(memo: string) {
     setCancelling({ state: "running" });
     try {
       const id = BigInt(cheque.id);
+      // A visitor who took their time finds it due (PastDue) or already paid (NotOpen): refused all the same.
       const refusal = await pd.releaseRefusal(demo.keys.payer, id);
       if (!refusal) throw new PostdatedError("The contract would have let the payer cancel.", "contract", "cheque");
-      const c = await pd.getCheque(id);
-      if (c.status !== Status.Open) throw new PostdatedError("The cheque is no longer open.", "contract", "cheque");
       update((s) => ({
         ...s,
-        refusal: { label: refusal.label ?? refusal.errorName ?? "refused", name: refusal.errorName, message: refusal.message, at: Date.now() },
+        refusal: { label: refusal.label ?? refusal.errorName ?? "refused", name: refusal.errorName, code: refusal.code, message: refusal.message, at: Date.now() },
       }));
+      // The story moves on now. The failed transaction joins the refusal when testnet has it.
+      const tx = refusal.code ? await pd.sendRefused(demo.keys.payer, "release", id, refusal.code).catch(() => undefined) : undefined;
+      if (tx) update((s) => (s.refusal && s.cheque?.id === cheque.id ? { ...s, refusal: { ...s.refusal, tx } } : s));
       setCancelling({ state: "done" });
     } catch (e) {
       const err = toPostdatedError("cheque", e);
@@ -233,6 +264,32 @@ export function useTry(memo: string) {
 
   // ---- 6. settle ----------------------------------------------------------------------------
   const settled = !!session.settled;
+  /**
+   * Cheque `id` was settled without a press here: keep it with the transaction that did it. False while testnet's
+   * events don't show that transaction yet, unless `anyway`. `pressed`: the visitor pressed Settle and someone else
+   * was a moment quicker, so step 6 is done and has nothing more to tell them.
+   */
+  const recordSettled = useCallback(
+    async (id: string, holder: SettleResult["holder"], anyway: boolean, pressed = false) => {
+      const tx = await pd.settledBy(BigInt(id)).catch(() => undefined);
+      if (!tx && !anyway) return false;
+      update((s) => {
+        const mine = s.cheque?.id === id;
+        const c = s.team?.find((x) => x.id === id);
+        if (mine ? s.settled : !c || c.closed) return s;
+        const amount = mine ? s.cheque!.amount : c!.amount;
+        const r: SessionReceipt = { kind: "settle", hash: tx?.hash ?? "", at: tx?.at ?? Date.now(), id, amount, who: holder, day: mine ? s.cheque!.days : c!.days, auto: true };
+        return {
+          ...s,
+          ...(mine ? { settled: { hash: r.hash, holder, amount }, selfSettled: pressed ? ("seen" as const) : ("new" as const) } : { team: s.team!.map((x) => (x.id === id ? { ...x, closed: { hash: r.hash, holder } } : x)) }),
+          receipts: [...(s.receipts ?? []), r],
+        };
+      });
+      refresh();
+      return true;
+    },
+    [update, refresh],
+  );
   const [settling, setSettling] = useState<Run>(session.settled ? { state: "done", hash: session.settled.hash } : idle);
   const settle = useCallback(async () => {
     if (!demo || !cheque) return;
@@ -241,12 +298,9 @@ export function useTry(memo: string) {
     const onEvent = (e: SettleEvent) => {
       if (e.state === "done" && e.result) {
         const r = e.result;
-        update((s) => ({
-          ...s,
-          settled: r,
-          receipts: r.hash ? [...(s.receipts ?? []), { kind: "settle", hash: r.hash, at: Date.now(), id: cheque.id, amount: r.amount }] : s.receipts,
-        }));
         setSettling({ state: "done", hash: r.hash });
+        if (!r.hash) return void recordSettled(cheque.id, r.holder, true, true);
+        update((s) => ({ ...s, settled: r, receipts: [...(s.receipts ?? []), { kind: "settle", hash: r.hash, at: Date.now(), id: cheque.id, amount: r.amount }] }));
         refresh();
       }
     };
@@ -257,7 +311,8 @@ export function useTry(memo: string) {
         return;
       } catch (e) {
         const err = toPostdatedError("cheque", e);
-        if (err.errorName === "NotDue" && i < NOT_DUE_TRIES - 1) {
+        // NotOpen: someone else settled it in the same moment. The next try finds that out and says so.
+        if ((err.errorName === "NotDue" || err.errorName === "NotOpen") && i < NOT_DUE_TRIES - 1) {
           await new Promise((r) => setTimeout(r, NOT_DUE_RETRY_MS));
           continue;
         }
@@ -265,7 +320,149 @@ export function useTry(memo: string) {
         return;
       }
     }
-  }, [demo, cheque, update, refresh, beginStep]);
+  }, [demo, cheque, update, refresh, beginStep, recordSettled]);
+  const seenSettled = useCallback(() => {
+    beginStep();
+    update((s) => ({ ...s, selfSettled: "seen" }));
+  }, [beginStep, update]);
+
+  // ---- the cheques the story doesn't follow: cash, settle, or try to break them ------------------
+  const [side, setSide] = useState<SideRun | undefined>();
+  const sideBusy = side?.state === "running";
+  const cashSide = useCallback(
+    async (c: BoardCheque) => {
+      if (!demo) return;
+      beginStep();
+      const run = { id: c.id, what: "cash" as const };
+      setSide({ ...run, state: "running" });
+      const onEvent = (e: CashEvent) => {
+        if (e.state !== "done") return;
+        const landed = { hash: e.hash ?? "", amount: e.amount?.toString() };
+        update((s) => ({
+          ...s,
+          // The saver's deposit is the story's too: it is made once, whichever cheque is cashed first.
+          ...(e.step === "deposit" ? { cash: { ...s.cash, deposit: landed } } : { team: s.team?.map((x) => (x.id === c.id ? { ...x, cash: landed } : x)) }),
+          receipts: e.hash ? [...(s.receipts ?? []), { kind: e.step, hash: e.hash, at: Date.now(), id: c.id, amount: landed.amount, who: c.to }] : s.receipts,
+        }));
+        refresh();
+      };
+      try {
+        await demo.cashNow(BigInt(c.id), onEvent, { deposit: loadSession().cash?.deposit }, c.to);
+        setSide(undefined);
+      } catch (e) {
+        const err = toPostdatedError("pool", e);
+        setSide({ ...run, state: "failed", error: err.message, errorName: err.errorName, network: err.kind === "network" });
+      }
+    },
+    [demo, beginStep, update, refresh],
+  );
+  const settleSide = useCallback(
+    async (c: BoardCheque) => {
+      if (!demo) return;
+      beginStep();
+      const run = { id: c.id, what: "settle" as const };
+      setSide({ ...run, state: "running" });
+      for (let i = 0; ; i++) {
+        try {
+          const r = await demo.settle(BigInt(c.id), () => undefined);
+          if (!r.hash) await recordSettled(c.id, r.holder, true);
+          else {
+            update((s) => ({
+              ...s,
+              team: s.team?.map((x) => (x.id === c.id ? { ...x, closed: { hash: r.hash, holder: r.holder } } : x)),
+              receipts: [...(s.receipts ?? []), { kind: "settle", hash: r.hash, at: Date.now(), id: c.id, amount: r.amount, who: r.holder, day: c.days }],
+            }));
+            refresh();
+          }
+          return setSide(undefined);
+        } catch (e) {
+          const err = toPostdatedError("cheque", e);
+          if ((err.errorName === "NotDue" || err.errorName === "NotOpen") && i < NOT_DUE_TRIES - 1) {
+            await new Promise((r) => setTimeout(r, NOT_DUE_RETRY_MS));
+            continue;
+          }
+          return setSide({ ...run, state: "failed", error: err.message, errorName: err.errorName, network: err.kind === "network" });
+        }
+      }
+    },
+    [demo, beginStep, update, refresh, recordSettled],
+  );
+  /**
+   * Ask the live contract for something it must refuse, then send it all the same: the answer shows at once, and the failed
+   * transaction joins it for anyone to open. Without one (testnet was slow), the refusal still stands without a link.
+   */
+  const attempt = useCallback(
+    async (c: BoardCheque, kind: AttemptKind) => {
+      if (!demo) return;
+      const run = { id: c.id, what: kind };
+      setSide({ ...run, state: "running" });
+      const id = BigInt(c.id);
+      const { payer, receiver, saver } = demo.keys;
+      try {
+        const cashing = kind === "asSaver" ? saver : kind === "asReceiver" ? receiver : demo.keys[c.to];
+        const [who, call, ask] =
+          kind === "takeback"
+            ? ([payer, "release", pd.releaseRefusal(payer, id)] as const)
+            : kind === "early" || kind === "twice"
+              ? ([payer, "settle", pd.settleRefusal(payer, id)] as const)
+              : ([cashing, "cash_now", pd.cashRefusal(cashing, id)] as const);
+        const no = await ask;
+        // Only settling early can turn legal between the press and the answer: its date came.
+        if (!no) throw new PostdatedError("The contract would allow that now.", "contract");
+        const made = { id: c.id, kind, label: no.label ?? "", name: no.errorName, code: no.code, message: no.message, at: Date.now() };
+        update((s) => ({ ...s, attempts: [...(s.attempts ?? []).filter((a) => a.id !== c.id || a.kind !== kind), made] }));
+        const tx = no.code ? await pd.sendRefused(who, call, id, no.code).catch(() => undefined) : undefined;
+        if (tx) update((s) => ({ ...s, attempts: s.attempts?.map((a) => (a.at === made.at && a.id === c.id ? { ...a, tx } : a)) }));
+        setSide(undefined);
+      } catch (e) {
+        const err = toPostdatedError("cheque", e);
+        setSide({ ...run, state: "failed", error: err.message, errorName: err.errorName, network: err.kind === "network" });
+      }
+    },
+    [demo, update],
+  );
+
+  // Cheques are settled a minute after their date by themselves. Watch for that, so the page never waits on one that
+  // is already paid, and the story shows it with its transaction.
+  const unpaid = cheque ? [...(settled ? [] : [cheque.id]), ...board.filter((c) => !c.story && c.state !== "paid" && c.state !== "returned").map((c) => c.id)].join(" ") : "";
+  const anyDue = (!!cheque && !settled && isDue) || board.some((c) => c.state === "due");
+  const pressing = useRef(false);
+  pressing.current = settling.state === "running" || (side?.state === "running" && side.what === "settle");
+  const txTries = useRef<Record<string, number>>({});
+  useEffect(() => {
+    if (!unpaid) return;
+    let live = true;
+    let reading = false;
+    const ids = unpaid.split(" ");
+    const read = async () => {
+      if (reading || pressing.current) return;
+      reading = true;
+      try {
+        const cheques = await pd.getCheques(ids.map(BigInt));
+        for (const c of cheques) {
+          if (!live || pressing.current) return;
+          const id = c.id.toString();
+          if (c.status === Status.Settled) {
+            const tries = (txTries.current[id] = (txTries.current[id] ?? 0) + 1);
+            await recordSettled(id, c.holder === net.contracts.pool ? "pool" : c.holder === demo?.address("saver") ? "saver" : "receiver", tries >= TX_TRIES);
+          } else if (c.status === Status.Released) {
+            update((s) => ({ ...s, team: s.team?.map((x) => (x.id === id ? { ...x, closed: { hash: "", holder: "payer" as const } } : x)) }));
+          }
+        }
+      } catch {
+        /* the next read tries again */
+      } finally {
+        reading = false;
+      }
+    };
+    void read();
+    if (!anyDue) return () => void (live = false);
+    const timer = setInterval(read, daySeconds * 1000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [unpaid, anyDue, demo, daySeconds, recordSettled, update]);
 
   // ---- 7. the saver withdraws ------------------------------------------------------------------
   const withdrawn = !!session.withdrawn;
@@ -307,7 +504,7 @@ export function useTry(memo: string) {
           ? "cancel"
           : !settled && (!session.atClock || !isDue)
             ? "clock"
-            : !settled
+            : !settled || session.selfSettled === "new"
               ? "settle"
               : !withdrawn && deposited !== undefined
                 ? "saver"
@@ -548,12 +745,15 @@ export function useTry(memo: string) {
     setSession({ progress: {} });
     setSetup(Object.fromEntries(SETUP_STEPS.map((s) => [s, idle])) as Record<SetupStep, Run>);
     setWriting(idle);
+    setMany(false);
     setCancelling(idle);
     setCashing(Object.fromEntries(CASH_STEPS.map((s) => [s, idle])) as Record<CashStep, Run>);
     setSettling(idle);
     setWithdrawing(idle);
     setIcing(idle);
     setActivating(idle);
+    setSide(undefined);
+    txTries.current = {};
     setQuote(undefined);
     setPosition(undefined);
     setBalances({});
@@ -568,6 +768,12 @@ export function useTry(memo: string) {
     now,
     synced,
     day,
+    clockDay,
+    board,
+    side,
+    sideBusy,
+    /** A payment the story is making now: the other cheques wait for it. */
+    storyBusy: cashRunning || cancelling.state === "running" || settling.state === "running" || withdrawing.state === "running" || (!!session.bank?.pay && !session.bank.paid),
     dueDay,
     isDue,
     dayAt,
@@ -581,6 +787,8 @@ export function useTry(memo: string) {
     setupRunning,
     setupFailed,
     writing,
+    many,
+    plan,
     cancelling,
     cashing,
     cashed,
@@ -605,7 +813,7 @@ export function useTry(memo: string) {
     banking,
     formBlocked,
     formOpen,
-    actions: { openAccounts, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, withdraw, putOnIce, makeActive, toBankStep, toBank, skipBank, startOver },
+    actions: { openAccounts, setMany, writeCheque, tryCancel, cashNow, skipCash, runClock, settle, seenSettled, cashSide, settleSide, attempt, withdraw, putOnIce, makeActive, toBankStep, toBank, skipBank, startOver },
   };
 }
 

@@ -68,6 +68,8 @@ const REASONS: Record<string, string> = {
   "pool.TooCloseToDue": "The cheque is too close to its due date to cash early.",
   "pool.ChequeTooLarge": "The cheque is larger than the pool buys.",
   "pool.BelowMinOut": "The price moved below what you accepted. Get a fresh quote.",
+  "pool.NotHolder": "Only the cheque's holder can cash it.",
+  "pool.ChequeNotOpen": "This cheque is already settled or released.",
   "pool.InsufficientLiquidity": "The pool doesn't have enough cash for this right now.",
   "pool.VenueNotActive": "The Blend pool isn't active, so the pool refuses to put money into it.",
   "pool.Paused": "The pool is paused. Withdrawals still work.",

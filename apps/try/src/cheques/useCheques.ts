@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DemoAccounts, Status, type Cheque, type PoolState, type RecentCheque } from "@postdated/sdk";
 import { net, pd } from "../lib/net.ts";
 import { loadSession } from "../lib/session.ts";
+import { loadAsked, requestIn } from "../lib/asked.ts";
 import { useWallet } from "../lib/wallet.ts";
 
 const READ_DEADLINE_MS = 10_000;
@@ -26,8 +27,9 @@ export function useCheques(selectedId?: string) {
   const session = useMemo(() => loadSession(), []);
   const demo = useMemo(() => (session.secrets ? new DemoAccounts(pd, session.secrets) : undefined), [session.secrets]);
   const { wallet, rev } = useWallet();
-  const mineKey = [wallet?.address, demo?.address("payer"), demo?.address("receiver")].filter(Boolean).join(" ");
-  const [recent, setRecent] = useState<Row[] | undefined>();
+  // Their own accounts, and any other they asked to be paid at.
+  const mineKey = useMemo(() => [...new Set([wallet?.address, demo?.address("payer"), demo?.address("receiver"), ...loadAsked().map((a) => requestIn(a.link)?.to)].filter(Boolean))].join(" "), [wallet?.address, demo]);
+  const [newest, setRecent] = useState<Row[] | undefined>();
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
@@ -60,6 +62,27 @@ export function useCheques(selectedId?: string) {
     };
     // A cheque picked from the list is already in it.
   }, [tick, rev, mineKey]);
+
+  // The day above comes quickly. The visitor's older cheques take a few seconds more, so they are read once, after it.
+  const [older, setOlder] = useState<{ of: string; rows: Row[] } | undefined>();
+  const ready = !!newest;
+  useEffect(() => {
+    if (!ready || !mineKey || older?.of === mineKey) return;
+    let live = true;
+    pd.chequeHistory(mineKey.split(" "))
+      .then((rows) => live && setOlder({ of: mineKey, rows }))
+      // Without them the list still has the last day.
+      .catch(() => live && setOlder({ of: mineKey, rows: [] }));
+    return () => {
+      live = false;
+    };
+  }, [ready, mineKey, older?.of]);
+  const looking = ready && !!mineKey && older?.of !== mineKey;
+  const recent = useMemo(() => {
+    if (!newest || older?.of !== mineKey) return newest;
+    const have = new Set(newest.map((r) => String(r.cheque.id)));
+    return [...newest, ...older.rows.filter((r) => !have.has(String(r.cheque.id)))].sort((a, b) => (a.cheque.id > b.cheque.id ? -1 : 1));
+  }, [newest, older, mineKey]);
 
   const [pool, setPool] = useState<PoolState | undefined>();
   useEffect(() => {
@@ -102,5 +125,5 @@ export function useCheques(selectedId?: string) {
     };
   }, [recent, mineOpen]);
 
-  return { session, demo, wallet, recent, failed, refresh, pool, selected, notFound, worth, poolAddress: net.contracts.pool };
+  return { session, demo, wallet, recent, looking, failed, refresh, pool, selected, notFound, worth, poolAddress: net.contracts.pool };
 }

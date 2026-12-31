@@ -17,7 +17,7 @@ export interface ChequeListRow {
 }
 
 /** The cheque list: tabs for Open, Paid and All; rows never wrap; each opens its cheque's page. */
-export function ChequeList({ title, tabs, tab, onTab, rows, onOpen, empty, status }: {
+export function ChequeList({ title, tabs, tab, onTab, rows, onOpen, empty, status, note }: {
   title: string;
   tabs: { id: string; label: string; count: number }[];
   tab: string;
@@ -28,6 +28,8 @@ export function ChequeList({ title, tabs, tab, onTab, rows, onOpen, empty, statu
   empty: string;
   /** Loading or failed: shown in place of the rows. */
   status?: React.ReactNode;
+  /** A line under the rows, while more are being read. */
+  note?: string;
 }) {
   return (
     <section className="pd-list" aria-label={title}>
@@ -74,6 +76,7 @@ export function ChequeList({ title, tabs, tab, onTab, rows, onOpen, empty, statu
           ))}
         </ol>
       )}
+      {note && !status && <p className="pd-list__note">{note}</p>}
     </section>
   );
 }

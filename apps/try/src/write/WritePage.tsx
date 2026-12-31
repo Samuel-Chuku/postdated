@@ -17,7 +17,7 @@ import { DAYS, MEMO_MAX, MIN_UNITS as USDC, cleanMemo, readRequest } from "@post
 import { loadSession, saveSession } from "../lib/session.ts";
 import { walletMoved } from "../lib/wallet.ts";
 import { CopyLink } from "./CopyLink.tsx";
-import { Choice, PayFrom, usePayer } from "./payer.tsx";
+import { Choice, ConnectButton, PayFrom, usePayer } from "./payer.tsx";
 import { useTeam } from "./team.tsx";
 import "./write.css";
 
@@ -211,10 +211,21 @@ export function WritePage() {
           <p>{t(request ? "request.anon" : many ? "team.anon" : "write.anon")}</p>
           {setUpFailed}
           <div className="pd-write__actions">
-            {setUpButton}
-            <Button kind="outline" href="/try" arrow>
-              {t("app.run")}
-            </Button>
+            {request ? (
+              <>
+                <ConnectButton kind="primary" />
+                <Button kind="outline" busy={!!setup.step} busyLabel={t("steps.accounts.busy")} onClick={() => void setUp()}>
+                  {t("request.payDemo")}
+                </Button>
+              </>
+            ) : (
+              <>
+                {setUpButton}
+                <Button kind="outline" href="/try" arrow>
+                  {t("app.run")}
+                </Button>
+              </>
+            )}
           </div>
         </div>
       ) : many ? (

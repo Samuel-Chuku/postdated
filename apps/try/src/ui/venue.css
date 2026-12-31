@@ -1,21 +1,17 @@
-/* Guardian panel: where the pool's spare cash sits, its status in words, the guardian's log. */
-.pd-venue { display: flex; flex-direction: column; gap: var(--pd-4); }
+/* The Blend pool's state as one strip. Active: the ok tint. On ice: inverted, with engraving lines like frost. */
+.pd-venue { display: flex; flex-direction: column; gap: var(--pd-3); }
 .pd-venue p { margin: 0; }
-.pd-venue__head { display: flex; flex-direction: column; gap: var(--pd-1); }
-.pd-venue__title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
-.pd-venue__intro { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
-.pd-venue__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pd-3) var(--pd-6); padding: var(--pd-3) 0; border-top: var(--pd-hair); border-bottom: var(--pd-hair); }
-.pd-venue__name { display: flex; flex-direction: column; gap: 2px; font-size: 15px; line-height: 22px; font-weight: 600; }
-.pd-venue__status { position: relative; display: inline-block; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--pd-rule-strong); font-size: 13px; line-height: 18px; font-weight: 600; color: var(--pd-ink); }
-/* Not active: the engraving band behind the left of the word, never a traffic-light colour. */
-.pd-venue__status.is-hatched { padding-left: 20px; border-color: var(--pd-ink-3); }
-.pd-venue__status.is-hatched::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 10px; border-radius: 3px 0 0 3px; background: repeating-linear-gradient(-28deg, var(--pd-ink-3) 0 1px, transparent 1px 4px); }
+.pd-venue__strip { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--pd-3) var(--pd-4); overflow: hidden; padding: var(--pd-4) var(--pd-5); border: 1px solid var(--pd-rule-strong); border-radius: 12px; color: var(--pd-ink); }
+.pd-venue__strip.is-active { border-color: var(--pd-ok-ink); background: var(--pd-ok-tint); color: var(--pd-ok-ink); }
+.pd-venue__strip.is-ice { border-color: var(--pd-ink); background: var(--pd-ink); color: var(--pd-surface); }
+.pd-venue__strip.is-ice::before { content: ""; position: absolute; inset: 0; opacity: 0.16; pointer-events: none; background: repeating-linear-gradient(-28deg, var(--pd-surface) 0 1px, transparent 1px 7px); }
+.pd-venue__strip > * { position: relative; }
+.pd-venue__icon { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 1.5px solid currentColor; border-radius: 12px; }
+.pd-venue__state { flex: 1 1 240px; display: flex; flex-direction: column; min-width: 0; }
+.pd-venue__label { font-size: 13px; line-height: 18px; }
+.pd-venue__title { font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; }
+.pd-venue__text { font-size: 14px; line-height: 20px; }
+.pd-venue__strip .pd-id, .pd-venue__strip .pd-id a, .pd-venue__strip .pd-figure__unit { color: inherit; }
 .pd-venue__parked { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.pd-venue__label { font-size: 12px; line-height: 16px; color: var(--pd-ink-3); }
-.pd-venue__log { display: flex; flex-direction: column; gap: var(--pd-2); }
-.pd-venue__lines { list-style: none; margin: 0; padding: 0; font-family: var(--pd-mono); font-size: 12px; line-height: 22px; color: var(--pd-ink-2); }
-.pd-venue__lines li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--pd-3); }
-.pd-venue__lines .pd-id { font-size: 12px; color: var(--pd-accent-text); }
-.pd-venue__empty, .pd-venue__reading { font-size: 14px; line-height: 20px; color: var(--pd-ink-3); }
-.pd-venue__control { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pd-2); }
-@media (max-width: 719px) { .pd-venue__parked { align-items: flex-start; } }
+.pd-venue__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pd-2) var(--pd-4); }
+@media (max-width: 719px) { .pd-venue__strip { padding: var(--pd-4); } .pd-venue__state { flex-basis: 180px; } .pd-venue__parked { flex-basis: 100%; flex-direction: row; justify-content: space-between; align-items: baseline; } }

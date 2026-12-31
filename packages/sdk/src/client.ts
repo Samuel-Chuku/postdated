@@ -8,6 +8,7 @@ import {
   Contract,
   Keypair,
   Operation,
+  SorobanDataBuilder,
   TransactionBuilder,
   contract as sc,
   nativeToScVal,
@@ -61,6 +62,47 @@ const MAX_TRIES = 3;
 const MAX_LEDGER_KEYS = 200;
 class FailedOnChain extends PostdatedError {}
 
+/** Cheques other people may write while a payer reads and approves theirs. */
+const SPARE_NUMBERS = 12;
+/** Well under what the network allows one transaction to write. */
+const MAX_WRITE_KEYS = 60;
+/** What one more key costs at most, in stroops. The network gives back what isn't used of the refundable part. */
+const KEY_FEE = 25_000n;
+
+/**
+ * A transaction may only touch the entries it names, and a cheque's entry is named by its number. The number is known
+ * for sure only when the transaction lands, so name the next few as well: a cheque written meanwhile then moves this
+ * one along instead of failing it.
+ */
+function makeRoom<T>(tx: sc.AssembledTransaction<T>, ids: bigint[]): void {
+  const last = ids.reduce((a, b) => (a > b ? a : b), 0n);
+  if (!tx.built || !last) return;
+  const old = tx.simulationData.transactionData;
+  const data = new SorobanDataBuilder(old);
+  const keys = data.getReadWrite();
+  const more: xdr.LedgerKey[] = [];
+  for (const k of keys) {
+    if (k.switch() !== xdr.LedgerEntryType.contractData()) continue;
+    const { contract, key, durability } = { contract: k.contractData().contract(), key: k.contractData().key(), durability: k.contractData().durability() };
+    // [Name, last number]: what this call stores under the last cheque it writes.
+    if (key.switch() !== xdr.ScValType.scvVec() || scValToNative(key)[1] !== last) continue;
+    const name = key.vec()![0]!;
+    for (let n = 1n; n <= BigInt(SPARE_NUMBERS) && keys.length + more.length < MAX_WRITE_KEYS; n++)
+      more.push(xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, durability, key: xdr.ScVal.scvVec([name, nativeToScVal(last + n, { type: "u64" })]) })));
+  }
+  if (!more.length) return;
+  const fee = BigInt(more.length) * KEY_FEE;
+  const used = old.resources();
+  const next = data
+    .setReadWrite([...keys, ...more])
+    // The rest of the call can also need a little more than the simulation measured: its numbers are for that moment.
+    .setResources(used.instructions() * 2 + 1_000_000, used.diskReadBytes() * 2, used.writeBytes() * 2 + 1_000)
+    .setResourceFee(BigInt(old.resourceFee().toString()) + fee)
+    .build();
+  // The library builds what it signs from this.
+  (tx as unknown as { simulationTransactionData: xdr.SorobanTransactionData }).simulationTransactionData = next;
+}
+
 export class Postdated {
   readonly server: rpc.Server;
 
@@ -92,20 +134,21 @@ export class Postdated {
    * Simulate, refuse early on a contract error, sign, send and wait for the result.
    * Two cheques written in the same few seconds are simulated with the same number, so the later one fails on
    * chain. A failed transaction changed nothing, so it is simulated and sent again. One that wasn't confirmed
-   * in time might still land, so it never is. A wallet isn't asked to sign twice without its owner knowing.
+   * in time might still land, so it never is. A wallet isn't asked to sign twice without its owner knowing, so
+   * `writes` gives the cheque numbers a call expects, and it is signed with room for later ones too.
    */
-  private async invoke<T>(contract: ContractName, signer: Signer, build: () => Promise<sc.AssembledTransaction<T>>): Promise<Sent<Unwrapped<T>>> {
+  private async invoke<T>(contract: ContractName, signer: Signer, build: () => Promise<sc.AssembledTransaction<T>>, writes?: (value: Unwrapped<T>) => bigint[]): Promise<Sent<Unwrapped<T>>> {
     const tries = "signTransaction" in signer ? 1 : MAX_TRIES;
     for (let n = 1; ; n++) {
       try {
-        return await this.send(contract, build);
+        return await this.send(contract, build, writes);
       } catch (e) {
         if (!(e instanceof FailedOnChain) || n >= tries) throw e;
       }
     }
   }
 
-  private async send<T>(contract: ContractName, build: () => Promise<sc.AssembledTransaction<T>>): Promise<Sent<Unwrapped<T>>> {
+  private async send<T>(contract: ContractName, build: () => Promise<sc.AssembledTransaction<T>>, writes?: (value: Unwrapped<T>) => bigint[]): Promise<Sent<Unwrapped<T>>> {
     let tx: sc.AssembledTransaction<T>;
     try {
       tx = await withTimeout(build(), RPC_TIMEOUT_MS, `${contract} simulation`);
@@ -114,6 +157,7 @@ export class Postdated {
     }
     const sim = tx.simulation;
     if (sim && rpc.Api.isSimulationError(sim)) throw toPostdatedError(contract, sim.error);
+    if (writes) makeRoom(tx, writes(this.unwrap(contract, tx.result)));
     let sent: sc.SentTransaction<T>;
     try {
       sent = await tx.signAndSend();
@@ -379,6 +423,7 @@ export class Postdated {
   async write(payer: Signer, p: { to: string; amount: bigint; due: bigint; memo: string }): Promise<Sent<bigint>> {
     const r = await this.invoke("cheque", payer, () =>
       this.cheque(payer).write({ payer: payer.publicKey(), to: p.to, amount: p.amount, due: p.due, memo: p.memo }),
+      (id) => [BigInt(id)],
     );
     return { hash: r.hash, value: BigInt(r.value) };
   }
@@ -389,7 +434,7 @@ export class Postdated {
    */
   async writeAll(payer: Signer, payments: { to: string; amount: bigint; due: bigint; memo: string }[]): Promise<Sent<bigint[]>> {
     const total = payments.reduce((sum, p) => sum + p.amount, 0n);
-    const r = await this.invoke("batch", payer, () => this.batch(payer).write_all({ payer: payer.publicKey(), payments, total }));
+    const r = await this.invoke("batch", payer, () => this.batch(payer).write_all({ payer: payer.publicKey(), payments, total }), (ids) => ids.map(BigInt));
     return { hash: r.hash, value: r.value.map(BigInt) };
   }
 
@@ -404,6 +449,109 @@ export class Postdated {
    */
   async releaseRefusal(signer: Signer, id: bigint): Promise<PostdatedError | undefined> {
     return this.refusal("cheque", () => this.cheque(signer).release({ id, holder: signer.publicKey() }));
+  }
+
+  /** Ask the live contract whether `caller` could settle now, without sending. Returns the refusal (NotDue, NotOpen), or undefined. */
+  async settleRefusal(caller: Signer, id: bigint): Promise<PostdatedError | undefined> {
+    return this.refusal("cheque", () => this.cheque(caller).settle({ id }));
+  }
+
+  /**
+   * The transaction that settled cheque `id`, whoever sent it, and when (Unix ms). Undefined if it isn't in the
+   * last `sinceLedgers` ledgers, or the RPC hasn't indexed it yet.
+   */
+  async settledBy(id: bigint, sinceLedgers = 2_000): Promise<{ hash: string; at: number } | undefined> {
+    try {
+      const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
+      const startLedger = Math.max(health.oldestLedger, health.latestLedger - sinceLedgers);
+      const topics = [[topic("settled"), nativeToScVal(id, { type: "u64" }).toXDR("base64")]];
+      const page = await withTimeout(this.server.getEvents({ startLedger, filters: [{ type: "contract", contractIds: [this.net.contracts.cheque], topics }], limit: 1 }), RPC_TIMEOUT_MS, "settled event read");
+      const e = page.events[0];
+      return e && { hash: e.txHash, at: Date.parse(e.ledgerClosedAt) };
+    } catch (e) {
+      throw toPostdatedError("cheque", e);
+    }
+  }
+
+  /**
+   * Send a call the contract refuses, so the refusal is on chain for anyone to open: a failed transaction that
+   * moves nothing but its fee. Its footprint comes from reads of the same cheque, because a refused call simulates
+   * without one, and covers no token balance. Returns the hash once testnet has recorded the refusal with error
+   * `code`; undefined if it ended any other way.
+   */
+  async sendRefused(signer: Keypair, call: "release" | "settle" | "cash_now", id: bigint, code: number): Promise<string | undefined> {
+    const me = signer.publicKey();
+    const target = call === "cash_now" ? this.net.contracts.pool : this.net.contracts.cheque;
+    const u64 = nativeToScVal(id, { type: "u64" });
+    const who = new Address(me).toScVal();
+    const args = call === "settle" ? [u64] : call === "release" ? [u64, who] : [who, u64, nativeToScVal(0n, { type: "i128" })];
+    try {
+      const send = async () => {
+        const reads: sc.AssembledTransaction<unknown>[] = await withTimeout(
+          Promise.all(call === "cash_now" ? [this.pool(signer).quote({ id }), this.pool(signer).settle_due({ max: 5 })] : [this.cheque(signer).get({ id })]),
+          RPC_TIMEOUT_MS,
+          "refusal reads",
+        );
+        const only = new Map<string, xdr.LedgerKey>();
+        const write = new Map<string, xdr.LedgerKey>();
+        let fee = 0n;
+        const used = { cpu: 0, read: 0, write: 0 };
+        for (const r of reads) {
+          const sim = r.simulation;
+          if (!sim || !rpc.Api.isSimulationSuccess(sim)) throw new PostdatedError("The reads for this refusal failed.", "network");
+          const res = sim.transactionData.build().resources();
+          used.cpu += res.instructions();
+          used.read += res.diskReadBytes();
+          used.write += res.writeBytes();
+          fee += BigInt(sim.minResourceFee);
+          for (const k of sim.transactionData.getReadOnly()) only.set(k.toXDR("base64"), k);
+          for (const k of sim.transactionData.getReadWrite()) write.set(k.toXDR("base64"), k);
+        }
+        for (const k of write.keys()) only.delete(k);
+        const invoke = new xdr.InvokeContractArgs({ contractAddress: new Address(target).toScAddress(), functionName: call, args });
+        const auth = new xdr.SorobanAuthorizationEntry({
+          credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+          rootInvocation: new xdr.SorobanAuthorizedInvocation({ function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(invoke), subInvocations: [] }),
+        });
+        const data = new SorobanDataBuilder()
+          .setReadOnly([...only.values()])
+          .setReadWrite([...write.values()])
+          .setResources(used.cpu * 2 + 2_000_000, used.read * 2 + 2_000, used.write * 2 + 1_000)
+          .setResourceFee(fee * 3n + 500_000n)
+          .build();
+        const account = await withTimeout(this.server.getAccount(me), RPC_TIMEOUT_MS, "account read");
+        const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.net.passphrase })
+          .addOperation(Operation.invokeHostFunction({ func: xdr.HostFunction.hostFunctionTypeInvokeContract(invoke), auth: call === "settle" ? [] : [auth] }))
+          .setSorobanData(data)
+          .setTimeout(TX_TIMEOUT_S)
+          .build();
+        tx.sign(signer);
+        return withTimeout(this.server.sendTransaction(tx), RPC_TIMEOUT_MS, "send");
+      };
+      // A testnet node can be a few ledgers behind: it may not know this account's last transaction, or the account.
+      let sent: rpc.Api.SendTransactionResponse | undefined;
+      for (let n = 1; n <= MAX_TRIES && sent?.status !== "PENDING"; n++) {
+        if (n > 1) await sleep(2000);
+        sent = await send().catch((e) => {
+          if (n === MAX_TRIES) throw e;
+          return undefined;
+        });
+      }
+      if (sent?.status !== "PENDING") return undefined;
+      const deadline = Date.now() + TX_TIMEOUT_S * 1000;
+      while (Date.now() < deadline) {
+        await sleep(1000);
+        const got = await withTimeout(this.server.getTransaction(sent.hash), RPC_TIMEOUT_MS, "transaction read").catch(() => undefined);
+        if (!got || got.status === rpc.Api.GetTransactionStatus.NOT_FOUND) continue;
+        if (got.status !== rpc.Api.GetTransactionStatus.FAILED) return undefined;
+        // Only the refusal itself is worth showing: running out of a resource also ends as a failed transaction.
+        if (got.diagnosticEventsXdr?.length && !got.diagnosticEventsXdr.some((e) => refusedWith(e, code))) return undefined;
+        return sent.hash;
+      }
+      return undefined;
+    } catch (e) {
+      throw toPostdatedError(call === "cash_now" ? "pool" : "cheque", e);
+    }
   }
 
   /** Settle a due cheque: pays the face amount to the current holder. Anyone can call it. */
@@ -522,6 +670,11 @@ export class Postdated {
   async cashNow(holder: Signer, id: bigint, minOut: bigint): Promise<Sent<bigint>> {
     const r = await this.invoke("pool", holder, () => this.pool(holder).cash_now({ holder: holder.publicKey(), id, min_out: minOut }));
     return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /** Ask the live pool whether `signer` could cash cheque `id` now, without sending. Returns the refusal (NotHolder for anyone else), or undefined. */
+  async cashRefusal(signer: Signer, id: bigint): Promise<PostdatedError | undefined> {
+    return this.refusal("pool", () => this.pool(signer).cash_now({ holder: signer.publicKey(), id, min_out: 0n }));
   }
 
   // ---- the venue and the guardian -----------------------------------------
@@ -697,6 +850,67 @@ export class Postdated {
   /** Recent cheques, newest first, as `pd.cheques.recent({ state: "open" })`. */
   readonly cheques = { recent: (o: RecentOptions = {}) => this.recentCheques(o) };
 
+  /** Everything that happens to a cheque: written, settled or released, and cashed at the pool. */
+  private chequeFilters() {
+    const { cheque, pool } = this.net.contracts;
+    return [
+      { type: "contract" as const, contractIds: [cheque], topics: [[topic("written"), "*"], [topic("settled"), "*"], [topic("released"), "*"]] },
+      { type: "contract" as const, contractIds: [pool], topics: [[topic("cashed"), "*"]] },
+    ];
+  }
+
+  /**
+   * Every cheque written by or to these accounts that testnet still remembers, about seven days, newest first. The
+   * whole contract's events are read for it, a few parts at a time, so it takes some seconds: show recentCheques first.
+   */
+  async chequeHistory(accounts: string[]): Promise<RecentCheque[]> {
+    try {
+      const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
+      const filters = this.chequeFilters();
+      const { cheque, pool } = this.net.contracts;
+      const parts: number[] = [];
+      // The oldest ledger is about to leave the window, so start a little after it.
+      for (let at = health.oldestLedger + 20; at <= health.latestLedger; at += HISTORY_PART) parts.push(at);
+      const mine = new Map<bigint, Omit<RecentCheque, "cheque">>();
+      const closed = new Map<bigint, string>();
+      const cashed = new Map<bigint, { tx: string; price?: bigint }>();
+      const read = async (startLedger: number) => {
+        const endLedger = Math.min(startLedger + HISTORY_PART, health.latestLedger + 1);
+        for (let n = 1; ; n++) {
+          try {
+            return await withTimeout(this.server.getEvents({ startLedger, endLedger, filters, limit: 10_000 }), 2 * RPC_TIMEOUT_MS, "cheque events read");
+          } catch (e) {
+            if (n > MAX_TRIES) throw e;
+            await sleep(1_500 * n);
+          }
+        }
+      };
+      const worker = async () => {
+        for (let part = parts.pop(); part !== undefined; part = parts.pop()) {
+          for (const e of (await read(part)).events) {
+            const name = String(scValToNative(e.topic[0]!));
+            const id = BigInt(scValToNative(e.topic[1]!) as bigint);
+            const from = e.contractId?.contractId();
+            if (from === cheque && name === "written") {
+              const v = scValToNative(e.value) as { holder: string; payer: string };
+              if (accounts.includes(v.holder) || accounts.includes(v.payer)) mine.set(id, { writeTx: e.txHash, ledger: e.ledger, writtenAt: Math.floor(Date.parse(e.ledgerClosedAt) / 1000), payee: v.holder });
+            } else if (from === cheque) closed.set(id, e.txHash);
+            else if (from === pool) cashed.set(id, { tx: e.txHash, price: (scValToNative(e.value) as { price?: bigint }).price });
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: HISTORY_READERS }, worker));
+      const ids = [...mine.keys()].sort((a, b) => (a > b ? -1 : 1));
+      const cheques = await this.getCheques(ids);
+      return ids.map((id, i) => {
+        const sale = cashed.get(id);
+        return { cheque: cheques[i]!, ...mine.get(id)!, closeTx: closed.get(id), cashTx: sale?.tx, soldFor: sale?.price === undefined ? undefined : BigInt(sale.price) };
+      });
+    } catch (e) {
+      throw toPostdatedError("cheque", e);
+    }
+  }
+
   /**
    * The newest cheques written on the cheque contract, read from its `written` events and then `getCheques`.
    * `keep` adds one cheque or some accounts' own cheques from the same window, however many are newer.
@@ -707,10 +921,7 @@ export class Postdated {
       const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
       const startLedger = Math.max(health.oldestLedger, health.latestLedger - sinceLedgers);
       const { cheque, pool } = this.net.contracts;
-      const filters = [
-        { type: "contract" as const, contractIds: [cheque], topics: [[topic("written"), "*"], [topic("settled"), "*"], [topic("released"), "*"]] },
-        { type: "contract" as const, contractIds: [pool], topics: [[topic("cashed"), "*"]] },
-      ];
+      const filters = this.chequeFilters();
       const seen = new Map<bigint, Omit<RecentCheque, "cheque">>();
       const payers = new Map<bigint, string | undefined>();
       const get = (id: bigint) => seen.get(id);
@@ -766,11 +977,19 @@ export class Postdated {
   }
 }
 
+/** Whether a diagnostic event carries this contract error. */
+const refusedWith = (e: xdr.DiagnosticEvent, code: number) =>
+  e.event().body().v0().topics().some((v) => v.switch() === xdr.ScValType.scvError() && v.error().switch() === xdr.ScErrorType.sceContract() && v.error().contractCode() === code);
+
 /** An event's first topic, as the RPC filter wants it. */
 const topic = (name: string) => nativeToScVal(name, { type: "symbol" }).toXDR("base64");
 /** About a day of testnet ledgers (5 s each), clamped to the RPC's retention window. */
 const RECENT_WINDOW_LEDGERS = 17_280;
 const RECENT_PAGES = 12;
+/** Ledgers in one read of the history: the RPC scans about 10,000 at a time. */
+const HISTORY_PART = 9_000;
+/** Reads at once. More than this and the public RPC drops some. */
+const HISTORY_READERS = 3;
 /** The RPC scans about 10,000 ledgers a page, so its 7 days take 13. */
 const AGENT_PAGES = 20;
 

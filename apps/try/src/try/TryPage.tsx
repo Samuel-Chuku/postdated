@@ -1,6 +1,7 @@
 // /try (S2 focused flow): a judge with no wallet plays all three sides of one cheque on testnet, in about
 // three minutes. One column: the cheque, the current step's card, the accounts, the story so far.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { User, Users } from "lucide-react";
 import { SETUP_STEPS, CASH_STEPS, usdc, venueState } from "@postdated/sdk";
 import { AccountStrip } from "../ui/AccountStrip.tsx";
 import { BankStatus } from "../ui/BankStatus.tsx";
@@ -13,7 +14,6 @@ import { MaturityRail } from "../ui/MaturityRail.tsx";
 import { Notice } from "../ui/Notice.tsx";
 import { PoolPanel } from "../ui/PoolPanel.tsx";
 import { StoryLog, type StoryRow } from "../ui/StoryLog.tsx";
-import { AgentPulse } from "../agent/AgentPulse.tsx";
 import { VenuePanel } from "../ui/VenuePanel.tsx";
 import { PageNav } from "../app/PageNav.tsx";
 import sources from "../content/sources.json";
@@ -22,23 +22,25 @@ import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
 import { LANGS, useI18n, type Key } from "../i18n/index.tsx";
 import { net } from "../lib/net.ts";
-import { CHEQUE_AMOUNT, CHEQUE_DAYS, STEP_IDS, useTry, type Run, type StepId } from "./useTry.ts";
-import { storyFilter, storyRows } from "./story.ts";
+import { STEP_IDS, useTry, type Run, type StepId } from "./useTry.ts";
+import { ChequeBoard, RefusalFoot } from "./ChequeBoard.tsx";
+import { REPO, storyFilter, storyRows } from "./story.ts";
+import { TeamList } from "./TeamList.tsx";
+import { Choice } from "../write/payer.tsx";
 import "./try.css";
 
 /** An SDK message as a sentence: capital first, full stop last. */
 const sentence = (m?: string) => (m ? `${m.charAt(0).toUpperCase()}${m.slice(1)}${/[.!?]$/.test(m) ? "" : "."}` : "");
 
-const REPO = "https://github.com/Samuel-Chuku/postdated";
-const CANCEL_TEST = `${REPO}/blob/main/tests/acceptance/tests/cheque.rs#L68`;
 const ON_ICE_TEST = `${REPO}/blob/main/tests/acceptance/tests/pool.rs#L147`;
 const OUT = <span className="pd-out" aria-hidden="true">{" ↗\uFE0E"}</span>;
 
 export function TryPage() {
   const { t, lang, setLang, duration } = useI18n();
   const ui = useUiText();
-  const memo = t("cheque.defaultMemo");
-  const s = useTry(memo);
+  const memos = useMemo(() => [t("cheque.defaultMemo"), t("steps.write.many.memo2"), t("steps.write.many.memo3")], [t]);
+  const s = useTry(memos);
+  const draft = s.plan[0]!;
   const { session, current, day, dueDay } = s;
   const cheque = session.cheque;
   const fig = (units: bigint) => formatUsdc(units, ui.group, ui.decimal);
@@ -66,10 +68,12 @@ export function TryPage() {
   const soldFor = session.cash?.cash?.amount ? BigInt(session.cash.cash.amount) : undefined;
   const showQuote = current === "cash" && !s.cashed;
   const clockText = t("shell.clock", { s: net.daySeconds });
-  const dayText = day !== undefined ? t("shell.day", { n: day }) : undefined;
+  const dayText = s.clockDay !== undefined ? t("shell.day", { n: s.clockDay }) : undefined;
   const at = STEP_IDS.indexOf(current);
   const total = STEP_IDS.length;
   const stepOf = t("try.stepOf", { n: at + 1, total });
+  // The story's buttons wait while another cheque is being cashed or settled, so two payments never cross.
+  const hold = { disabled: s.sideBusy, reason: t("board.wait") };
 
   const failed = (run: Run | undefined, retry: () => void, body?: ReactNode) =>
     run?.state === "failed" ? (
@@ -84,20 +88,13 @@ export function TryPage() {
   };
 
   // ---- the refusal of step 4, shown in the card after it until the clock starts ------------------
-  const cancelRefusal = session.refusal && current === "clock" && !session.atClock && (
+  const cancelRefusal = session.refusal && (current === "clock" ? !session.atClock : current === "settle" && session.refusal.name !== "NotHolder") && (
     <Notice
       kind="refused"
       title={t("notice.refused")}
-      foot={
-        <>
-          error 5 · {session.refusal.name ?? "NotHolder"} ·{" "}
-          <a href={CANCEL_TEST} target="_blank" rel="noreferrer">
-            test payer_cannot_cancel_a_cheque{OUT}
-          </a>
-        </>
-      }
+      foot={<RefusalFoot code={session.refusal.code} name={session.refusal.name} tx={session.refusal.tx} />}
     >
-      {s.cashed
+      {session.refusal.name === "PastDue" ? t("board.no.late") : session.refusal.name === "NotOpen" ? t("board.no.paid") : s.cashed
         ? t("notice.cancelRefusedPool", { amount: cheque ? fig(BigInt(cheque.amount)) : "", due: dueDay })
         : t("notice.cancelRefused", { amount: cheque ? fig(BigInt(cheque.amount)) : "" })}
     </Notice>
@@ -106,7 +103,11 @@ export function TryPage() {
   // ---- the pool panel, from the clock on ------------------------------------------------------------
   const v = s.venue;
   const held = !!cheque && s.cashed && !s.settled;
-  const ladder = held ? [{ id: cheque!.id, dueIn: Math.max(0, dueDay - (day ?? 0)), amount: BigInt(cheque!.amount) }] : [];
+  const ladder = s.board.length
+    ? s.board.filter((c) => c.sold && (c.state === "open" || c.state === "due")).map((c) => ({ id: c.id, dueIn: c.days - c.day, amount: c.amount }))
+    : held
+      ? [{ id: cheque!.id, dueIn: Math.max(0, dueDay - (day ?? 0)), amount: BigInt(cheque!.amount) }]
+      : [];
   const poolPanel = (
     <PoolPanel
       title={t("pool.title")}
@@ -130,46 +131,25 @@ export function TryPage() {
   );
 
   // ---- the guardian panel, step 8 --------------------------------------------------------------------
-  const ago = (when: number) => {
-    const secs = Math.max(0, Math.round(clockMs / 1000 - when));
-    return secs < 90 ? t("venue.secondsAgo", { n: secs }) : secs < 5400 ? t("venue.minutesAgo", { n: Math.round(secs / 60) }) : t("venue.hoursAgo", { n: Math.round(secs / 3600) });
-  };
   const vState = v ? venueState(v.status) : undefined;
   const restoreLeft = s.restoreAt ? Math.max(0, Math.ceil((s.restoreAt - clockMs) / 1000)) : 0;
   const guardianPanel = (
     <VenuePanel
-      title={t("venue.title")}
-      intro={t("venue.intro")}
-      pulse={<AgentPulse />}
-      name={net.venueKind === "mock" ? t("venue.mock") : t("venue.blend")}
+      label={net.venueKind === "mock" ? t("venue.mock") : t("venue.blend")}
       id={net.contracts.venue}
       state={vState}
-      statusWord={vState ? t(`venue.${vState}` as Key) : undefined}
+      title={vState ? t(`venue.is.${vState}` as Key) : undefined}
+      text={t(vState === "active" ? "venue.open" : "venue.shut")}
       parkedLabel={t("venue.parked")}
       parked={v?.parked}
-      logTitle={t("venue.log")}
-      log={v?.moves.map((m) => ({
-        key: m.tx,
-        text: `${ago(m.at)} · ${t(m.kind === "park" ? "venue.park" : m.byGuardian ? "venue.unpark" : "venue.unparkAnyone", { amount: fig(m.amount) })}`,
-        tx: m.tx,
-      }))}
-      empty={t("venue.empty")}
       reading={s.venueFailed && !v ? t("venue.failed") : t("venue.reading")}
-      control={
-        vState && vState !== "active" && session.guardian ? (
+      foot={
+        vState && vState !== "active" && session.guardian?.refusal ? (
           <>
-            <Button
-              kind="outline"
-              size="md"
-              busy={s.activating.state === "running"}
-              busyLabel={t("steps.guardian.againBusy")}
-              onClick={s.actions.makeActive}
-              disabled={waitLeft > 0}
-              reason={t("steps.guardian.limited", { s: waitLeft })}
-            >
+            {restoreLeft > 0 && <p className="pd-try__small">{t("steps.guardian.restores", { time: duration(restoreLeft) })}</p>}
+            <Button kind="quiet" busy={s.activating.state === "running"} busyLabel={t("steps.guardian.againBusy")} onClick={s.actions.makeActive} disabled={waitLeft > 0} reason={t("steps.guardian.limited", { s: waitLeft })}>
               {t("steps.guardian.again")}
             </Button>
-            {restoreLeft > 0 && <p className="pd-try__small">{t("steps.guardian.restores", { time: duration(restoreLeft) })}</p>}
           </>
         ) : undefined
       }
@@ -188,10 +168,26 @@ export function TryPage() {
       notices: failed(s.setupFailed, s.actions.openAccounts),
     }),
     write: () => ({
-      text: t("steps.write.text", { amount: fig(CHEQUE_AMOUNT), days: CHEQUE_DAYS }),
+      text: s.many ? t("steps.write.many.text") : t("steps.write.text", { amount: fig(draft.amount), days: draft.days }),
+      region: (
+        <>
+          <Choice
+            label={t("steps.write.who")}
+            options={[["one", t("team.one")], ["many", t("team.many")]]}
+            value={s.many ? "many" : "one"}
+            onChange={(v) => s.actions.setMany(v === "many")}
+            disabled={s.writing.state === "running"}
+            cards={{
+              one: { icon: <User size={22} strokeWidth={1.75} aria-hidden="true" />, hint: t("steps.write.oneHint") },
+              many: { icon: <Users size={22} strokeWidth={1.75} aria-hidden="true" />, hint: t("steps.write.manyHint") },
+            }}
+          />
+          {s.many && <TeamList title={t("team.total", { n: s.plan.length, amount: fig(s.plan.reduce((sum, p) => sum + p.amount, 0n)) })} cheques={s.plan} names={names} />}
+        </>
+      ),
       action: (
-        <Button busy={s.writing.state === "running"} busyLabel={t("steps.write.busy")} onClick={s.actions.writeCheque}>
-          {t("steps.write.cta")}
+        <Button busy={s.writing.state === "running"} busyLabel={t(s.many ? "team.busy" : "steps.write.busy")} onClick={s.actions.writeCheque}>
+          {t(s.many ? "team.cta" : "steps.write.cta")}
         </Button>
       ),
       notices: (
@@ -206,7 +202,7 @@ export function TryPage() {
       const q = s.quote?.q;
       return {
         text: t("steps.cash.text", { due: dueDay }),
-        region: !cheque ? null : q ? (
+        region: !cheque || s.isDue ? null : q ? (
           <Breakdown
             big
             label={t("quote.label")}
@@ -228,12 +224,12 @@ export function TryPage() {
         ),
         action: (
           <>
-            <Button busy={s.cashRunning} busyLabel={t("steps.cash.busy")} onClick={s.actions.cashNow} disabled={tooClose} reason={tooClose ? t("notice.tooClose") : undefined}>
+            <Button busy={s.cashRunning} busyLabel={t("steps.cash.busy")} onClick={s.actions.cashNow} disabled={tooClose || s.isDue || s.sideBusy} reason={s.isDue ? t("steps.cash.due") : tooClose ? t("notice.tooClose") : hold.reason}>
               {t("steps.cash.cta")}
             </Button>
             {!s.cashRunning && (
               <Button kind="quiet" onClick={s.actions.skipCash}>
-                {t("steps.cash.skip")}
+                {t(s.isDue ? "steps.guardian.next" : "steps.cash.skip")}
               </Button>
             )}
           </>
@@ -241,7 +237,7 @@ export function TryPage() {
         notices: (
           <>
             {s.cashRunning && <Notice kind="pending" title={t("notice.pending")} />}
-            {!tooClose && failed(s.cashFailed, s.actions.cashNow)}
+            {!tooClose && !s.isDue && failed(s.cashFailed, s.actions.cashNow)}
           </>
         ),
       };
@@ -249,7 +245,7 @@ export function TryPage() {
     cancel: () => ({
       text: t("steps.cancel.text"),
       action: (
-        <Button busy={s.cancelling.state === "running"} busyLabel={t("steps.cancel.busy")} onClick={s.actions.tryCancel}>
+        <Button busy={s.cancelling.state === "running"} busyLabel={t("steps.cancel.busy")} onClick={s.actions.tryCancel} {...hold}>
           {t("steps.cancel.cta")}
         </Button>
       ),
@@ -266,15 +262,20 @@ export function TryPage() {
       notices: cancelRefusal,
     }),
     settle: () => ({
-      text: t("steps.settle.text"),
+      text: s.settled
+        ? t("steps.settle.auto", { amount: fig(BigInt(session.settled!.amount)), who: session.settled!.holder === "receiver" ? names.receiver : t("names.poolThe") })
+        : t("steps.settle.text"),
       region: poolPanel,
-      action: (
-        <Button busy={s.settling.state === "running"} busyLabel={t("steps.settle.busy")} onClick={s.actions.settle} disabled={!s.isDue} reason={t("steps.settle.wait", { due: dueDay, day: day ?? 0 })}>
+      action: s.settled ? (
+        <Button onClick={s.actions.seenSettled}>{t("steps.guardian.next")}</Button>
+      ) : (
+        <Button busy={s.settling.state === "running"} busyLabel={t("steps.settle.busy")} onClick={s.actions.settle} disabled={!s.isDue || s.sideBusy} reason={s.isDue ? hold.reason : t("steps.settle.wait", { due: dueDay, day: day ?? 0 })}>
           {t("steps.settle.cta")}
         </Button>
       ),
       notices: (
         <>
+          {cancelRefusal}
           {s.settling.state === "running" && <Notice kind="pending" title={t("notice.pending")} />}
           {failed(s.settling, s.actions.settle, s.settling.errorName === "NotDue" ? t("notice.notYet") : undefined)}
         </>
@@ -301,7 +302,7 @@ export function TryPage() {
         </>
       ),
       action: (
-        <Button busy={s.withdrawing.state === "running"} busyLabel={t("steps.saver.busy")} onClick={s.actions.withdraw}>
+        <Button busy={s.withdrawing.state === "running"} busyLabel={t("steps.saver.busy")} onClick={s.actions.withdraw} {...hold}>
           {t("steps.saver.cta")}
         </Button>
       ),
@@ -322,6 +323,7 @@ export function TryPage() {
         text: t(over ? "steps.guardian.done" : g && !missed ? "steps.guardian.waiting" : "steps.guardian.text"),
         region: (
           <>
+            {guardianPanel}
             {g && !missed && (
               <BankStatus
                 label={t("steps.guardian.title")}
@@ -333,19 +335,26 @@ export function TryPage() {
                     done: over,
                     tx: g.unparkTx,
                   },
-                  { text: t(over ? "steps.guardian.lineRefused" : "steps.guardian.lineAsking"), done: over },
+                  // Its answer is the notice under this list.
+                  ...(over ? [] : [{ text: t("steps.guardian.lineAsking"), done: false }]),
                 ]}
                 running={!over}
               />
             )}
-            {guardianPanel}
           </>
         ),
         action:
           over || failedToStart ? (
-            <Button kind={over ? "primary" : "outline"} onClick={s.actions.toBankStep}>
-              {t("steps.guardian.next")}
-            </Button>
+            <>
+              <Button kind={over ? "primary" : "outline"} onClick={s.actions.toBankStep}>
+                {t("steps.guardian.next")}
+              </Button>
+              {over && (
+                <Button kind="quiet" href="/pool#agent">
+                  {t("steps.guardian.more")}
+                </Button>
+              )}
+            </>
           ) : (
             (!g || missed) && (
               <Button busy={s.icing.state === "running"} busyLabel={t("steps.guardian.starting")} onClick={s.actions.putOnIce} disabled={waitLeft > 0} reason={t("steps.guardian.limited", { s: waitLeft })}>
@@ -465,7 +474,7 @@ export function TryPage() {
     for (const k of CASH_STEPS)
       if (s.cashing[k].state === "running")
         story.push(waiting(k === "deposit" ? t("cashing.deposit", { amount: tap("claim-saver") }) : t("cashing.cash", { id: cheque?.id ?? "" }), k, k === "deposit" ? ["saver"] : ["receiver", "saver"]));
-  const refusedCount = (session.refusal ? 1 : 0) + (session.guardian?.refusal ? 1 : 0);
+  const refusedCount = (session.refusal ? 1 : 0) + (session.guardian?.refusal ? 1 : 0) + (session.attempts?.length ?? 0);
   const txCount = (session.receipts ?? []).filter((r) => r.hash).length;
 
   const startOver = confirming ? (
@@ -491,7 +500,7 @@ export function TryPage() {
   ) : null;
 
   const language = <LanguagePicker label={t("shell.language")} value={lang} options={LANGS} onChange={setLang} />;
-  const pinned = !(current === "guardian" && ((!!session.guardian && !session.guardian.refusal) || s.icing.state === "failed")) && !(current === "bank" && (finished || !!session.bank || s.banking.state === "running")) && !(current === "settle" && !s.isDue);
+  const pinned = !s.sideBusy && !(current === "guardian" && ((!!session.guardian && !session.guardian.refusal) || s.icing.state === "failed")) && !(current === "bank" && (finished || !!session.bank || s.banking.state === "running")) && !(current === "settle" && !s.isDue);
 
   return (
     <div className="pd-try">
@@ -514,8 +523,8 @@ export function TryPage() {
             payee={names.receiver}
             payer={names.payer}
             payerId={addresses.payer}
-            amount={cheque ? BigInt(cheque.amount) : CHEQUE_AMOUNT}
-            memo={cheque?.memo ?? memo}
+            amount={cheque ? BigInt(cheque.amount) : draft.amount}
+            memo={cheque?.memo ?? draft.memo}
             dueDay={dueDay}
             contractId={net.contracts.cheque}
             writeTx={cheque?.hash}
@@ -539,15 +548,20 @@ export function TryPage() {
         </div>
 
         <section className="pd-try__step" aria-labelledby="pd-try-step">
-          <p className="pd-try__eyebrow">{stepOf}</p>
+          <p className="pd-try__eyebrow">
+            {stepOf}
+            {s.board.length > 0 && at < STEP_IDS.indexOf("saver") && ` · ${t("cheques.drawer.title", { id: cheque!.id })}`}
+          </p>
           <h2 className="pd-try__steptitle" id="pd-try-step">
-            {t(`steps.${current}.title` as Key)}
+            {t(current === "write" && s.many ? "steps.write.many.title" : (`steps.${current}.title` as Key))}
           </h2>
           <p className="pd-try__text">{card.text}</p>
           {card.region && <div className="pd-try__region">{card.region}</div>}
           {card.notices}
           {card.action && <div className="pd-try__action">{card.action}</div>}
         </section>
+
+        {s.board.length > 0 && <ChequeBoard key={cheque!.id} s={s} />}
 
         <AccountStrip
           label={t("strip.label")}
@@ -638,11 +652,11 @@ function PinnedAction({ id, s, t }: { id: StepId; s: ReturnType<typeof useTry>; 
     case "accounts":
       return b(s.setupRunning, "steps.accounts.busy", a.openAccounts, "steps.accounts.cta");
     case "write":
-      return b(s.writing.state === "running", "steps.write.busy", a.writeCheque, "steps.write.cta");
+      return b(s.writing.state === "running", s.many ? "team.busy" : "steps.write.busy", a.writeCheque, s.many ? "team.cta" : "steps.write.cta");
     case "cash":
-      return s.cashFailed?.errorName === "TooCloseToDue" ? (
+      return s.isDue || s.cashFailed?.errorName === "TooCloseToDue" ? (
         <Button block onClick={a.skipCash}>
-          {t("steps.cash.skip")}
+          {t(s.isDue ? "steps.guardian.next" : "steps.cash.skip")}
         </Button>
       ) : (
         b(s.cashRunning, "steps.cash.busy", a.cashNow, "steps.cash.cta")
@@ -652,6 +666,7 @@ function PinnedAction({ id, s, t }: { id: StepId; s: ReturnType<typeof useTry>; 
     case "clock":
       return b(s.clockRunning, "steps.clock.busy", a.runClock, "steps.clock.cta");
     case "settle":
+      if (s.settled) return b(false, "steps.guardian.next", a.seenSettled, "steps.guardian.next");
       return b(s.settling.state === "running", "steps.settle.busy", a.settle, "steps.settle.cta");
     case "saver":
       return b(s.withdrawing.state === "running", "steps.saver.busy", a.withdraw, "steps.saver.cta");

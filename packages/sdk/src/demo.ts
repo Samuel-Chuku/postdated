@@ -73,7 +73,7 @@ export interface SettleResult {
   /** "" when it was already settled on chain (by the keeper or the pool's own sweep). */
   hash: string;
   /** Who the face amount went to. */
-  holder: "pool" | "receiver";
+  holder: "pool" | "receiver" | "saver";
   /** USDC units paid. */
   amount: string;
   /** Pool-held only: face minus what the pool paid for it, when still known. */
@@ -98,6 +98,9 @@ export interface WithdrawResult {
 
 /** Pool sweeps tried before giving up; each settles up to 20 overdue cheques, oldest first. */
 const SETTLE_SWEEPS = 5;
+/** Reads after a sweep, this far apart: a testnet node can be a ledger behind the one that took the transaction. */
+const SETTLE_READS = 4;
+const SETTLE_READ_MS = 1_500;
 
 export class DemoAccounts {
   readonly keys: Record<Role, Keypair>;
@@ -165,12 +168,12 @@ export class DemoAccounts {
   }
 
   /**
-   * Cash cheque `id` early for the receiver: the saver funds the pool first if it hasn't yet.
+   * Cash cheque `id` early for its holder, the receiver unless said: the saver funds the pool first if it hasn't yet.
    * Reports each step as it starts and lands; throws the first failure after reporting it.
    */
-  async cashNow(id: bigint, onEvent: (e: CashEvent) => void, progress: CashProgress = {}): Promise<CashProgress> {
+  async cashNow(id: bigint, onEvent: (e: CashEvent) => void, progress: CashProgress = {}, holder: "receiver" | "saver" = "receiver"): Promise<CashProgress> {
     const out: CashProgress = { ...progress };
-    const { receiver, saver } = this.keys;
+    const { saver } = this.keys;
     const step = async (s: CashStep, run: () => Promise<{ hash: string; amount?: bigint }>) => {
       if (out[s]) return;
       onEvent({ step: s, state: "running" });
@@ -196,7 +199,7 @@ export class DemoAccounts {
       const c = await this.pd.getCheque(id);
       if (c.holder === this.pd.net.contracts.pool) return { hash: "" };
       const q = await this.pd.quote(id);
-      const r = await this.pd.cashNow(receiver, id, q.price);
+      const r = await this.pd.cashNow(this.keys[holder], id, q.price);
       return { hash: r.hash, amount: r.value };
     });
     return out;
@@ -222,7 +225,7 @@ export class DemoAccounts {
   private async settleOnce(id: bigint): Promise<SettleResult> {
     const pool = this.pd.net.contracts.pool;
     const c = await this.pd.getCheque(id);
-    const holder = c.holder === pool ? "pool" : "receiver";
+    const holder = c.holder === pool ? "pool" : c.holder === this.address("saver") ? "saver" : "receiver";
     const amount = BigInt(c.amount).toString();
     if (c.status === Status.Settled) return { hash: "", holder, amount };
     if (c.status !== Status.Open) throw new PostdatedError("This cheque was released, so there is nothing to settle.", "contract", "cheque", undefined, "NotOpen");
@@ -231,15 +234,23 @@ export class DemoAccounts {
       throw new PostdatedError("This cheque isn't due yet.", "contract", "cheque", undefined, "NotDue");
     }
 
-    if (holder === "receiver") {
-      const r = await this.pd.settle(this.keys.receiver, id);
+    // Anyone may settle, so the payer sends it: the holder and the saver stay free to send something of their own.
+    if (holder !== "pool") {
+      const r = await this.pd.settle(this.keys.payer, id);
       return { hash: r.hash, holder, amount };
     }
     const h = await this.pd.held(id);
     const gain = h ? (h.face - h.cost).toString() : undefined;
+    let hash = "";
     for (let i = 0; i < SETTLE_SWEEPS; i++) {
-      const r = await this.pd.settleDue(this.keys.saver, 20);
-      if ((await this.pd.getCheque(id)).status === Status.Settled) return { hash: r.hash, holder, amount, gain };
+      const r = await this.pd.settleDue(this.keys.payer, 20);
+      hash = r.hash || hash;
+      for (let n = 0; n < SETTLE_READS; n++) {
+        if (n) await new Promise((done) => setTimeout(done, SETTLE_READ_MS));
+        if ((await this.pd.getCheque(id)).status === Status.Settled) return { hash, holder, amount, gain };
+        // A full sweep may have stopped before this cheque: sweep again at once.
+        if (r.value === 20) break;
+      }
       if (r.value === 0) break;
     }
     throw new PostdatedError("The pool hasn't settled this cheque yet. Try again in a few seconds.", "network");

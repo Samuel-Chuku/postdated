@@ -21,3 +21,4 @@
 .pd-write__switch { display: flex; flex-wrap: wrap; gap: var(--pd-2) var(--pd-5); }
 .pd-write__switch a { font-size: 15px; line-height: 22px; font-weight: 600; color: var(--pd-accent-text); text-underline-offset: 3px; }
 .pd-write__asker { display: block; margin-top: var(--pd-2); overflow-wrap: anywhere; font-family: var(--pd-mono); font-size: 13px; line-height: 20px; }
+.pd-write__from { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }

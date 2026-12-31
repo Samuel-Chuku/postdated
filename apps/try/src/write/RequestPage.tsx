@@ -14,6 +14,7 @@ import { net, pd } from "../lib/net.ts";
 import { DAYS, MEMO_MAX, MIN_UNITS, cleanMemo, requestLink } from "@postdated/sdk/request";
 import { loadSession } from "../lib/session.ts";
 import { useWallet } from "../lib/wallet.ts";
+import { rememberAsked } from "../lib/asked.ts";
 import { CopyLink } from "./CopyLink.tsx";
 import "./write.css";
 
@@ -177,6 +178,7 @@ export function RequestPage() {
         <div className="pd-write__link">
           <p className="pd-input__label">{t("request.link")}</p>
           {link ? <CopyLink href={link} onCopy={() => {
+                rememberAsked(link);
                 setArrived(undefined);
                 setWatching(payee);
               }} /> : <p className="pd-write__hint">{t("request.linkHint")}</p>}
@@ -197,7 +199,7 @@ export function RequestPage() {
         ) : (
           watching && (
             <Notice kind="pending" title={t("request.waitingTitle")}>
-              {t("request.waiting")}
+              {t("request.waiting")} <a href="/cheques">{t("request.kept")}</a>
             </Notice>
           )
         )}
