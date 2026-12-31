@@ -7,6 +7,7 @@
   "description": "End-to-end runs against testnet and the running services",
   "scripts": {
     "test:try-team": "vite-node src/try-team.ts",
+    "test:refusals": "vite-node src/refusals.ts",
     "test:guardian": "vite-node src/guardian.ts",
     "test:testnet": "vite-node src/testnet.ts",
     "test:anchor": "vite-node src/anchor.ts",

@@ -94,7 +94,15 @@ async function busyVisitor() {
   await press("Cash now");
   await story(`Ada cashed cheque ${first} now`);
   await press("Try to cancel it");
-  await page.getByText("Refused by the contract").first().waitFor({ timeout: 30_000 });
+  await story("Northwind tried to cancel");
+  // Every refusal so far is a failed transaction anyone can open.
+  const attempts = page.locator(".pd-story__row--refused");
+  if ((await page.locator(".pd-story__more").count()) > 0) await page.locator(".pd-story__more").click();
+  // The last one's transaction may still be on its way.
+  await attempts.locator("a").nth(5).waitFor({ timeout: 60_000 }).catch(() => undefined);
+  const linked = await attempts.locator("a").count();
+  expect(linked === 6 && (await attempts.count()) === 6, `${linked} of ${await attempts.count()} refusals link to their transaction, not 6 of 6`);
+  console.log("ok    all six refusals so far link to their failed transaction");
   await press("Run the clock");
   await page.reload();
   await page.getByText("3 cheques written in one transaction").waitFor();
