@@ -7,7 +7,8 @@
   "description": "Postdated protocol client: accounts, the tap, cheques and the pool on Stellar",
   "exports": {
     ".": "./src/index.ts",
-    "./bank": "./src/bank.ts"
+    "./bank": "./src/bank.ts",
+    "./request": "./src/request.ts"
   },
   "scripts": {
     "test": "tsc --noEmit && vitest run",

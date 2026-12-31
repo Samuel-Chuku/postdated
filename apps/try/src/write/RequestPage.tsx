@@ -11,7 +11,7 @@ import { Notice } from "../ui/Notice.tsx";
 import { useI18n } from "../i18n/index.tsx";
 import { payerReady, setUpDemo } from "../lib/demo-setup.ts";
 import { net, pd } from "../lib/net.ts";
-import { DAYS, MEMO_MAX, MIN_UNITS, cleanMemo, requestLink } from "../lib/request.ts";
+import { DAYS, MEMO_MAX, MIN_UNITS, cleanMemo, requestLink } from "@postdated/sdk/request";
 import { loadSession } from "../lib/session.ts";
 import { useWallet } from "../lib/wallet.ts";
 import { CopyLink } from "./CopyLink.tsx";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MEMO_MAX, readRequest, requestLink, type PaymentRequest } from "./request.ts";
+import { MEMO_MAX, readRequest, requestLink, type PaymentRequest } from "../src/request.ts";
 
 const to = "GBFPKBIG6NHXVZY32ZYPMXYXYRRV4UBW2XSF5SG5J2XPEKYLNRZQBQJX";
 const ask: PaymentRequest = { to, units: 2_505_000_000n, days: 30, memo: "Invoice 12 & café #3" };

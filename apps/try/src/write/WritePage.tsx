@@ -13,7 +13,7 @@ import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
 import { useI18n, type Key } from "../i18n/index.tsx";
 import { net, pd } from "../lib/net.ts";
-import { DAYS, MEMO_MAX, MIN_UNITS as USDC, cleanMemo, readRequest } from "../lib/request.ts";
+import { DAYS, MEMO_MAX, MIN_UNITS as USDC, cleanMemo, readRequest } from "@postdated/sdk/request";
 import { loadSession, saveSession } from "../lib/session.ts";
 import { walletMoved } from "../lib/wallet.ts";
 import { CopyLink } from "./CopyLink.tsx";

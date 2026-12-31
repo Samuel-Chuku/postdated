@@ -1,6 +1,7 @@
 // A payment request, carried whole in its link: /write#to=G…&amount=250&days=30&memo=Invoice+12
 // It sits after the "#", so the browser never sends it to a server. Nothing is on chain until the payer writes the cheque.
-import { isAccountId, usdc } from "@postdated/sdk";
+import { isAccountId } from "./address.ts";
+import { usdc } from "./amount.ts";
 
 export const DAYS = [7, 14, 30, 60, 90];
 export const MEMO_MAX = 64;

@@ -1,7 +1,7 @@
 // A team payment as pasted text, one person a line: account, amount, days, memo. A spreadsheet's tabs work too.
 // The page checks here what the batch contract would refuse, so nothing is signed that can't go through.
 import { BATCH_LIMITS, isAccountId, usdc } from "@postdated/sdk";
-import { MIN_UNITS, cleanMemo } from "./request.ts";
+import { MIN_UNITS, cleanMemo } from "@postdated/sdk/request";
 
 export const TEAM_MIN_DAYS = 7;
 /** The cheque contract takes 180 days; a little less leaves time to sign on the demo clock. */
