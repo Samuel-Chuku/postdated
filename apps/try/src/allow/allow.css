@@ -6,11 +6,27 @@
 .pd-allow__rules dd:last-child { margin-bottom: 0; }
 .pd-allow__list { display: flex; flex-direction: column; gap: var(--pd-3); max-width: 560px; }
 .pd-allow__list ul { display: flex; flex-direction: column; gap: var(--pd-3); margin: 0; padding: 0; list-style: none; }
-.pd-allow__list li { display: flex; flex-direction: column; gap: var(--pd-2); padding: var(--pd-4) var(--pd-5); border: 1px solid var(--pd-rule); border-radius: 12px; background: var(--pd-surface); }
-.pd-allow__list p { margin: 0; }
+.pd-allow__card { display: flex; flex-direction: column; gap: var(--pd-2); padding: var(--pd-4) var(--pd-5); border: 1px solid var(--pd-rule); border-radius: 12px; background: var(--pd-surface); }
+.pd-allow__card p, .pd-allow__more p { margin: 0; }
 .pd-allow__who { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--pd-2); }
 .pd-allow__no { font-family: var(--pd-mono); font-size: 13px; line-height: 20px; color: var(--pd-ink-3); }
-.pd-allow__left { font-size: 18px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.pd-allow__limits, .pd-allow__ask { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
+.pd-allow__left { font-size: 24px; line-height: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pd-allow__ask { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
 .pd-allow__ask { display: flex; flex-direction: column; gap: var(--pd-3); }
-.pd-allow__list .pd-write__actions { align-items: center; margin-top: var(--pd-1); }
+.pd-allow__card .pd-write__actions { align-items: center; margin-top: var(--pd-2); }
+.pd-allow__facts { display: flex; flex-wrap: wrap; gap: var(--pd-3) var(--pd-6); margin: var(--pd-1) 0 0; }
+.pd-allow__facts dt { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
+.pd-allow__facts dd { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pd-allow__more { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pd-3); max-width: 560px; font-size: 15px; line-height: 22px; color: var(--pd-ink-2); }
+.pd-allow__more h2 { color: var(--pd-ink); }
+
+/* What the agent did, one transaction a row. */
+.pd-allow__event { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: var(--pd-4); align-items: start; padding: 16px 20px; }
+.pd-allow__mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--pd-mist-2); color: var(--pd-accent-text); }
+.pd-allow__what { display: flex; flex-direction: column; min-width: 0; }
+.pd-allow__name { font-size: 15px; line-height: 22px; font-weight: 600; }
+.pd-allow__name a { color: inherit; text-underline-offset: 3px; }
+.pd-allow__name a:focus-visible { outline: 2px solid var(--pd-accent-text); outline-offset: 2px; }
+.pd-allow__sub { display: flex; flex-wrap: wrap; gap: 0 var(--pd-2); overflow-wrap: anywhere; font-size: 13px; line-height: 20px; color: var(--pd-ink-3); }
+.pd-allow__sum { display: flex; flex-direction: column; align-items: flex-end; gap: var(--pd-1); }
+@media (max-width: 519px) { .pd-allow__event { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 16px; } .pd-allow__mark { display: none; } }

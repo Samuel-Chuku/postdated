@@ -26,8 +26,8 @@ function expect(ok: boolean, what: string) {
 
 const home = mkdtempSync(join(tmpdir(), "postdated-agent-"));
 cpSync(`${root}packages/mcp/dist`, join(home, "dist"), { recursive: true });
-const command = (name: string) => {
-  const p = spawn(process.execPath, ["--no-deprecation", join(home, "dist/owner.mjs"), name], { env: { ...process.env, POSTDATED_SITE: site } });
+const command = (name: string, ...args: string[]) => {
+  const p = spawn(process.execPath, ["--no-deprecation", join(home, "dist/owner.mjs"), name, ...args], { env: { ...process.env, POSTDATED_SITE: site } });
   let out = "";
   p.stdout.on("data", (d) => (out += d));
   p.stderr.on("data", (d) => (out += d));
@@ -132,13 +132,36 @@ try {
     return { error: !!r.isError, text, data: r.isError ? undefined : JSON.parse(text) };
   };
   const pay = { to: wallet.publicKey(), due_in_days: 90, memo: "Research" };
-  expect((await call("my_account")).data.allowance.per_cheque === "100.00", "the assistant reads the wallet's limits");
+  const account = await call("my_account");
+  if (account.error) throw new Error(`my_account: ${account.text}`);
+  expect(account.data.allowance.per_cheque === "100.00", "the assistant reads the wallet's limits");
   expect((await call("write_cheque", { ...pay, amount: "150" })).error, "150, over the limit, is refused");
   const paid = await call("write_cheque", { ...pay, amount: "60" });
   expect(!paid.error, `it wrote cheque ${paid.data?.cheque} from the wallet's money`);
 
   await visit(link);
   await page.getByText("940.00 USDC left").waitFor({ timeout: TX_MS });
+  await page.getByText(`Cheque ${paid.data.cheque} to ${wallet.publicKey().slice(0, 4)}`).waitFor({ timeout: TX_MS });
+  await page.getByText("Research").waitFor();
+  expect(true, "the agent's page shows the cheque it wrote");
+  await shot("6-activity");
+  await page.goto(`${site}/agent`);
+  await button("Set up another agent").waitFor({ timeout: TX_MS });
+  expect((await page.getByText("agent:connect").count()) === 0, "with an agent at work, the setup command waits behind Set up another agent");
+  await shot("7-list");
+  await button("Set up another agent").click();
+  await page.getByText("agent:connect --name research").waitFor();
+  const second = command("connect", "--name", "research");
+  const secondLink = await until("the second agent's link", () => /#agent=(G\w{55})/.exec(second.text())?.[1]);
+  second.p.kill();
+  const other = new Client({ name: "e2e", version: "1" });
+  await other.connect(new StdioClientTransport({ command: process.execPath, args: [join(home, "dist/main.mjs")], env: { POSTDATED_AGENT: "research" }, stderr: "ignore" }));
+  const r = await other.callTool({ name: "my_account", arguments: {} });
+  await other.close();
+  expect(secondLink !== agent && (r.content as { text: string }[])[0]!.text.includes(secondLink), "a second, named agent has its own key beside the first");
+  await button("Cancel").click();
+  await page.getByRole("link", { name: "Manage agent" }).click();
+  await page.getByRole("heading", { name: `Agent ${agent.slice(0, 4)}` }).waitFor({ timeout: TX_MS });
   expect((await page.getByLabel("USDC it can use in total").count()) === 0, "coming back shows its limits, not a form that would replace them");
   await button("Change limits").click();
   expect((await page.getByLabel("USDC it can use in total").inputValue()) === "940", "Change limits starts from the limits it has");
@@ -149,6 +172,7 @@ try {
   expect((await call("my_account")).data.allowance.per_cheque === "200.00", "the running assistant follows the new limits, with no restart");
   expect(!(await call("write_cheque", { ...pay, amount: "150" })).error, "150 is allowed now");
 
+  await page.getByText("Limits changed").waitFor({ timeout: TX_MS });
   await page.reload();
   await page.getByText("790.00 USDC left").waitFor({ timeout: TX_MS });
   await button("Stop agent").click();
