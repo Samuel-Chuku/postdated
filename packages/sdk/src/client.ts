@@ -47,6 +47,14 @@ export interface Sent<T> {
   hash: string;
 }
 
+/** One thing that happened to an allowance, in its own transaction. `at` is in Unix seconds. */
+export type AllowanceEvent = { allowance: bigint; tx: string; at: number; amount: bigint } & (
+  | { kind: "opened"; perCheque: bigint; perDay: bigint }
+  | { kind: "toppedUp" }
+  | { kind: "wrote"; cheque: bigint; to: string }
+  | { kind: "closed" }
+);
+
 type Unwrapped<T> = T extends sc.Result<infer V> ? V : T;
 
 export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
@@ -626,6 +634,32 @@ export class Postdated {
     }
   }
 
+  /** What happened to these allowances in the week testnet remembers, oldest first. Takes some seconds. */
+  async allowanceEvents(ids: bigint[]): Promise<AllowanceEvent[]> {
+    try {
+      const topics = ["opened", "topped_up", "agent_wrote", "closed"].map((name) => [topic(name), "*"]);
+      const events = await this.weekOfEvents([{ type: "contract", contractIds: [this.net.contracts.allowance], topics }]);
+      return events.flatMap((e): AllowanceEvent[] => {
+        const allowance = BigInt(scValToNative(e.topic[1]!) as bigint);
+        if (!ids.includes(allowance)) return [];
+        const v = scValToNative(e.value) as Record<string, bigint | string>;
+        const at = { allowance, tx: e.txHash, at: Math.floor(Date.parse(e.ledgerClosedAt) / 1000) };
+        switch (String(scValToNative(e.topic[0]!))) {
+          case "opened":
+            return [{ ...at, kind: "opened", amount: BigInt(v.amount!), perCheque: BigInt(v.per_cheque!), perDay: BigInt(v.per_day!) }];
+          case "topped_up":
+            return [{ ...at, kind: "toppedUp", amount: BigInt(v.amount!) }];
+          case "agent_wrote":
+            return [{ ...at, kind: "wrote", amount: BigInt(v.amount!), cheque: BigInt(v.cheque!), to: String(v.to) }];
+          default:
+            return [{ ...at, kind: "closed", amount: BigInt(v.returned!) }];
+        }
+      });
+    } catch (e) {
+      throw toPostdatedError("allowance", e);
+    }
+  }
+
   /** The most any owner can set, compiled into the contract. */
   async allowanceLimits(): Promise<AllowanceLimits> {
     return this.read("allowance", () => this.allowance().limits());
@@ -889,47 +923,53 @@ export class Postdated {
     ];
   }
 
+  /** Every event these filters match that testnet still remembers, about seven days, oldest first. Read a few parts at a time. */
+  private async weekOfEvents(filters: rpc.Api.EventFilter[]): Promise<rpc.Api.EventResponse[]> {
+    const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
+    const starts: number[] = [];
+    // The oldest ledger is about to leave the window, so start a little after it.
+    for (let at = health.oldestLedger + 20; at <= health.latestLedger; at += HISTORY_PART) starts.push(at);
+    const pages: rpc.Api.EventResponse[][] = starts.map(() => []);
+    const read = async (startLedger: number) => {
+      const endLedger = Math.min(startLedger + HISTORY_PART, health.latestLedger + 1);
+      for (let n = 1; ; n++) {
+        try {
+          return await withTimeout(this.server.getEvents({ startLedger, endLedger, filters, limit: 10_000 }), 2 * RPC_TIMEOUT_MS, "events read");
+        } catch (e) {
+          if (n > MAX_TRIES) throw e;
+          await sleep(1_500 * n);
+        }
+      }
+    };
+    let next = 0;
+    const worker = async () => {
+      for (let i = next++; i < starts.length; i = next++) pages[i] = (await read(starts[i]!)).events;
+    };
+    await Promise.all(Array.from({ length: HISTORY_READERS }, worker));
+    return pages.flat();
+  }
+
   /**
    * Every cheque written by or to these accounts that testnet still remembers, about seven days, newest first. The
    * whole contract's events are read for it, a few parts at a time, so it takes some seconds: show recentCheques first.
    */
   async chequeHistory(accounts: string[]): Promise<RecentCheque[]> {
     try {
-      const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
       const filters = this.chequeFilters();
       const { cheque, pool } = this.net.contracts;
-      const parts: number[] = [];
-      // The oldest ledger is about to leave the window, so start a little after it.
-      for (let at = health.oldestLedger + 20; at <= health.latestLedger; at += HISTORY_PART) parts.push(at);
       const mine = new Map<bigint, Omit<RecentCheque, "cheque">>();
       const closed = new Map<bigint, string>();
       const cashed = new Map<bigint, { tx: string; price?: bigint }>();
-      const read = async (startLedger: number) => {
-        const endLedger = Math.min(startLedger + HISTORY_PART, health.latestLedger + 1);
-        for (let n = 1; ; n++) {
-          try {
-            return await withTimeout(this.server.getEvents({ startLedger, endLedger, filters, limit: 10_000 }), 2 * RPC_TIMEOUT_MS, "cheque events read");
-          } catch (e) {
-            if (n > MAX_TRIES) throw e;
-            await sleep(1_500 * n);
-          }
-        }
-      };
-      const worker = async () => {
-        for (let part = parts.pop(); part !== undefined; part = parts.pop()) {
-          for (const e of (await read(part)).events) {
-            const name = String(scValToNative(e.topic[0]!));
-            const id = BigInt(scValToNative(e.topic[1]!) as bigint);
-            const from = e.contractId?.contractId();
-            if (from === cheque && name === "written") {
-              const v = scValToNative(e.value) as { holder: string; payer: string };
-              if (accounts.includes(v.holder) || accounts.includes(v.payer)) mine.set(id, { writeTx: e.txHash, ledger: e.ledger, writtenAt: Math.floor(Date.parse(e.ledgerClosedAt) / 1000), payee: v.holder });
-            } else if (from === cheque) closed.set(id, e.txHash);
-            else if (from === pool) cashed.set(id, { tx: e.txHash, price: (scValToNative(e.value) as { price?: bigint }).price });
-          }
-        }
-      };
-      await Promise.all(Array.from({ length: HISTORY_READERS }, worker));
+      for (const e of await this.weekOfEvents(filters)) {
+        const name = String(scValToNative(e.topic[0]!));
+        const id = BigInt(scValToNative(e.topic[1]!) as bigint);
+        const from = e.contractId?.contractId();
+        if (from === cheque && name === "written") {
+          const v = scValToNative(e.value) as { holder: string; payer: string };
+          if (accounts.includes(v.holder) || accounts.includes(v.payer)) mine.set(id, { writeTx: e.txHash, ledger: e.ledger, writtenAt: Math.floor(Date.parse(e.ledgerClosedAt) / 1000), payee: v.holder });
+        } else if (from === cheque) closed.set(id, e.txHash);
+        else if (from === pool) cashed.set(id, { tx: e.txHash, price: (scValToNative(e.value) as { price?: bigint }).price });
+      }
       const ids = [...mine.keys()].sort((a, b) => (a > b ? -1 : 1));
       const cheques = await this.getCheques(ids);
       return ids.map((id, i) => {
