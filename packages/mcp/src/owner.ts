@@ -1,4 +1,6 @@
-// The owner's three commands, on testnet:
+// The owner's commands, on testnet. With your own wallet as the owner:
+//   pnpm --filter @postdated/mcp agent:connect   makes the agent's key here and prints a link: you set the limits there
+// Or with an owner key kept on this computer:
 //   pnpm --filter @postdated/mcp agent:open    [--deposit 1000] [--per-cheque 100] [--per-day 250] [--days 30]
 //   pnpm --filter @postdated/mcp agent:limits  the same options: only what you name changes
 //   pnpm --filter @postdated/mcp agent:close
@@ -8,7 +10,7 @@
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { Keypair, PostdatedError, formatUsdc, setUpWallet, txUrl, usdc } from "@postdated/sdk";
-import { AGENT_ENV, OWNER_ENV, SERVER, client, readEnv, writeEnv } from "./config.ts";
+import { AGENT_ENV, OWNER_ENV, SERVER, SITE, client, readEnv, writeEnv } from "./config.ts";
 import { DAY, askLimits, describe, fromOptions, load, same, save, type Limits, type Most, type Options } from "./limits.ts";
 
 const pd = client();
@@ -59,6 +61,7 @@ const openWith = (owner: Keypair, agent: Keypair, l: Limits) =>
 async function open(args: string[]) {
   const options = optionsFrom(args);
   const known = readEnv(AGENT_ENV);
+  if (known.POSTDATED_OWNER) return console.log(byWallet(known));
   if (known.POSTDATED_ALLOWANCE_ID)
     return console.log(`Your agent already has allowance ${known.POSTDATED_ALLOWANCE_ID}. Change its limits with: ${RUN} agent:limits\nOr stop it with: ${RUN} agent:close`);
 
@@ -83,8 +86,7 @@ Allowance ${r.value} is open: ${describe(limits, now)}.
   agent  ${agent.publicKey()}
   tx     ${txUrl(pd.net, r.hash)}
 
-Add it to Claude Code:
-  claude mcp add postdated -- node ${SERVER}
+${ADD}
 
 Change the limits any time with: ${RUN} agent:limits
 
@@ -96,6 +98,55 @@ your files can read both, so this layout is for testnet.`);
 async function openAgent(agent: Keypair) {
   if (!(await pd.accountExists(agent.publicKey()))) await pd.friendbot(agent.publicKey());
   if (!(await pd.canReceiveUsdc(agent.publicKey()))) await pd.trustUsdc(agent);
+}
+
+const pageFor = (agent: Keypair) => `${SITE}/agent#agent=${agent.publicKey()}`;
+const byWallet = (known: Record<string, string>) =>
+  `Your wallet owns this agent's allowance, so only it can change or stop it. Open: ${pageFor(Keypair.fromSecret(known.POSTDATED_AGENT_SECRET!))}`;
+
+const ADD = `Add it to Claude Code:
+  claude mcp add postdated -- node ${SERVER}`;
+
+/** How long to wait for the owner to approve in their wallet, and how often to look. */
+const WAIT_MS = 15 * 60_000;
+const LOOK_MS = 4_000;
+
+/** The owner is a wallet on the site. Only the agent's key is made here, and the chain says when the wallet has approved. */
+async function connect() {
+  const known = readEnv(AGENT_ENV);
+  if (known.POSTDATED_ALLOWANCE_ID && !known.POSTDATED_OWNER)
+    return console.log(`Your agent uses allowance ${known.POSTDATED_ALLOWANCE_ID}, owned by the key in packages/mcp/owner.env. Stop that one first, then run this again: ${RUN} agent:close`);
+  const secret = known.POSTDATED_AGENT_SECRET || Keypair.random().secret();
+  const agent = Keypair.fromSecret(secret);
+  const me = agent.publicKey();
+  if (known.POSTDATED_OWNER && (await pd.findAllowances({ agent: me, owner: known.POSTDATED_OWNER })).some((a) => !a.closed))
+    return console.log(`Your agent is connected already.\n${byWallet(known)}`);
+
+  writeEnv(AGENT_ENV, { POSTDATED_AGENT_SECRET: secret });
+  console.log("Setting up the agent's testnet account. About 15 seconds.");
+  await openAgent(agent);
+  console.log(`
+Open this in the browser that has your wallet, choose the limits and approve:
+  ${pageFor(agent)}
+
+Waiting for your approval. You can also stop here and run this again later.`);
+  for (const end = Date.now() + WAIT_MS; Date.now() < end; await new Promise((r) => setTimeout(r, LOOK_MS))) {
+    // A slow answer from testnet only means looking again.
+    const open = (await pd.findAllowances({ agent: me }).catch(() => [])).find((a) => !a.closed);
+    if (!open) continue;
+    writeEnv(AGENT_ENV, { POSTDATED_AGENT_SECRET: secret, POSTDATED_OWNER: open.owner, POSTDATED_ALLOWANCE_ID: String(open.id) });
+    const l: Limits = { deposit: BigInt(open.balance), perCheque: BigInt(open.per_cheque), perDay: BigInt(open.per_day), expires: BigInt(open.expires) };
+    return console.log(`
+Allowance ${open.id} is open: ${describe(l, await pd.chainTime())}.
+  owner  ${open.owner}  (check that this is your wallet)
+  agent  ${me}
+
+${ADD}
+
+Change the limits or stop the agent any time on the same page. Your assistant follows by itself.
+The agent's key is in packages/mcp/agent.env, which git ignores. Your wallet's key never left your wallet.`);
+  }
+  throw new Error(`no approval yet. Carry on with: ${RUN} agent:connect`);
 }
 
 /** Closes it and says what came back, or undefined when it was closed before. */
@@ -111,7 +162,9 @@ async function closed(owner: Keypair, id: string) {
 
 async function limits(args: string[]) {
   const options = optionsFrom(args);
-  const { POSTDATED_AGENT_SECRET: agentSecret, POSTDATED_ALLOWANCE_ID: id } = readEnv(AGENT_ENV);
+  const known = readEnv(AGENT_ENV);
+  if (known.POSTDATED_OWNER) return console.log(byWallet(known));
+  const { POSTDATED_AGENT_SECRET: agentSecret, POSTDATED_ALLOWANCE_ID: id } = known;
   const { POSTDATED_OWNER_SECRET: ownerSecret, POSTDATED_NEXT_LIMITS: saved } = readEnv(OWNER_ENV);
   if (!id || !agentSecret || !ownerSecret) return console.log(`There's no open allowance here. Open one with: ${RUN} agent:open`);
   const [owner, agent] = [Keypair.fromSecret(ownerSecret), Keypair.fromSecret(agentSecret)];
@@ -163,7 +216,9 @@ Restart your assistant's session so its tools use the new allowance.`);
 }
 
 async function close() {
-  const { POSTDATED_AGENT_SECRET: agent = "", POSTDATED_ALLOWANCE_ID: id } = readEnv(AGENT_ENV);
+  const known = readEnv(AGENT_ENV);
+  if (known.POSTDATED_OWNER) return console.log(byWallet(known));
+  const { POSTDATED_AGENT_SECRET: agent = "", POSTDATED_ALLOWANCE_ID: id } = known;
   const secret = readEnv(OWNER_ENV).POSTDATED_OWNER_SECRET;
   if (!id || !secret) return console.log("There's no open allowance here.");
   const r = await closed(Keypair.fromSecret(secret), id);
@@ -174,10 +229,11 @@ async function close() {
 
 const [command, ...args] = process.argv.slice(2);
 try {
-  if (command === "open") await open(args);
+  if (command === "connect") await connect();
+  else if (command === "open") await open(args);
   else if (command === "limits") await limits(args);
   else if (command === "close") await close();
-  else throw new Error("say open, limits or close");
+  else throw new Error("say connect, open, limits or close");
 } catch (e) {
   console.error(e instanceof Error ? e.message.split("\n")[0] : "failed");
   process.exit(1);

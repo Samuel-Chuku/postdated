@@ -6,18 +6,24 @@ An MCP server. It lets an assistant such as Claude ask to be paid, pay and get p
 
 ```bash
 pnpm install
-pnpm --filter @postdated/mcp agent:open    # two testnet accounts and an allowance, about 30 seconds
+pnpm --filter @postdated/mcp agent:connect   # makes the agent's key and prints a link
 claude mcp add postdated -- node "$PWD/packages/mcp/dist/main.mjs"
 ```
 
-`agent:open` asks how much the agent can use, and shows the most each limit can be. To skip the questions, name what you want: `--deposit 1000 --per-cheque 100 --per-day 250 --days 30`.
+Open the link in the browser that has your wallet, choose the limits and approve. The command waits, finds the allowance on chain and saves its number. The agent's key stays on your computer and yours stays in your wallet. Change the limits or stop the agent on the same page (`/agent`); a running assistant follows by itself.
+
+The link opens the live site. For a page running on your computer, set `POSTDATED_SITE`, such as `POSTDATED_SITE=http://localhost:5173`.
+
+### Without a wallet
+
+`agent:open` makes an owner key on your computer too, opens an allowance, and needs no browser. It asks how much the agent can use, and shows the most each limit can be. To skip the questions, name what you want: `--deposit 1000 --per-cheque 100 --per-day 250 --days 30`.
 
 | Command | What it does |
 |---|---|
 | `agent:limits` | Changes the limits. It asks, or changes only what you name, such as `--per-cheque 50` |
 | `agent:close` | Stops the agent and returns what's left |
 
-Limits are fixed on chain once an allowance is open, so `agent:limits` closes it and opens a new one with the same keys. The 24-hour count starts again, and your assistant needs a new session. The server gives the assistant no tool for any of this, and the agent's key can't do it: it takes the owner's.
+Limits are fixed on chain once an allowance is open, so `agent:limits`, like the page, closes it and opens a new one for the same agent. The 24-hour count starts again. After `agent:limits` your assistant needs a new session. The server gives the assistant no tool for any of this, and the agent's key can't do it: it takes the owner's.
 
 With no key it still runs, read-only: `pnpm --filter @postdated/mcp build`, then the `claude mcp add` line.
 
@@ -38,11 +44,13 @@ The allowance contract does, not this server. The agent's key can only write che
 
 - A cheque can't be cancelled, so the server refuses to send an identical one twice unless told to. It forgets when it restarts.
 - Memos are written by strangers. The server tells the assistant never to pay because a memo says so, but the contract's limits are what bound a fooled one.
-- Keys sit in `agent.env` and `owner.env`, ignored by git. An assistant that can read your files can read both, so keep this to testnet.
+- With `agent:connect`, only the agent's key is on your computer, in `agent.env`. With `agent:open`, the owner's is too, in `owner.env`. Git ignores both files, but an assistant that can read your files can read them, so keep this to testnet.
+- Anyone can open an allowance that names your agent. The server uses only the ones from the wallet you connected.
 
 ## Test
 
 ```bash
 pnpm --filter @postdated/mcp test      # against a stand-in chain
 pnpm --filter @postdated/e2e test:mcp  # two agents pay each other on testnet
+pnpm --filter @postdated/e2e test:agent-page  # a wallet sets an agent's limits on the page; needs `just try` or TRY_URL, and Chrome
 ```

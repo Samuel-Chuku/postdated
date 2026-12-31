@@ -36,6 +36,8 @@ export const RPC_TIMEOUT_MS = 10_000;
 export const TX_TIMEOUT_S = 30;
 /** The batch contract's limits, compiled into it. */
 export const BATCH_LIMITS = { payments: 20, payment: 100_000_000_000n, total: 500_000_000_000n, memoBytes: 256 } as const;
+/** The allowance contract's limits, compiled into it. */
+export const ALLOWANCE_LIMITS = { perCheque: 100_000_000_000n, perDay: 500_000_000_000n, balance: 500_000_000_000n, days: 90 } as const;
 const NULL_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 /** One ledger of slack, so "due in N days" counts from when the cheque lands. */
 const LEDGER_SLACK_S = 5;
@@ -60,6 +62,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MAX_TRIES = 3;
 /** The most the RPC returns in one getLedgerEntries call. */
 const MAX_LEDGER_KEYS = 200;
+/** How far back findAllowances looks. */
+const MAX_ALLOWANCES = 1_000;
 class FailedOnChain extends PostdatedError {}
 
 /** Cheques other people may write while a payer reads and approves theirs. */
@@ -565,6 +569,7 @@ export class Postdated {
   async openAllowance(owner: Signer, p: { agent: string; perCheque: bigint; perDay: bigint; expires: bigint; amount: bigint }): Promise<Sent<bigint>> {
     const r = await this.invoke("allowance", owner, () =>
       this.allowance(owner).open({ owner: owner.publicKey(), agent: p.agent, per_cheque: p.perCheque, per_day: p.perDay, expires: p.expires, amount: p.amount }),
+      (id) => [BigInt(id)],
     );
     return { hash: r.hash, value: BigInt(r.value) };
   }
@@ -576,7 +581,7 @@ export class Postdated {
 
   /** The agent writes a cheque from its allowance. Going past a limit throws and moves nothing. Returns the cheque id. */
   async writeAsAgent(agent: Signer, allowance: bigint, p: { to: string; amount: bigint; due: bigint; memo: string }): Promise<Sent<bigint>> {
-    const r = await this.invoke("allowance", agent, () => this.allowance(agent).write({ id: allowance, ...p }));
+    const r = await this.invoke("allowance", agent, () => this.allowance(agent).write({ id: allowance, ...p }), (id) => [BigInt(id)]);
     return { hash: r.hash, value: BigInt(r.value) };
   }
 
@@ -594,6 +599,31 @@ export class Postdated {
 
   async getAllowance(id: bigint): Promise<Allowance> {
     return this.read("allowance", () => this.allowance().get({ id }));
+  }
+
+  /** This owner's or this agent's allowances, closed ones too, newest first. Looks through the newest 1,000. */
+  async findAllowances(who: { owner?: string; agent?: string }): Promise<(Allowance & { id: bigint })[]> {
+    const contract = new Address(this.net.contracts.allowance).toScAddress();
+    const durability = xdr.ContractDataDurability.persistent();
+    const read = (keys: xdr.LedgerKey[]) => withTimeout(this.server.getLedgerEntries(...keys), RPC_TIMEOUT_MS, "allowances read");
+    try {
+      const self = await read([xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key: xdr.ScVal.scvLedgerKeyContractInstance(), durability }))]);
+      const stored = self.entries[0]?.val.contractData().val().instance().storage() ?? [];
+      const next = stored.find((e) => String(scValToNative(e.key())) === "NextId");
+      if (!next) throw new Error("the allowance contract has no next number");
+      const last = Number(scValToNative(next.val())) - 1;
+      const ids = Array.from({ length: Math.min(last, MAX_ALLOWANCES) }, (_, i) => BigInt(last - i));
+      const parts: bigint[][] = [];
+      for (let i = 0; i < ids.length; i += MAX_LEDGER_KEYS) parts.push(ids.slice(i, i + MAX_LEDGER_KEYS));
+      const key = (id: bigint) => xdr.ScVal.scvVec([nativeToScVal("Allowance", { type: "symbol" }), nativeToScVal(id, { type: "u64" })]);
+      const pages = await Promise.all(parts.map((p) => read(p.map((id) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key: key(id), durability }))))));
+      return pages
+        .flatMap((p) => p.entries.map((e) => ({ id: BigInt((scValToNative(e.val.contractData().key()) as [string, bigint])[1]), ...(scValToNative(e.val.contractData().val()) as Allowance) })))
+        .filter((a) => (who.owner === undefined || a.owner === who.owner) && (who.agent === undefined || a.agent === who.agent))
+        .sort((a, b) => (a.id > b.id ? -1 : 1));
+    } catch (e) {
+      throw toPostdatedError("allowance", e);
+    }
   }
 
   /** The most any owner can set, compiled into the contract. */

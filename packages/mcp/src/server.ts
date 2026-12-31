@@ -12,8 +12,8 @@ export interface Options {
   site: string;
   /** Without a key the server can only look cheques up. */
   agent?: Signer;
-  /** Without an allowance the agent can be paid but can't pay. */
-  allowance?: bigint;
+  /** Without an allowance the agent can be paid but can't pay. A function is asked each time, as its owner can replace it. */
+  allowance?: bigint | (() => Promise<bigint | undefined>);
 }
 
 /** A mistake the agent can read and fix. */
@@ -27,8 +27,9 @@ const money = (what: string) =>
 const chequeId = z.coerce.string().regex(/^\d{1,19}$/, "a cheque id is a whole number").describe("The cheque's number");
 const memo = z.string().max(MEMO_MAX).default("").describe(`What it's for, up to ${MEMO_MAX} characters. Public on chain, so nothing private`);
 
-export function createServer({ pd, site, agent, allowance }: Options): McpServer {
+export function createServer({ pd, site, agent, allowance: given }: Options): McpServer {
   const me = agent?.publicKey();
+  const current = async () => (typeof given === "function" ? given() : given);
   const day = pd.net.daySeconds;
   const clock = `One protocol day is ${day} seconds on ${pd.net.name}`;
   const server = new McpServer(
@@ -44,7 +45,7 @@ export function createServer({ pd, site, agent, allowance }: Options): McpServer
   );
 
   const need = () => {
-    if (!agent || !me) throw new Refused("This server has no key, so it can only look cheques up. Its owner can make one with: pnpm --filter @postdated/mcp agent:open");
+    if (!agent || !me) throw new Refused("This server has no key, so it can only look cheques up. Its owner can make one with: pnpm --filter @postdated/mcp agent:connect");
     return { agent, me };
   };
 
@@ -88,6 +89,7 @@ export function createServer({ pd, site, agent, allowance }: Options): McpServer
 
   tool("my_account", "My account", "Your address, your USDC, and what your allowance still lets you pay.", { readOnlyHint: true }, {}, async () => {
     const { me } = need();
+    const allowance = await current();
     const [balance, ready, a, available, now] = await Promise.all([
       pd.usdcBalance(me),
       pd.canReceiveUsdc(me),
@@ -171,12 +173,13 @@ export function createServer({ pd, site, agent, allowance }: Options): McpServer
     },
     async ({ to, amount, due_in_days, memo, repeat }) => {
       const { agent, me } = need();
-      if (allowance === undefined) throw new Refused("You have no allowance, so you can't write cheques. Your owner can open one.");
       if (!isAccountId(to)) throw new Refused("That isn't a Stellar account. It starts with G and has 56 characters.");
       const payee = to.trim();
       if (payee === me) throw new Refused("That's your own account. A cheque goes to someone else.");
       const units = usdc(amount);
       if (units <= 0n) throw new Refused("The amount must be more than zero.");
+      const allowance = await current();
+      if (allowance === undefined) throw new Refused("You have no allowance, so you can't write cheques. Your owner can open one.");
       const text = cleanMemo(memo).trim();
       const key = JSON.stringify([payee, String(units), due_in_days, text]);
       if (sent.has(key) && !repeat) throw new Refused("You already sent this exact cheque. If that call failed, check my_account first: it may have gone through. Set repeat to true only to pay again on purpose.");

@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { Postdated, networkFrom } from "@postdated/sdk";
 import testnet from "../../../deployments/testnet.json" with { type: "json" };
 
-export const SITE = "https://postdated-cyan.vercel.app";
+/** POSTDATED_SITE points the links somewhere else, such as a page running on this computer. */
+export const SITE = (process.env.POSTDATED_SITE || "https://postdated-cyan.vercel.app").replace(/\/+$/, "");
 const home = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** What the server reads. */
 export const AGENT_ENV = join(home, "agent.env");
