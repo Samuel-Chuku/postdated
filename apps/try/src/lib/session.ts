@@ -19,8 +19,18 @@ export interface Refusal {
   label: string;
   /** The contract error's name, e.g. NotHolder; the page words it in the visitor's language. */
   name?: string;
+  /** The contract error's number. */
+  code?: number;
   message: string;
   at: number;
+}
+
+/** Moves a visitor can try on one of several cheques, all refused: Northwind takes it back, the saver or Ada cashes a cheque
+ *  they don't hold, a sold cheque is cashed again, it is settled before its date, or paid a second time. */
+export type AttemptKind = "takeback" | "asSaver" | "asReceiver" | "again" | "early" | "twice";
+export interface Attempt extends Refusal {
+  id: string;
+  kind: AttemptKind;
 }
 
 export type ReceiptKind = "fund" | "open" | "claim-payer" | "claim-saver" | "write" | "team" | "deposit" | "cash" | "settle" | "withdraw" | "ice" | "unpark" | "bank";
@@ -34,6 +44,12 @@ export interface SessionReceipt {
   amount?: string;
   /** team: how many cheques the one transaction wrote. */
   count?: number;
+  /** cash: who sold it. settle: who was paid. Without it, the story's own cheque says. */
+  who?: SettleResult["holder"];
+  /** settle: the protocol day it was due. */
+  day?: number;
+  /** settle: it was settled for the visitor, who pressed nothing. */
+  auto?: boolean;
 }
 
 /** One of the cheques the story wrote together. */
@@ -43,6 +59,10 @@ export interface TeamCheque {
   amount: string;
   days: number;
   memo: string;
+  /** Cashed early, for the cheques the story doesn't follow. */
+  cash?: { hash: string; amount?: string };
+  /** Settled, and who was paid; `payer` when the holder returned it. */
+  closed?: { hash: string; holder: SettleResult["holder"] | "payer" };
 }
 
 export interface Session {
@@ -59,6 +79,10 @@ export interface Session {
   atClock?: boolean;
   /** The settle, once it landed (or was found already settled). */
   settled?: SettleResult;
+  /** It was settled by itself before the visitor got to it; `seen` once they have read so in step 6. */
+  selfSettled?: "new" | "seen";
+  /** What the visitor tried on the other cheques, and the contract's answers. */
+  attempts?: Attempt[];
   /** Ada chose to wait for the date instead of Cash now (or the pool couldn't buy it). */
   waited?: boolean;
   /** The visitor moved on from the due date to the saver. */
