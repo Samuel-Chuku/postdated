@@ -26,6 +26,7 @@
 .pd-list__chip--locked, .pd-list__chip--held { background: var(--pd-lock-tint); color: var(--pd-lock); }
 .pd-list__chip--paid { background: var(--pd-ok-tint); color: var(--pd-ok-ink); }
 .pd-list__chip--returned { background: var(--pd-mist-2); color: var(--pd-ink-2); }
+.pd-list__note { margin: 0; padding: 12px 20px; border-top: var(--pd-hair); font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
 .pd-list__status { padding: 24px 20px; font-size: 14px; line-height: 20px; color: var(--pd-ink-3); }
 
 /* Life track (R2) */

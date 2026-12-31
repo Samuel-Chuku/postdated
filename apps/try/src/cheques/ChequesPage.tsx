@@ -16,8 +16,10 @@ import { useUiText } from "../ui/text.tsx";
 import { useI18n, type Key } from "../i18n/index.tsx";
 import { useChainNow } from "../lib/hooks.ts";
 import { net } from "../lib/net.ts";
+import { loadAsked, saveAsked, unanswered } from "../lib/asked.ts";
 import { storyFilter, storyRows } from "../try/story.ts";
 import { ChequePage } from "./ChequePage.tsx";
+import { AskedList } from "./AskedList.tsx";
 import { Payments, paymentsOf } from "./Payments.tsx";
 import { useCheques, type Row } from "./useCheques.ts";
 import "./cheques.css";
@@ -72,6 +74,21 @@ export function ChequesPage() {
     }
   };
   const mine = all.filter(forRole);
+  // Nothing under this role, though there is under the other: say where to look.
+  const otherRole = role === "holder" ? "payer" : "holder";
+  const elsewhere = me && !mine.length && (role === "holder" || role === "payer") ? all.filter((r) => (role === "holder" ? r.cheque.payer === me.payer : r.cheque.holder === me.holder || r.payee === me.holder)).length : 0;
+
+  // ---- links sent to a client that nobody has paid yet ---------------------------------------------
+  const [asked, setAsked] = useState(loadAsked);
+  const waiting = c.recent ? unanswered(asked, c.recent.map((r) => ({ payee: r.payee, amount: BigInt(r.cheque.amount), memo: r.cheque.memo, writtenAt: r.writtenAt }))) : asked;
+  const keepAsked = (next: typeof asked) => {
+    saveAsked(next);
+    setAsked(next);
+  };
+  // A paid one leaves for good, so it can't come back once its cheque is too old to be listed.
+  useEffect(() => {
+    if (waiting.length < asked.length) keepAsked(waiting);
+  }, [waiting.length, asked.length]);
   // A cheque the holder cashed early is paid to them, though the pool still waits for its date.
   const cashedByMe = (r: Row) => !!me && role === "holder" && r.payee === me.holder && r.soldFor !== undefined;
   const inOpen = (r: Row) => isOpen(r) && !cashedByMe(r);
@@ -228,6 +245,7 @@ export function ChequesPage() {
           </Button>
         </div>
       )}
+      {role === "holder" && waiting.length > 0 && <AskedList asked={waiting} me={me?.holder} names={nameOf} onRemove={(a) => keepAsked(asked.filter((x) => x !== a))} />}
       <ChequeList
         title={me ? t("cheques.title") : t("cheques.recent")}
         tabs={[
@@ -239,7 +257,16 @@ export function ChequesPage() {
         onTab={setTab}
         rows={rows}
         onOpen={select}
-        empty={t(mine.length ? "cheques.emptyTab" : "cheques.empty")}
+        empty={
+          mine.length
+            ? t("cheques.emptyTab")
+            : c.looking
+              ? t("cheques.looking")
+              : elsewhere
+                ? t("cheques.elsewhere", { n: elsewhere, role: t(`app.roles.${otherRole}`) })
+                : t("cheques.empty")
+        }
+        note={mine.length > 0 && c.looking ? t("cheques.looking") : undefined}
         status={
           c.failed && !c.recent ? (
             noHistory

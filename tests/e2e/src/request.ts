@@ -34,7 +34,7 @@ try {
   const client = await visitor(390, link.replace(site, ""));
   await client.getByText("You've been asked to pay 250.00 USDC").waitFor();
   await shot(client, "3-asked");
-  await button(client, "Set up demo accounts").click();
+  await button(client, "Pay with demo money").click();
   await client.getByLabel("Amount").waitFor({ timeout: SETUP_MS });
   const filled = [await client.getByLabel("Amount").inputValue(), await client.getByLabel("Memo").inputValue(), await client.getByLabel("Their Stellar account").inputValue()];
   if (filled[0] !== "250.00" || filled[1] !== "Logo design, invoice 12" || !link.includes(filled[2]!)) throw new Error(`filled in wrong: ${filled.join(" | ")}`);

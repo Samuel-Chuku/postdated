@@ -31,6 +31,16 @@
 .pd-chq__note, .pd-chq__reading { font-size: 13px; line-height: 18px; color: var(--pd-ink-3); }
 .pd-chq__actions { display: flex; flex-direction: column; gap: var(--pd-3); }
 .pd-chq__confirm { font-size: 14px; line-height: 20px; color: var(--pd-ink-2); }
+/* Requests nobody has paid yet: a dashed row, like a draft cheque. */
+.pd-asked__row { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: var(--pd-2) 20px; align-items: center; padding: 14px 20px; }
+.pd-list__rows .pd-asked__row + .pd-asked__row { border-top: 1px dashed var(--pd-rule); }
+.pd-asked__row .pd-list__amount { color: var(--pd-ink-2); }
+.pd-asked__actions { display: flex; gap: var(--pd-4); }
+@media (max-width: 719px) {
+  .pd-asked__row { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 16px; }
+  .pd-asked__actions { grid-column: 1 / -1; }
+  .pd-asked__row .pd-list__sub { display: block; }
+}
 .pd-chq__start { display: flex; flex-wrap: wrap; gap: var(--pd-3); }
 
 /* /cheques/:id: what happened or what to do next, in the main column. */

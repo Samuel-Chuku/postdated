@@ -2,7 +2,7 @@
 // visitor can do next, with the controls. The side panel tracks it: the cheque, its steps and its payments.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
-import { PostdatedError, Status, type Signer } from "@postdated/sdk";
+import { PostdatedError, Status, priceAt, type Signer } from "@postdated/sdk";
 import { AppFrame } from "../app/AppFrame.tsx";
 import { walletError } from "../app/WalletStrip.tsx";
 import { Breakdown } from "../ui/Breakdown.tsx";
@@ -10,6 +10,7 @@ import { Button } from "../ui/Button.tsx";
 import { Cheque, type ChequeProps } from "../ui/Cheque.tsx";
 import { Id, shortId } from "../ui/Id.tsx";
 import { LifeTrack, type LifeStep } from "../ui/LifeTrack.tsx";
+import { MaturityRail } from "../ui/MaturityRail.tsx";
 import { Notice } from "../ui/Notice.tsx";
 import { formatUsdc } from "../ui/money.ts";
 import { useUiText } from "../ui/text.tsx";
@@ -21,6 +22,9 @@ import type { Row, useCheques } from "./useCheques.ts";
 
 /** How often a due cheque is read again until it is settled. */
 const SETTLE_WATCH_MS = 8_000;
+
+/** A quote is checked at the last ledger's time, up to this long ago, so the live price is worked out for then. */
+const LEDGER_LAG_S = 6;
 
 /** What this page's own transaction changed, shown at once: the next read of testnet brings the same. */
 interface Change {
@@ -112,6 +116,19 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
       live = false;
     };
   }, [id, canChoose]);
+
+  // The price rises every second. Between reads it is worked out here with the contract's own formula, never above what
+  // the contract would pay.
+  const left = Math.max(0, Number(ch.due) - now);
+  const live = (from: { price: bigint; fee: bigint; face: bigint }) => {
+    if (rateBps === undefined) return from;
+    const at = priceAt(from.face, left + LEDGER_LAG_S, rateBps, net.daySeconds);
+    if (at <= from.price || from.face === from.price) return from;
+    return { face: from.face, price: at, fee: ((from.face - at) * from.fee) / (from.face - from.price) };
+  };
+  const worth = quote ? live(quote).price : rateBps === undefined ? undefined : priceAt(face, left + LEDGER_LAG_S, rateBps, net.daySeconds);
+  const q = quote && live(quote);
+  const today = due === undefined ? undefined : Math.max(0, Math.min(due, due - Math.ceil(left / net.daySeconds)));
 
   // After the visitor's own transaction, the outcome at the top is what they need to see.
   const top = useRef<HTMLHeadingElement>(null);
@@ -244,20 +261,34 @@ export function ChequePage({ head, history, row: read, now, names, dueDayOf, ref
           )}
         </div>
 
+        {open && !isDue && due !== undefined && today !== undefined && (
+          <MaturityRail
+            day={due - left / net.daySeconds}
+            term={due}
+            // The pool holds it once it's cashed, and with a quote below, the value is there.
+            value={inPool || canChoose ? undefined : worth}
+            label={t("rail.label")}
+            todayLabel={`${t("rail.today", { day: today })} · ${t("rail.left", { time: duration(left) })}`}
+            worthLabel={t("rail.worth", { amount: "{amount}" })}
+            startLabel={t("shell.day", { n: 0 })}
+            dueLabel={t("rail.face", { n: due })}
+          />
+        )}
+
         {canChoose && holder && (
           <div className="pd-chq__ways">
             <section className="pd-chq__way" aria-labelledby="pd-way-now">
               <h2 className="pd-chq__waytitle" id="pd-way-now">{t(yours ? "cheques.page.today" : "cheques.page.todayFor", v)}</h2>
-              {quote ? (
+              {q ? (
                 <Breakdown
                   big
                   label={t("quote.label")}
                   rows={[
-                    { label: t("quote.face", { day: due ?? "" }), units: quote.face },
-                    { label: t("quote.discount", { days: Math.max(0, Math.round((Number(ch.due) - now) / net.daySeconds)), rate: rateBps !== undefined ? `${(rateBps / 100).toFixed(2).replace(".", ui.decimal)}%` : "…" }), units: -(quote.face - quote.price) },
+                    { label: t("quote.face", { day: due ?? "" }), units: q.face },
+                    { label: t("quote.discount", { days: Math.max(0, Math.round((Number(ch.due) - now) / net.daySeconds)), rate: rateBps !== undefined ? `${(rateBps / 100).toFixed(2).replace(".", ui.decimal)}%` : "…" }), units: -(q.face - q.price) },
                   ]}
-                  total={{ label: yours ? t("quote.receive") : t("cheques.page.receives", v), units: quote.price }}
-                  note={t("quote.note", { keep: fig(quote.face - quote.price - quote.fee), fee: fig(quote.fee) })}
+                  total={{ label: yours ? t("quote.receive") : t("cheques.page.receives", v), units: q.price }}
+                  note={t("quote.note", { keep: fig(q.face - q.price - q.fee), fee: fig(q.fee) })}
                 />
               ) : (
                 <p className="pd-chq__note">{t("quote.reading", { id })}</p>
