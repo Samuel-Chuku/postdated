@@ -19,7 +19,7 @@ import {
 import { Client as ChequeClient, Status, type Cheque } from "../../bindings/cheque/src/index.ts";
 import { Client as PoolClient, type PoolState } from "../../bindings/pool/src/index.ts";
 import { Client as BatchClient } from "../../bindings/batch/src/index.ts";
-import { Client as AllowanceClient, type Allowance } from "../../bindings/allowance/src/index.ts";
+import { Client as AllowanceClient, type Allowance, type Limits as AllowanceLimits } from "../../bindings/allowance/src/index.ts";
 import { Client as TapClient } from "../../bindings/tap/src/index.ts";
 import { Client as VenueClient } from "../../bindings/venue/src/index.ts";
 import { POOL_EVENTS, poolActivity, type PoolActivity } from "./activity.ts";
@@ -446,6 +446,11 @@ export class Postdated {
 
   async getAllowance(id: bigint): Promise<Allowance> {
     return this.read("allowance", () => this.allowance().get({ id }));
+  }
+
+  /** The most any owner can set, compiled into the contract. */
+  async allowanceLimits(): Promise<AllowanceLimits> {
+    return this.read("allowance", () => this.allowance().limits());
   }
 
   /** The largest cheque the agent could write right now. */
