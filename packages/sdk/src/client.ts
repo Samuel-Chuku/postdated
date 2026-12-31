@@ -404,6 +404,28 @@ export class Postdated {
     return this.refusal("cheque", () => this.cheque(signer).release({ id, holder: signer.publicKey() }));
   }
 
+  /** Ask the live contract whether `caller` could settle now, without sending. Returns the refusal (NotDue, NotOpen), or undefined. */
+  async settleRefusal(caller: Signer, id: bigint): Promise<PostdatedError | undefined> {
+    return this.refusal("cheque", () => this.cheque(caller).settle({ id }));
+  }
+
+  /**
+   * The transaction that settled cheque `id`, whoever sent it, and when (Unix ms). Undefined if it isn't in the
+   * last `sinceLedgers` ledgers, or the RPC hasn't indexed it yet.
+   */
+  async settledBy(id: bigint, sinceLedgers = 2_000): Promise<{ hash: string; at: number } | undefined> {
+    try {
+      const health = await withTimeout(this.server.getHealth(), RPC_TIMEOUT_MS, "RPC health read");
+      const startLedger = Math.max(health.oldestLedger, health.latestLedger - sinceLedgers);
+      const topics = [[topic("settled"), nativeToScVal(id, { type: "u64" }).toXDR("base64")]];
+      const page = await withTimeout(this.server.getEvents({ startLedger, filters: [{ type: "contract", contractIds: [this.net.contracts.cheque], topics }], limit: 1 }), RPC_TIMEOUT_MS, "settled event read");
+      const e = page.events[0];
+      return e && { hash: e.txHash, at: Date.parse(e.ledgerClosedAt) };
+    } catch (e) {
+      throw toPostdatedError("cheque", e);
+    }
+  }
+
   /** Settle a due cheque: pays the face amount to the current holder. Anyone can call it. */
   async settle(caller: Signer, id: bigint): Promise<Sent<void>> {
     return this.invoke("cheque", caller, () => this.cheque(caller).settle({ id }));
@@ -473,6 +495,11 @@ export class Postdated {
   async cashNow(holder: Signer, id: bigint, minOut: bigint): Promise<Sent<bigint>> {
     const r = await this.invoke("pool", holder, () => this.pool(holder).cash_now({ holder: holder.publicKey(), id, min_out: minOut }));
     return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /** Ask the live pool whether `signer` could cash cheque `id` now, without sending. Returns the refusal (NotHolder for anyone else), or undefined. */
+  async cashRefusal(signer: Signer, id: bigint): Promise<PostdatedError | undefined> {
+    return this.refusal("pool", () => this.pool(signer).cash_now({ holder: signer.publicKey(), id, min_out: 0n }));
   }
 
   // ---- the venue and the guardian -----------------------------------------
