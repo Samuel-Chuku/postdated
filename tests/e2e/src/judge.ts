@@ -140,7 +140,7 @@ await Promise.all([
   }),
 ]);
 
-const pages: [string, number][] = [["/", 1440], ["/try", 1440], ["/cheques", 1440], ["/pool", 1440], ["/write", 1440], ["/request", 1440], ["/write?pay=many", 1440], ["/proofs", 1440], ["/", 390], ["/try", 390]];
+const pages: [string, number][] = [["/", 1440], ["/try", 1440], ["/cheques", 1440], ["/pool", 1440], ["/write", 1440], ["/request", 1440], ["/write?pay=many", 1440], ["/agent", 1440], ["/proofs", 1440], ["/", 390], ["/try", 390]];
 for (let i = 0; i < pages.length; i += 4) {
   await Promise.all(pages.slice(i, i + 4).map(([path, width]) => check(`${path} at ${width} px`, () => openPage(browser, path, width))));
 }
