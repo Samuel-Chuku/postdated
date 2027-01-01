@@ -81,7 +81,7 @@ Give Claude, or any assistant that speaks MCP, an allowance: USDC set aside in a
 
 Agents buy small things: a price, a fact, a translation. A cheque for each would cost more in fees than it pays, so the agent opens a tab with that one service.
 
-![How a tab works. 1: your AI agent opens a tab through its allowance, and 5.00 USDC is set aside in the tab contract for one service. 2: with each request the agent signs the new total, 0.01, 0.02, 0.03 up to 2.00, with no transaction and no fee. 3: the service sends the last total and is paid 2.00 at once. 4: the other 3.00 comes back to the allowance.](docs/images/tabs.png)
+![How a tab works, in three rows. 1, open: your AI agent sets 5.00 USDC aside in the tab contract for one service. 2, use: each request goes straight to the service with a newly signed total, 0.01, 0.02, 0.03 up to 2.00, with no transaction and no fee. 3, close: the service sends the last total, the contract pays it 2.00 and the other 3.00 comes back to the allowance.](docs/images/tabs.png)
 
 1. **Open.** It locks an amount once, say 5 USDC.
 2. **Use.** With each request it signs the new total: 0.01, 0.02, 0.03. No transaction and no fee.

@@ -337,7 +337,7 @@ An agent that buys a fact, a price or a translation may pay 0.01 USDC at a time,
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/tabs-dark.png">
-  <img src="docs/images/tabs.png" alt="How a tab works. 1: your AI agent opens a tab through its allowance, and 5.00 USDC is set aside in the tab contract for one service. 2: with each request the agent signs the new total, 0.01, 0.02, 0.03 up to 2.00, with no transaction and no fee. 3: the service sends the last total and is paid 2.00 at once. 4: the other 3.00 comes back to the allowance." width="100%">
+  <img src="docs/images/tabs.png" alt="How a tab works, in three rows. 1, open: your AI agent sets 5.00 USDC aside in the tab contract for one service. 2, use: each request goes straight to the service with a newly signed total, 0.01, 0.02, 0.03 up to 2.00, with no transaction and no fee. 3, close: the service sends the last total, the contract pays it 2.00 and the other 3.00 comes back to the allowance." width="100%">
 </picture>
 
 1. **Open.** The agent locks an amount for the service, say 5 USDC, in one transaction.
