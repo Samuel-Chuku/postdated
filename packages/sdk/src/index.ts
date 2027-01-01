@@ -7,5 +7,6 @@ export * from "./errors.ts";
 export * from "./network.ts";
 export * from "./pricing.ts";
 export * from "./signer.ts";
+export * from "./tab.ts";
 export { Keypair } from "@stellar/stellar-sdk";
 export * from "./address.ts";

@@ -21,6 +21,7 @@ import { Client as ChequeClient, Status, type Cheque } from "../../bindings/cheq
 import { Client as PoolClient, type PoolState } from "../../bindings/pool/src/index.ts";
 import { Client as BatchClient } from "../../bindings/batch/src/index.ts";
 import { Client as AllowanceClient, Answer, type Allowance, type Limits as AllowanceLimits, type Payment as AskedPayment, type Request as ApprovalRequest } from "../../bindings/allowance/src/index.ts";
+import { Client as TabClient } from "../../bindings/tab/src/index.ts";
 import { Client as TapClient } from "../../bindings/tap/src/index.ts";
 import { Client as VenueClient } from "../../bindings/venue/src/index.ts";
 import { POOL_EVENTS, poolActivity, type PoolActivity } from "./activity.ts";
@@ -28,6 +29,7 @@ import type { AgentEvent } from "./agent.ts";
 import { PostdatedError, errorFromName, toPostdatedError, type ContractName } from "./errors.ts";
 import type { Network } from "./network.ts";
 import type { Signer } from "./signer.ts";
+import { tabKey, toSigned, type Tab, type TabPayment } from "./tab.ts";
 
 export { Answer, Status, type Allowance, type ApprovalRequest, type AskedPayment, type Cheque, type PoolState };
 
@@ -37,7 +39,7 @@ export const TX_TIMEOUT_S = 30;
 /** The batch contract's limits, compiled into it. */
 export const BATCH_LIMITS = { payments: 20, payment: 100_000_000_000n, total: 500_000_000_000n, memoBytes: 256 } as const;
 /** The allowance contract's limits, compiled into it. */
-export const ALLOWANCE_LIMITS = { perCheque: 100_000_000_000n, perDay: 500_000_000_000n, balance: 500_000_000_000n, days: 90, aloneS: 3_600, requestLifeS: 7 * 86_400 } as const;
+export const ALLOWANCE_LIMITS = { perCheque: 100_000_000_000n, perDay: 500_000_000_000n, balance: 500_000_000_000n, days: 90, aloneS: 3_600, requestLifeS: 7 * 86_400, tabs: 5 } as const;
 /** Whether the owner can still answer this request. `now` is the chain's time. */
 export const isWaiting = (r: ApprovalRequest | undefined, now: number): r is ApprovalRequest & { answer: Answer.Waiting } => r?.answer === Answer.Waiting && Number(r.at) + ALLOWANCE_LIMITS.requestLifeS > now;
 const NULL_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -49,11 +51,14 @@ export interface Sent<T> {
   hash: string;
 }
 
-/** One thing that happened to an allowance. `at` is in Unix seconds. An approved list's cheques share its transaction. */
+/** One thing that happened to an allowance. `at` is in Unix seconds. An approved list's cheques and tabs share its transaction. */
 export type AllowanceEvent = { allowance: bigint; tx: string; at: number; amount: bigint } & (
   | { kind: "opened"; perCheque: bigint; perDay: bigint }
   | { kind: "toppedUp" }
   | { kind: "wrote"; cheque: bigint; to: string }
+  | { kind: "tabOpened"; tab: bigint; to: string }
+  /** `amount` is what came back. */
+  | { kind: "tabEnded"; tab: bigint; paid: bigint }
   | { kind: "requested" | "approved"; request: bigint; count: number }
   | { kind: "declined"; request: bigint }
   | { kind: "closed" }
@@ -91,21 +96,23 @@ const KEY_FEE = 25_000n;
  * one along instead of failing it.
  */
 function makeRoom<T>(tx: sc.AssembledTransaction<T>, ids: bigint[]): void {
-  const last = ids.reduce((a, b) => (a > b ? a : b), 0n);
-  if (!tx.built || !last) return;
+  if (!tx.built || !ids.length) return;
   const old = tx.simulationData.transactionData;
   const data = new SorobanDataBuilder(old);
   const keys = data.getReadWrite();
   const more: xdr.LedgerKey[] = [];
+  // [Name, last number]: what this call stores under the last one it writes. Cheques and tabs are numbered apart.
+  const last = new Map<string, { n: bigint; k: xdr.LedgerKeyContractData; name: xdr.ScVal }>();
   for (const k of keys) {
     if (k.switch() !== xdr.LedgerEntryType.contractData()) continue;
-    const { contract, key, durability } = { contract: k.contractData().contract(), key: k.contractData().key(), durability: k.contractData().durability() };
-    // [Name, last number]: what this call stores under the last cheque it writes.
-    if (key.switch() !== xdr.ScValType.scvVec() || scValToNative(key)[1] !== last) continue;
-    const name = key.vec()![0]!;
-    for (let n = 1n; n <= BigInt(SPARE_NUMBERS) && keys.length + more.length < MAX_WRITE_KEYS; n++)
-      more.push(xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, durability, key: xdr.ScVal.scvVec([name, nativeToScVal(last + n, { type: "u64" })]) })));
+    const key = k.contractData().key();
+    if (key.switch() !== xdr.ScValType.scvVec()) continue;
+    const [name, n] = scValToNative(key) as [string, unknown];
+    if (typeof n === "bigint" && ids.includes(n) && n > (last.get(name)?.n ?? 0n)) last.set(name, { n, k: k.contractData(), name: key.vec()![0]! });
   }
+  for (const { n, k, name } of last.values())
+    for (let i = 1n; i <= BigInt(SPARE_NUMBERS) && keys.length + more.length < MAX_WRITE_KEYS; i++)
+      more.push(xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: k.contract(), durability: k.durability(), key: xdr.ScVal.scvVec([name, nativeToScVal(n + i, { type: "u64" })]) })));
   if (!more.length) return;
   const fee = BigInt(more.length) * KEY_FEE;
   const used = old.resources();
@@ -144,6 +151,7 @@ export class Postdated {
   tap = (signer?: Signer) => new TapClient(this.options(this.net.contracts.tap, signer));
   batch = (signer?: Signer) => new BatchClient(this.options(this.net.contracts.batch, signer));
   allowance = (signer?: Signer) => new AllowanceClient(this.options(this.net.contracts.allowance, signer));
+  tab = (signer?: Signer) => new TabClient(this.options(this.net.contracts.tab, signer));
   venue = (signer?: Keypair) => new VenueClient(this.options(this.net.contracts.venue, signer));
 
   /**
@@ -601,15 +609,18 @@ export class Postdated {
   }
 
   /**
-   * The agent asks its owner to approve 1 to 20 cheques. Moves no money. Each is due `term` seconds after the yes.
+   * The agent asks its owner to approve 1 to 20 cheques or tabs. Moves no money. Each cheque is due `term` seconds after
+   * the yes; `tab: true` makes one a tab, signed for by the agent's own key, and its term isn't used.
    * Replaces a request still waiting. Returns the request's number.
    */
-  async requestAsAgent(agent: Signer, allowance: bigint, payments: { to: string; amount: bigint; term: bigint; memo: string }[]): Promise<Sent<bigint>> {
-    const r = await this.invoke("allowance", agent, () => this.allowance(agent).request({ id: allowance, payments }));
+  async requestAsAgent(agent: Signer, allowance: bigint, payments: { to: string; amount: bigint; term: bigint; memo: string; tab?: boolean }[]): Promise<Sent<bigint>> {
+    const key = tabKey(agent.publicKey());
+    const list = payments.map((p) => ({ ...p, tab: p.tab ? key : undefined }));
+    const r = await this.invoke("allowance", agent, () => this.allowance(agent).request({ id: allowance, payments: list }));
     return { hash: r.hash, value: BigInt(r.value) };
   }
 
-  /** The owner says yes to exactly this request: every cheque in it is written, or none. Returns their ids in its order. */
+  /** The owner says yes to exactly this request: every cheque in it is written and every tab opened, or none. Returns their ids in its order. */
   async approveRequest(owner: Signer, allowance: bigint, request: Pick<ApprovalRequest, "id" | "total">): Promise<Sent<bigint[]>> {
     const r = await this.invoke(
       "allowance",
@@ -661,6 +672,48 @@ export class Postdated {
     return { hash: r.hash, value: BigInt(r.value) };
   }
 
+  // ---- tabs, for payments too small for a cheque each ---------------------
+
+  /**
+   * The agent locks `amount` for one service, which it then pays with signTab, free and off chain. Counts as a cheque
+   * for the whole amount in every limit: NeedsApproval means requestAsAgent with `tab: true`. Returns the tab's number.
+   */
+  async openTab(agent: Signer, allowance: bigint, p: { to: string; amount: bigint; memo: string }): Promise<Sent<bigint>> {
+    const key = tabKey(agent.publicKey());
+    const r = await this.invoke("allowance", agent, () => this.allowance(agent).open_tab({ id: allowance, key, ...p }), (id) => [BigInt(id)]);
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  async getTab(id: bigint): Promise<Tab> {
+    return this.read("tab", () => this.tab().get({ id }));
+  }
+
+  /** Pay the service up to this signed total and keep the tab open. Returns what it was paid now. */
+  async collectTab(caller: Signer, p: TabPayment): Promise<Sent<bigint>> {
+    const r = await this.invoke("tab", caller, () => this.tab(caller).collect({ id: p.tab, last: toSigned(p) }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /**
+   * The service collects its last total and closes the tab. The rest goes back to the payer's allowance. Once the
+   * waiting period is over, or if the tab is closed already, anyone can, with no total. Returns the rest.
+   */
+  async endTab(caller: Signer, tab: bigint, last?: TabPayment): Promise<Sent<bigint>> {
+    const r = await this.invoke("allowance", caller, () => this.allowance(caller).end_tab({ tab, last: last && toSigned(last) }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /** The agent or its owner wants the rest back. Returns when endTab works for anyone, in Unix seconds. */
+  async leaveTab(who: Signer, tab: bigint): Promise<Sent<number>> {
+    const r = await this.invoke("allowance", who, () => this.allowance(who).leave_tab({ who: who.publicKey(), tab }));
+    return { hash: r.hash, value: Number(r.value) };
+  }
+
+  /** How long a service has to collect once its payer leaves, in real seconds. */
+  async tabNotice(): Promise<number> {
+    return Number(await this.read("tab", () => this.tab().notice()));
+  }
+
   async getAllowance(id: bigint): Promise<Allowance> {
     return this.read("allowance", () => this.allowance().get({ id }));
   }
@@ -691,7 +744,7 @@ export class Postdated {
   async allowanceEvents(ids: bigint[]): Promise<AllowanceEvent[]> {
     try {
       // The RPC takes at most five topics a filter.
-      const topics = [["opened", "topped_up", "agent_wrote", "closed"], ["requested", "approved", "declined"]].map((names) => names.map((name) => [topic(name), "*"]));
+      const topics = [["opened", "topped_up", "agent_wrote", "closed"], ["requested", "approved", "declined", "tab_opened", "tab_ended"]].map((names) => names.map((name) => [topic(name), "*"]));
       const events = await this.weekOfEvents(topics.map((t) => ({ type: "contract" as const, contractIds: [this.net.contracts.allowance], topics: t })));
       return events.flatMap((e): AllowanceEvent[] => {
         const allowance = BigInt(scValToNative(e.topic[1]!) as bigint);
@@ -705,6 +758,10 @@ export class Postdated {
             return [{ ...at, kind: "toppedUp", amount: BigInt(v.amount!) }];
           case "agent_wrote":
             return [{ ...at, kind: "wrote", amount: BigInt(v.amount!), cheque: BigInt(v.cheque!), to: String(v.to) }];
+          case "tab_opened":
+            return [{ ...at, kind: "tabOpened", amount: BigInt(v.amount!), tab: BigInt(v.tab!), to: String(v.to) }];
+          case "tab_ended":
+            return [{ ...at, kind: "tabEnded", amount: BigInt(v.returned!), tab: BigInt(v.tab!), paid: BigInt(v.paid!) }];
           case "requested":
           case "approved":
             return [{ ...at, kind: String(scValToNative(e.topic[0]!)) as "requested" | "approved", amount: BigInt(v.total!), request: BigInt(v.request!), count: Number(v.count!) }];

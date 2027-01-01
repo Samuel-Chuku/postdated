@@ -20,7 +20,7 @@ export interface Network {
   friendbotUrl?: string;
   explorer: string;
   usdc: { code: string; issuer: string; contract: string };
-  contracts: { cheque: string; pool: string; tap: string; batch: string; allowance: string; venue: string };
+  contracts: { cheque: string; pool: string; tap: string; batch: string; tab: string; allowance: string; venue: string };
   venueKind: "mock" | "blend";
   /** The SEP-24 anchor's home domain, where there is one. */
   anchor?: string;
@@ -45,7 +45,7 @@ export function networkFrom(dep: Deployments): Network {
     friendbotUrl: FRIENDBOT[dep.network],
     explorer: `https://stellar.expert/explorer/${dep.network}`,
     usdc: { code, issuer, contract: dep.usdc.contract },
-    contracts: { cheque: need("cheque"), pool: need("pool"), tap: need("tap"), batch: need("batch"), allowance: need("allowance"), venue: need("venue") },
+    contracts: { cheque: need("cheque"), pool: need("pool"), tap: need("tap"), batch: need("batch"), tab: need("tab"), allowance: need("allowance"), venue: need("venue") },
     venueKind: dep.contracts.venue?.kind === "blend" ? "blend" : "mock",
     anchor: dep.anchor?.home_domain,
   };
