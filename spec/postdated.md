@@ -110,26 +110,29 @@ Errors (`BatchError`): 1 `NoPayments`, 2 `TooManyPayments`, 3 `InvalidAmount`, 4
 Events: none of its own; each cheque emits `written`.
 
 ## Allowance
-Lets an agent, such as a program that hires and pays others, write cheques within limits its owner set. `__constructor(cheque)`, fixed for life, with the cheque contract's asset. No admin, pause or upgrade. The agent's key can only write cheques: it can't withdraw, raise a limit or reopen an allowance.
+Lets an agent, such as a program that hires and pays others, write cheques within limits its owner set. `__constructor(cheque)`, fixed for life, with the cheque contract's asset. No admin, pause or upgrade. The agent's key can only write cheques and ask for more: it can't withdraw, raise a limit or reopen an allowance. Alone it writes one cheque an hour; for more, or for several people at once, it sends its owner a list, and nothing moves until the owner approves it in their own wallet.
 
-`struct Allowance { owner: Address, agent: Address, per_cheque: i128, per_day: i128, expires: u64, balance: i128, closed: bool, recent: Vec<Spend> }`, `struct Spend { at: u64, amount: i128 }`
+`struct Allowance { owner: Address, agent: Address, per_cheque: i128, per_day: i128, expires: u64, balance: i128, closed: bool, recent: Vec<Spend> }`, `struct Spend { at: u64, amount: i128, to: Address }`, `struct Payment { to: Address, amount: i128, term: u64, memo: String }`, `struct Request { id: u64, at: u64, payments: Vec<Payment>, total: i128, answer: Answer, cheques: Vec<u64> }`, `enum Answer { Waiting = 0, Approved = 1, Declined = 2 }`
 
 | Function | Who | Rules |
 |---|---|---|
 | `open(owner, agent, per_cheque, per_day, expires, amount) -> u64` | owner signs | `0 < per_cheque ≤ per_day`; every limit below holds; `now < expires`; the agent is neither the owner nor this contract; takes `amount` from the owner; returns the allowance id |
 | `top_up(id, amount)` | owner signs | Not closed or expired; the balance stays within the limit |
-| `write(id, to, amount, due, memo) -> u64` | agent signs | Not closed; `now < expires`; `0 < amount ≤ per_cheque`; at most `per_day` and 20 cheques in any 24 hours, this one included; `amount ≤ balance`; `to` isn't this contract; then one `cheque.write` with this contract as the payer; returns the cheque id |
-| `close(id) -> i128` | owner signs | Not closed, also after `expires`; ends the allowance for good and pays the owner what is left. Cheques already written stay written |
+| `write(id, to, amount, due, memo) -> u64` | agent signs | Not closed; `now < expires`; `0 < amount ≤ per_cheque`; at most `per_day` and 20 cheques in any 24 hours, this one included; `amount ≤ balance`; `to` isn't this contract; no other cheque from this allowance in the last hour, and `to` gets at most `per_cheque` in 24 hours, this one included, or `NeedsApproval`; then one `cheque.write` with this contract as the payer; returns the cheque id |
+| `request(id, payments) -> u64` | agent signs | 1 to 20 payments, each within `write`'s rules for one cheque and together within the day's, the balance's and the 20 cheques' limits; moves no money; replaces a request still waiting; returns the request's number, never used again |
+| `approve(id, request, total) -> Vec<u64>` | owner signs | `request` is this allowance's last one, still waiting and less than 7 days old; `total` is its sum; every limit is checked again; writes every cheque, each due `term` seconds from now, or none; returns their ids |
+| `decline(id, request)` | owner signs | `request` is still waiting; it can't be approved any more |
+| `close(id) -> i128` | owner signs | Not closed, also after `expires`; ends the allowance for good, declines a waiting request and pays the owner what is left. Cheques already written stay written |
 | `reclaim(cheque) -> i128` | anyone | The cheque was written here and its holder released it; pays its amount to the owner, once. It doesn't go back to the agent |
-| `get(id)`, `available(id)`, `limits()`, `cheque()` | anyone | `available` is the largest cheque the agent could write now |
+| `get(id)`, `last_request(id)`, `available(id)`, `limits()`, `cheque()` | anyone | `available` is the largest cheque the limits leave room for now, alone or approved |
 
-Limits, compiled in, so nobody can raise them: at most 10,000 USDC a cheque, 50,000 in any 24 hours, 50,000 held in one allowance, 20 cheques in any 24 hours, 90 days, memos of 256 bytes. The owner picks lower ones. The 24 hours slide, and they and `expires` are real time even where `DAY_SECONDS` is shorter, because they guard a key. They bound one allowance, not an owner, who can open several.
+Limits, compiled in, so nobody can raise them: at most 10,000 USDC a cheque, 50,000 in any 24 hours, 50,000 held in one allowance, 20 cheques in any 24 hours, 90 days, memos of 256 bytes. The owner picks lower ones. The 24 hours slide, and they and `expires` are real time even where `DAY_SECONDS` is shorter, because they guard a key. They bound one allowance, not an owner, who can open several. An approval never goes past a limit: only a new allowance raises one.
 
-A stolen agent key can write cheques to anyone, itself included. The most it can lock away is the allowance's balance, no faster than `per_day`, until the owner closes it.
+A stolen agent key can write cheques to anyone, itself included. The most it can lock away is the allowance's balance, one cheque an hour and no faster than `per_day`, until the owner closes it. A request it sends does nothing without the owner's signature, which names one request and its total, so a list swapped in later can't be approved in its place.
 
-Errors (`AllowanceError`): 1 `NotFound`, 2 `InvalidAmount`, 3 `InvalidLimit`, 4 `InvalidExpiry`, 5 `InvalidAgent`, 6 `BalanceTooLarge`, 7 `Closed`, 8 `Expired`, 9 `OverChequeLimit`, 10 `OverDayLimit`, 11 `TooManyCheques`, 12 `NotEnoughLeft`, 13 `MemoTooLong`, 14 `InvalidRecipient`, 15 `DueTooSoon`, 16 `DueTooFar`, 17 `WriteFailed`, 18 `NotReturned`.
+Errors (`AllowanceError`): 1 `NotFound`, 2 `InvalidAmount`, 3 `InvalidLimit`, 4 `InvalidExpiry`, 5 `InvalidAgent`, 6 `BalanceTooLarge`, 7 `Closed`, 8 `Expired`, 9 `OverChequeLimit`, 10 `OverDayLimit`, 11 `TooManyCheques`, 12 `NotEnoughLeft`, 13 `MemoTooLong`, 14 `InvalidRecipient`, 15 `DueTooSoon`, 16 `DueTooFar`, 17 `WriteFailed`, 18 `NotReturned`, 19 `NeedsApproval`, 20 `NoPayments`, 21 `NoRequest`, 22 `RequestExpired`, 23 `TotalMismatch`.
 
-Events: `opened`, `topped_up`, `agent_wrote`, `closed`, `reclaimed`.
+Events: `opened`, `topped_up`, `agent_wrote`, `requested`, `approved`, `declined`, `closed`, `reclaimed`. An approved list emits `agent_wrote` for each cheque, then `approved`.
 
 ## Guardian agent and keeper (services)
 - **Keeper:** every 10 s, follows the cheque contract's events. 60 s after a due date it calls `cheque.settle(id)`, or `pool.settle_due(5)` when the pool holds the cheque; the minute leaves people time to settle it themselves. At most 5 sends a pass and 6 tries a cheque, further apart each time. The idempotency key is the cheque id; a second settle fails with `NotOpen` and isn't retried. It sends from its own account, derived from the house key, and has no special right.

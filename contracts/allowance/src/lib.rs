@@ -1,5 +1,6 @@
 //! An allowance for an agent: its owner puts USDC in and names the agent's key, and that key can
-//! only write cheques, within limits the owner chose. A stolen key can't go past them.
+//! only write cheques, within limits the owner chose. A stolen key can't go past them. It writes one
+//! cheque an hour alone; for more it sends a list, and nothing happens until the owner approves it.
 //!
 //! No admin, no pause, no upgrade. Money leaves only as a cheque or back to the owner. Rules and
 //! errors follow the Allowance section of `spec/postdated.md`.
@@ -30,6 +31,10 @@ pub const MAX_DAYS: u64 = 90;
 pub const MAX_MEMO: u32 = 256;
 /// Real seconds, not the demo clock: these limits guard a key, and a stolen key works in real time.
 const DAY: u64 = 86_400;
+/// The agent writes one cheque in this long without its owner.
+pub const ALONE: u64 = 3_600;
+/// How long a request waits for the owner.
+pub const REQUEST_LIFE: u64 = 7 * DAY;
 
 const BUMP_THRESHOLD: u32 = 30 * 17_280;
 
@@ -39,6 +44,40 @@ const BUMP_THRESHOLD: u32 = 30 * 17_280;
 pub struct Spend {
     pub at: u64,
     pub amount: i128,
+    pub to: Address,
+}
+
+/// One cheque the agent asks for.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Payment {
+    pub to: Address,
+    pub amount: i128,
+    /// Seconds from the owner's yes to the due date, so a late yes doesn't make it stale.
+    pub term: u64,
+    pub memo: String,
+}
+
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum Answer {
+    Waiting = 0,
+    Approved = 1,
+    Declined = 2,
+}
+
+/// The last list an agent asked its owner to approve. It never changes under the same `id`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Request {
+    pub id: u64,
+    pub at: u64,
+    pub payments: Vec<Payment>,
+    pub total: i128,
+    pub answer: Answer,
+    /// Written on the owner's yes, in the list's order.
+    pub cheques: Vec<u64>,
 }
 
 #[contracttype]
@@ -66,6 +105,8 @@ pub struct Limits {
     pub max_cheques_a_day: u32,
     pub max_days: u64,
     pub max_memo: u32,
+    pub alone: u64,
+    pub request_life: u64,
 }
 
 #[contracterror]
@@ -90,6 +131,11 @@ pub enum AllowanceError {
     DueTooFar = 16,
     WriteFailed = 17,
     NotReturned = 18,
+    NeedsApproval = 19,
+    NoPayments = 20,
+    NoRequest = 21,
+    RequestExpired = 22,
+    TotalMismatch = 23,
 }
 
 #[contractevent]
@@ -121,6 +167,34 @@ pub struct AgentWrote {
     pub cheque: u64,
     pub to: Address,
     pub amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Requested {
+    #[topic]
+    pub id: u64,
+    pub request: u64,
+    pub count: u32,
+    pub total: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Approved {
+    #[topic]
+    pub id: u64,
+    pub request: u64,
+    pub count: u32,
+    pub total: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Declined {
+    #[topic]
+    pub id: u64,
+    pub request: u64,
 }
 
 #[contractevent]
@@ -197,6 +271,9 @@ enum Key {
     Allowance(u64),
     /// Who gets a cheque's money if its holder returns it.
     OwnerOf(u64),
+    NextRequest,
+    /// An allowance's last request.
+    Request(u64),
 }
 
 #[contract]
@@ -210,6 +287,7 @@ impl Allowances {
         s.set(&Key::Asset, &ChequeClient::new(&env, &cheque).asset());
         s.set(&Key::Cheque, &cheque);
         s.set(&Key::NextId, &1u64);
+        s.set(&Key::NextRequest, &1u64);
         bump_instance(&env);
     }
 
@@ -293,7 +371,8 @@ impl Allowances {
         Ok(())
     }
 
-    /// The agent writes a cheque with the allowance's money. The only thing its key can do here.
+    /// The agent writes a cheque with the allowance's money, without its owner. One an hour, and one
+    /// person never gets more than one cheque's limit in 24 hours this way; `request` is for the rest.
     pub fn write(
         env: Env,
         id: u64,
@@ -306,71 +385,125 @@ impl Allowances {
         let mut a = load(&env, id)?;
         a.agent.require_auth();
         let now = env.ledger().timestamp();
-        if a.closed {
-            return Err(AllowanceError::Closed);
-        }
-        if now >= a.expires {
-            return Err(AllowanceError::Expired);
-        }
-        if amount <= 0 {
-            return Err(AllowanceError::InvalidAmount);
-        }
-        if amount > a.per_cheque {
-            return Err(AllowanceError::OverChequeLimit);
-        }
+        check_open(&a, now)?;
         a.recent = last_day(&env, &a.recent, now);
-        if a.recent.len() >= MAX_CHEQUES_A_DAY {
-            return Err(AllowanceError::TooManyCheques);
-        }
-        if amount > a.per_day - spent(&a.recent) {
-            return Err(AllowanceError::OverDayLimit);
-        }
-        if amount > a.balance {
-            return Err(AllowanceError::NotEnoughLeft);
-        }
-        if memo.len() > MAX_MEMO {
-            return Err(AllowanceError::MemoTooLong);
-        }
-        let me = env.current_contract_address();
-        // This contract can't cash or return a cheque, so one made out to it would be stuck.
-        if to == me {
-            return Err(AllowanceError::InvalidRecipient);
+        check_payment(&env, &a, &to, amount, &memo)?;
+        check_room(&a, 1, amount)?;
+        let same: i128 = a
+            .recent
+            .iter()
+            .filter(|s| s.to == to)
+            .map(|s| s.amount)
+            .sum();
+        if a.recent.iter().any(|s| s.at + ALONE > now) || same + amount > a.per_cheque {
+            return Err(AllowanceError::NeedsApproval);
         }
 
         a.balance -= amount;
-        a.recent.push_back(Spend { at: now, amount });
-        save(&env, id, &a);
-
-        let cheques = Self::cheque(env.clone());
-        // The cheque contract takes the money itself, so this contract signs for that one transfer.
-        env.authorize_as_current_contract(vec![
-            &env,
-            InvokerContractAuthEntry::Contract(SubContractInvocation {
-                context: ContractContext {
-                    contract: asset(&env).address,
-                    fn_name: Symbol::new(&env, "transfer"),
-                    args: (me.clone(), cheques.clone(), amount).into_val(&env),
-                },
-                sub_invocations: vec![&env],
-            }),
-        ]);
-        let cheque =
-            match ChequeClient::new(&env, &cheques).try_write(&me, &to, &amount, &due, &memo) {
-                Ok(Ok(cheque)) => cheque,
-                Err(Ok(e)) => return Err(e.into()),
-                _ => return Err(AllowanceError::WriteFailed),
-            };
-        let owner_of = Key::OwnerOf(cheque);
-        env.storage().persistent().set(&owner_of, &a.owner);
-        bump(&env, &owner_of);
-        AgentWrote {
-            id,
-            cheque,
-            to,
+        a.recent.push_back(Spend {
+            at: now,
             amount,
+            to: to.clone(),
+        });
+        save(&env, id, &a);
+        write_one(&env, id, &a.owner, to, amount, due, memo)
+    }
+
+    /// The agent asks its owner to approve a list of cheques. Moves no money. Replaces a list that is
+    /// still waiting. Returns the request's number.
+    pub fn request(env: Env, id: u64, payments: Vec<Payment>) -> Result<u64, AllowanceError> {
+        bump_instance(&env);
+        let mut a = load(&env, id)?;
+        a.agent.require_auth();
+        let now = env.ledger().timestamp();
+        a.recent = last_day(&env, &a.recent, now);
+        let total = check_list(&env, &a, &payments, now)?;
+
+        let s = env.storage().instance();
+        let request: u64 = s.get(&Key::NextRequest).unwrap();
+        s.set(&Key::NextRequest, &(request + 1));
+        let count = payments.len();
+        save_request(
+            &env,
+            id,
+            &Request {
+                id: request,
+                at: now,
+                payments,
+                total,
+                answer: Answer::Waiting,
+                cheques: Vec::new(&env),
+            },
+        );
+        Requested {
+            id,
+            request,
+            count,
+            total,
         }
         .publish(&env);
-        Ok(cheque)
+        Ok(request)
+    }
+
+    /// The owner says yes to exactly this request: every cheque in it is written, or none. All limits
+    /// are checked again. `total` is what the owner agrees to lock, so their wallet shows it.
+    pub fn approve(
+        env: Env,
+        id: u64,
+        request: u64,
+        total: i128,
+    ) -> Result<Vec<u64>, AllowanceError> {
+        bump_instance(&env);
+        let mut a = load(&env, id)?;
+        a.owner.require_auth();
+        let mut r = waiting(&env, id, request)?;
+        let now = env.ledger().timestamp();
+        if now >= r.at + REQUEST_LIFE {
+            return Err(AllowanceError::RequestExpired);
+        }
+        if total != r.total {
+            return Err(AllowanceError::TotalMismatch);
+        }
+        a.recent = last_day(&env, &a.recent, now);
+        check_list(&env, &a, &r.payments, now)?;
+
+        a.balance -= total;
+        for p in r.payments.iter() {
+            a.recent.push_back(Spend {
+                at: now,
+                amount: p.amount,
+                to: p.to,
+            });
+        }
+        save(&env, id, &a);
+        r.answer = Answer::Approved;
+        save_request(&env, id, &r);
+        for p in r.payments.iter() {
+            let due = now.saturating_add(p.term);
+            r.cheques
+                .push_back(write_one(&env, id, &a.owner, p.to, p.amount, due, p.memo)?);
+        }
+        save_request(&env, id, &r);
+        Approved {
+            id,
+            request,
+            count: r.payments.len(),
+            total,
+        }
+        .publish(&env);
+        Ok(r.cheques)
+    }
+
+    /// The owner says no. Nothing was locked, so nothing moves.
+    pub fn decline(env: Env, id: u64, request: u64) -> Result<(), AllowanceError> {
+        bump_instance(&env);
+        let a = load(&env, id)?;
+        a.owner.require_auth();
+        let mut r = waiting(&env, id, request)?;
+        r.answer = Answer::Declined;
+        save_request(&env, id, &r);
+        Declined { id, request }.publish(&env);
+        Ok(())
     }
 
     /// The owner stops the agent for good and takes back what's left. Cheques already written stay
@@ -386,6 +519,12 @@ impl Allowances {
         a.balance = 0;
         a.closed = true;
         save(&env, id, &a);
+        if let Some(mut r) = Self::last_request(env.clone(), id) {
+            if r.answer == Answer::Waiting {
+                r.answer = Answer::Declined;
+                save_request(&env, id, &r);
+            }
+        }
         Closed { id, returned }.publish(&env);
         asset(&env).transfer(&env.current_contract_address(), &a.owner, &returned);
         Ok(returned)
@@ -420,7 +559,13 @@ impl Allowances {
         load(&env, id)
     }
 
-    /// The largest cheque the agent could write right now. 0 once closed or over.
+    /// The last list the agent asked for, answered or not.
+    pub fn last_request(env: Env, id: u64) -> Option<Request> {
+        env.storage().persistent().get(&Key::Request(id))
+    }
+
+    /// The largest cheque the limits leave room for right now, alone or with the owner's yes. 0 once
+    /// closed or over.
     pub fn available(env: Env, id: u64) -> Result<i128, AllowanceError> {
         let a = load(&env, id)?;
         let now = env.ledger().timestamp();
@@ -439,6 +584,8 @@ impl Allowances {
             max_cheques_a_day: MAX_CHEQUES_A_DAY,
             max_days: MAX_DAYS,
             max_memo: MAX_MEMO,
+            alone: ALONE,
+            request_life: REQUEST_LIFE,
         }
     }
 
@@ -455,6 +602,132 @@ fn check_deposit(balance: i128, amount: i128) -> Result<(), AllowanceError> {
         return Err(AllowanceError::BalanceTooLarge);
     }
     Ok(())
+}
+
+fn check_open(a: &Allowance, now: u64) -> Result<(), AllowanceError> {
+    if a.closed {
+        return Err(AllowanceError::Closed);
+    }
+    if now >= a.expires {
+        return Err(AllowanceError::Expired);
+    }
+    Ok(())
+}
+
+/// What each cheque must keep to by itself.
+fn check_payment(
+    env: &Env,
+    a: &Allowance,
+    to: &Address,
+    amount: i128,
+    memo: &String,
+) -> Result<(), AllowanceError> {
+    if amount <= 0 {
+        return Err(AllowanceError::InvalidAmount);
+    }
+    if amount > a.per_cheque {
+        return Err(AllowanceError::OverChequeLimit);
+    }
+    if memo.len() > MAX_MEMO {
+        return Err(AllowanceError::MemoTooLong);
+    }
+    // This contract can't cash or return a cheque, so one made out to it would be stuck.
+    if *to == env.current_contract_address() {
+        return Err(AllowanceError::InvalidRecipient);
+    }
+    Ok(())
+}
+
+/// Whether `count` more cheques of `total` fit in the day and the balance. `recent` must be fresh.
+fn check_room(a: &Allowance, count: u32, total: i128) -> Result<(), AllowanceError> {
+    if count > MAX_CHEQUES_A_DAY - a.recent.len() {
+        return Err(AllowanceError::TooManyCheques);
+    }
+    if total > a.per_day - spent(&a.recent) {
+        return Err(AllowanceError::OverDayLimit);
+    }
+    if total > a.balance {
+        return Err(AllowanceError::NotEnoughLeft);
+    }
+    Ok(())
+}
+
+/// Every limit, for a whole list. Returns its total.
+fn check_list(
+    env: &Env,
+    a: &Allowance,
+    payments: &Vec<Payment>,
+    now: u64,
+) -> Result<i128, AllowanceError> {
+    check_open(a, now)?;
+    if payments.is_empty() {
+        return Err(AllowanceError::NoPayments);
+    }
+    // Before reading the list, so its length is bounded.
+    check_room(a, payments.len(), 0)?;
+    // At most 20 amounts of at most MAX_PER_CHEQUE each, so the sum can't overflow.
+    let mut total = 0;
+    for p in payments.iter() {
+        check_payment(env, a, &p.to, p.amount, &p.memo)?;
+        total += p.amount;
+    }
+    check_room(a, payments.len(), total)?;
+    Ok(total)
+}
+
+/// Writes one cheque with this contract as the payer. The books must already be saved.
+fn write_one(
+    env: &Env,
+    id: u64,
+    owner: &Address,
+    to: Address,
+    amount: i128,
+    due: u64,
+    memo: String,
+) -> Result<u64, AllowanceError> {
+    let me = env.current_contract_address();
+    let cheques = Allowances::cheque(env.clone());
+    // The cheque contract takes the money itself, so this contract signs for that one transfer.
+    env.authorize_as_current_contract(vec![
+        env,
+        InvokerContractAuthEntry::Contract(SubContractInvocation {
+            context: ContractContext {
+                contract: asset(env).address,
+                fn_name: Symbol::new(env, "transfer"),
+                args: (me.clone(), cheques.clone(), amount).into_val(env),
+            },
+            sub_invocations: vec![env],
+        }),
+    ]);
+    let cheque = match ChequeClient::new(env, &cheques).try_write(&me, &to, &amount, &due, &memo) {
+        Ok(Ok(cheque)) => cheque,
+        Err(Ok(e)) => return Err(e.into()),
+        _ => return Err(AllowanceError::WriteFailed),
+    };
+    let owner_of = Key::OwnerOf(cheque);
+    env.storage().persistent().set(&owner_of, owner);
+    bump(env, &owner_of);
+    AgentWrote {
+        id,
+        cheque,
+        to,
+        amount,
+    }
+    .publish(env);
+    Ok(cheque)
+}
+
+/// This request, if the owner can still answer it.
+fn waiting(env: &Env, id: u64, request: u64) -> Result<Request, AllowanceError> {
+    Allowances::last_request(env.clone(), id)
+        .filter(|r| r.id == request && r.answer == Answer::Waiting)
+        .ok_or(AllowanceError::NoRequest)
+}
+
+fn save_request(env: &Env, id: u64, r: &Request) {
+    let key = Key::Request(id);
+    env.storage().persistent().set(&key, r);
+    bump(env, &key);
 }
 
 /// The cheques from the 24 hours before `now`. A sliding window, so the limit can't be spent twice

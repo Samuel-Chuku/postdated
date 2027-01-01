@@ -102,6 +102,31 @@ impl T {
             Err(e) => Err(e.unwrap()),
         }
     }
+    fn pay(&self, to: &Address, amount: i128) -> Payment {
+        Payment {
+            to: to.clone(),
+            amount,
+            term: 30 * DAY,
+            memo: self.memo(8),
+        }
+    }
+    fn ask(&self, id: u64, list: &[Payment]) -> Result<u64, AllowanceError> {
+        match self.a().try_request(&id, &Vec::from_slice(&self.env, list)) {
+            Ok(r) => Ok(r.unwrap()),
+            Err(e) => Err(e.unwrap()),
+        }
+    }
+    fn approve(&self, id: u64, request: u64, total: i128) -> Result<Vec<u64>, AllowanceError> {
+        match self.a().try_approve(&id, &request, &total) {
+            Ok(r) => Ok(r.unwrap()),
+            Err(e) => Err(e.unwrap()),
+        }
+    }
+    /// One cheque to the worker that the owner approved.
+    fn yes(&self, id: u64, amount: i128) -> Result<u64, AllowanceError> {
+        let n = self.ask(id, &[self.pay(&self.worker, amount)])?;
+        self.approve(id, n, amount).map(|c| c.get(0).unwrap())
+    }
     /// The write is refused with `e` and the money and the record are untouched.
     fn refused(&self, id: u64, amount: i128, e: AllowanceError) {
         let (before, held) = (self.a().get(&id), self.bal(&self.id));
@@ -215,9 +240,10 @@ fn the_day_limit_slides_with_the_clock() {
     let id = t.opened();
     t.write(id, 100 * USDC).unwrap();
     t.at(T0 + DAY / 2);
-    t.write(id, 100 * USDC).unwrap();
+    t.yes(id, 100 * USDC).unwrap();
     t.refused(id, 50 * USDC + 1, AllowanceError::OverDayLimit);
-    t.write(id, 50 * USDC).unwrap();
+    assert_eq!(t.yes(id, 50 * USDC + 1), Err(AllowanceError::OverDayLimit));
+    t.yes(id, 50 * USDC).unwrap();
     t.refused(id, 1, AllowanceError::OverDayLimit);
     // One second before the first cheque is a day old, nothing is freed.
     t.at(T0 + DAY - 1);
@@ -226,7 +252,7 @@ fn the_day_limit_slides_with_the_clock() {
     // Then only the first one's 100 is, not the whole limit.
     t.at(T0 + DAY);
     assert_eq!(t.a().available(&id), 100 * USDC);
-    t.write(id, 100 * USDC).unwrap();
+    t.yes(id, 100 * USDC).unwrap();
     t.refused(id, 1, AllowanceError::OverDayLimit);
     assert_eq!(t.a().get(&id).recent.len(), 3);
 }
@@ -236,9 +262,10 @@ fn twenty_cheques_a_day_and_no_more() {
     let t = setup();
     let id = t.opened();
     for _ in 0..20 {
-        t.write(id, USDC).unwrap();
+        t.yes(id, USDC).unwrap();
     }
     t.refused(id, USDC, AllowanceError::TooManyCheques);
+    assert_eq!(t.yes(id, USDC), Err(AllowanceError::TooManyCheques));
     assert_eq!(t.a().available(&id), 0);
     t.at(T0 + DAY);
     t.write(id, USDC).unwrap();
@@ -311,7 +338,7 @@ fn a_returned_cheque_goes_to_the_owner_once() {
     let t = setup();
     let id = t.opened();
     let n = t.write(id, 60 * USDC).unwrap();
-    let kept = t.write(id, 10 * USDC).unwrap();
+    let kept = t.yes(id, 10 * USDC).unwrap();
     assert_eq!(t.a().try_reclaim(&n), Err(Ok(AllowanceError::NotReturned)));
     // Neither the agent nor the owner can take it back; only the holder can return it.
     assert!(t.c().try_release(&n, &t.agent).is_err());
@@ -479,8 +506,23 @@ fn it_always_holds_exactly_what_it_owes() {
             0..=4 => {
                 let amount = (1 + next(120)) as i128 * USDC;
                 let room = t.a().available(&id);
-                let r = t.write(id, amount);
-                assert_eq!(r.is_ok(), amount <= room);
+                // Half of them alone, half with the owner's yes.
+                let alone = next(2) == 0;
+                let r = if alone {
+                    t.write(id, amount)
+                } else {
+                    t.yes(id, amount)
+                };
+                let day = log
+                    .iter()
+                    .filter(|(a, at, _)| *a == id && at + DAY > t.now());
+                let same: i128 = day.clone().map(|l| l.2).sum();
+                let hour = day.clone().any(|(_, at, _)| at + ALONE > t.now());
+                let free = !hour && same + amount <= 100 * USDC;
+                assert_eq!(r.is_ok(), amount <= room && (free || !alone));
+                if alone && amount <= room && !free {
+                    assert_eq!(r, Err(AllowanceError::NeedsApproval));
+                }
                 if let Ok(n) = r {
                     open.push((n, amount));
                     log.push((id, t.now(), amount));
@@ -529,6 +571,8 @@ fn the_limits_are_readable_and_the_cheque_contract_is_fixed() {
             max_cheques_a_day: 20,
             max_days: 90,
             max_memo: 256,
+            alone: 3_600,
+            request_life: 7 * DAY,
         }
     );
     assert_eq!(t.a().cheque(), t.cheque);
@@ -553,4 +597,293 @@ fn every_write_keeps_the_records_alive() {
     assert_eq!(ttl(None), full);
     assert_eq!(ttl(Some(Key::Allowance(id))), full);
     assert_eq!(ttl(Some(Key::OwnerOf(n))), full);
+}
+
+#[test]
+fn alone_the_agent_writes_one_cheque_an_hour() {
+    let t = setup();
+    let id = t.opened();
+    let other = Address::generate(&t.env);
+    let due = T0 + 30 * DAY;
+    t.write_to(id, &t.worker, USDC, due, 1).unwrap();
+    // To anyone, not only the same person.
+    assert_eq!(
+        t.write_to(id, &other, USDC, due, 1),
+        Err(AllowanceError::NeedsApproval)
+    );
+    t.at(T0 + ALONE - 1);
+    t.refused(id, USDC, AllowanceError::NeedsApproval);
+    t.at(T0 + ALONE);
+    t.write_to(id, &other, USDC, due, 1).unwrap();
+    // An approved cheque counts too, so a yes isn't followed by a free one.
+    t.at(T0 + 2 * ALONE);
+    t.yes(id, USDC).unwrap();
+    t.refused(id, USDC, AllowanceError::NeedsApproval);
+    // Another allowance has its own hour.
+    t.write(t.opened(), USDC).unwrap();
+}
+
+#[test]
+fn splitting_a_payment_over_time_needs_the_owner() {
+    let t = setup();
+    let id = t.opened();
+    let other = Address::generate(&t.env);
+    t.write(id, 60 * USDC).unwrap();
+    t.at(T0 + 2 * ALONE);
+    t.refused(id, 40 * USDC + 1, AllowanceError::NeedsApproval);
+    // Someone else can still get a full cheque, and the same person the rest of one.
+    t.write_to(id, &other, 100 * USDC, t.now() + DAY, 1)
+        .unwrap();
+    t.at(T0 + 4 * ALONE);
+    t.write(id, 40 * USDC).unwrap();
+    t.at(T0 + 6 * ALONE);
+    t.refused(id, 1, AllowanceError::NeedsApproval);
+    // The owner can say yes to it.
+    t.yes(id, 1).unwrap();
+}
+
+#[test]
+fn a_request_moves_nothing_until_the_owner_approves_it() {
+    let t = setup();
+    let id = t.opened();
+    let other = Address::generate(&t.env);
+    assert_eq!(t.a().last_request(&id), None);
+    let list = [t.pay(&t.worker, 70 * USDC), t.pay(&other, 30 * USDC)];
+    let before = t.a().get(&id);
+    let n = t.ask(id, &list).unwrap();
+    assert_eq!(t.a().get(&id), before);
+    assert_eq!(t.bal(&t.id), DEPOSIT);
+    let r = t.a().last_request(&id).unwrap();
+    assert_eq!((r.id, r.total, r.answer), (n, 100 * USDC, Answer::Waiting));
+    assert_eq!(r.payments, Vec::from_slice(&t.env, &list));
+
+    // Approved a day later, the due dates count from then.
+    t.at(T0 + DAY);
+    let ids = t.approve(id, n, 100 * USDC).unwrap();
+    for (cheque, p) in ids.iter().zip(list.iter()) {
+        let c = t.c().get(&cheque);
+        assert_eq!((c.payer, c.holder), (t.id.clone(), p.to.clone()));
+        assert_eq!((c.amount, c.due), (p.amount, T0 + 31 * DAY));
+        assert_eq!(c.memo, p.memo);
+    }
+    let a = t.a().get(&id);
+    assert_eq!(a.balance, DEPOSIT - 100 * USDC);
+    assert_eq!(a.recent.len(), 2);
+    assert_eq!(t.bal(&t.id), a.balance);
+    let r = t.a().last_request(&id).unwrap();
+    assert_eq!((r.answer, r.cheques), (Answer::Approved, ids.clone()));
+    // Once.
+    assert_eq!(t.approve(id, n, 100 * USDC), Err(AllowanceError::NoRequest));
+    assert_eq!(
+        t.a().try_decline(&id, &n),
+        Err(Ok(AllowanceError::NoRequest))
+    );
+    // A returned one still goes to the owner.
+    let held = t.bal(&t.owner);
+    t.c().release(&ids.get(1).unwrap(), &other);
+    t.a().reclaim(&ids.get(1).unwrap());
+    assert_eq!(t.bal(&t.owner), held + 30 * USDC);
+}
+
+#[test]
+fn a_changed_list_cannot_be_approved_by_mistake() {
+    let t = setup();
+    let id = t.opened();
+    let other = t.opened();
+    let first = t.ask(id, &[t.pay(&t.worker, USDC)]).unwrap();
+    let second = t.ask(id, &[t.pay(&t.agent, USDC)]).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(t.approve(id, first, USDC), Err(AllowanceError::NoRequest));
+    assert_eq!(
+        t.approve(other, second, USDC),
+        Err(AllowanceError::NoRequest)
+    );
+    for wrong in [0, USDC - 1, USDC + 1] {
+        assert_eq!(
+            t.approve(id, second, wrong),
+            Err(AllowanceError::TotalMismatch)
+        );
+    }
+    assert_eq!(t.bal(&t.id), 2 * DEPOSIT);
+    t.approve(id, second, USDC).unwrap();
+}
+
+#[test]
+fn a_declined_request_is_over() {
+    let t = setup();
+    let id = t.opened();
+    let n = t.ask(id, &[t.pay(&t.worker, USDC)]).unwrap();
+    t.a().decline(&id, &n);
+    let r = t.a().last_request(&id).unwrap();
+    assert_eq!(r.answer, Answer::Declined);
+    assert_eq!(t.approve(id, n, USDC), Err(AllowanceError::NoRequest));
+    assert_eq!(t.a().get(&id).balance, DEPOSIT);
+    // Asking doesn't use up the agent's own cheque.
+    t.write(id, USDC).unwrap();
+}
+
+#[test]
+fn a_request_waits_seven_days() {
+    let t = setup();
+    let until = T0 + 30 * DAY;
+    let id = t
+        .a()
+        .open(&t.owner, &t.agent, &USDC, &USDC, &until, &DEPOSIT);
+    let n = t.ask(id, &[t.pay(&t.worker, USDC)]).unwrap();
+    t.at(T0 + REQUEST_LIFE);
+    assert_eq!(t.approve(id, n, USDC), Err(AllowanceError::RequestExpired));
+    t.at(T0 + REQUEST_LIFE - 1);
+    t.approve(id, n, USDC).unwrap();
+}
+
+#[test]
+fn closing_or_ending_stops_a_waiting_request() {
+    let t = setup();
+    let id = t.opened();
+    let n = t.ask(id, &[t.pay(&t.worker, USDC)]).unwrap();
+    t.a().close(&id);
+    assert_eq!(t.a().last_request(&id).unwrap().answer, Answer::Declined);
+    assert_eq!(t.approve(id, n, USDC), Err(AllowanceError::NoRequest));
+    assert_eq!(
+        t.ask(id, &[t.pay(&t.worker, USDC)]),
+        Err(AllowanceError::Closed)
+    );
+
+    let id = t.opened();
+    t.at(T0 + 7 * DAY - 1);
+    let n = t.ask(id, &[t.pay(&t.worker, USDC)]).unwrap();
+    t.at(T0 + 7 * DAY);
+    assert_eq!(t.approve(id, n, USDC), Err(AllowanceError::Expired));
+    assert_eq!(
+        t.ask(id, &[t.pay(&t.worker, USDC)]),
+        Err(AllowanceError::Expired)
+    );
+    // An approved one stays approved when the allowance closes.
+    let id = t.opened();
+    t.yes(id, USDC).unwrap();
+    t.a().close(&id);
+    assert_eq!(t.a().last_request(&id).unwrap().answer, Answer::Approved);
+}
+
+#[test]
+fn a_request_keeps_to_every_limit() {
+    let t = setup();
+    let id = t.opened();
+    let w = &t.worker;
+    let full = t.pay(w, 100 * USDC);
+    let one = t.pay(w, USDC);
+    let mut long = one.clone();
+    long.memo = t.memo(257);
+    let twenty: std::vec::Vec<_> = (0..20).map(|_| one.clone()).collect();
+    let mut more = twenty.clone();
+    more.push(one.clone());
+    for (list, e) in [
+        (&[][..], AllowanceError::NoPayments),
+        (&more, AllowanceError::TooManyCheques),
+        (&[one.clone(), t.pay(w, 0)], AllowanceError::InvalidAmount),
+        (&[one.clone(), t.pay(w, -1)], AllowanceError::InvalidAmount),
+        (
+            &[one.clone(), t.pay(w, 100 * USDC + 1)],
+            AllowanceError::OverChequeLimit,
+        ),
+        (
+            &[one.clone(), t.pay(w, i128::MAX)],
+            AllowanceError::OverChequeLimit,
+        ),
+        (
+            &[full.clone(), full.clone(), t.pay(w, 50 * USDC + 1)],
+            AllowanceError::OverDayLimit,
+        ),
+        (&[one.clone(), long], AllowanceError::MemoTooLong),
+        (
+            &[one.clone(), t.pay(&t.id, USDC)],
+            AllowanceError::InvalidRecipient,
+        ),
+    ] {
+        assert_eq!(t.ask(id, list), Err(e));
+    }
+    assert_eq!(t.a().last_request(&id), None);
+    let small = t.open(100 * USDC, 250 * USDC, USDC);
+    assert_eq!(
+        t.ask(small, &[one.clone(), one.clone()]),
+        Err(AllowanceError::NotEnoughLeft)
+    );
+    // The whole day's cheques in one list.
+    let n = t.ask(id, &twenty).unwrap();
+    assert_eq!(t.approve(id, n, 20 * USDC).unwrap().len(), 20);
+    assert_eq!(t.write(id, USDC), Err(AllowanceError::TooManyCheques));
+}
+
+#[test]
+fn limits_are_checked_again_on_the_yes() {
+    let t = setup();
+    let id = t.opened();
+    let full = t.pay(&t.worker, 100 * USDC);
+    let n = t.ask(id, &[full.clone(), full]).unwrap();
+    t.write(id, 60 * USDC).unwrap();
+    assert_eq!(
+        t.approve(id, n, 200 * USDC),
+        Err(AllowanceError::OverDayLimit)
+    );
+    assert_eq!(t.a().get(&id).recent.len(), 1);
+    // Still waiting, and fits again once the first is a day old.
+    t.at(T0 + DAY);
+    t.approve(id, n, 200 * USDC).unwrap();
+}
+
+#[test]
+fn one_bad_cheque_undoes_the_whole_list() {
+    let t = setup();
+    let id = t.opened();
+    for (term, e) in [
+        (DAY - 1, AllowanceError::DueTooSoon),
+        (180 * DAY + 1, AllowanceError::DueTooFar),
+        (u64::MAX, AllowanceError::DueTooFar),
+    ] {
+        let mut bad = t.pay(&t.worker, USDC);
+        bad.term = term;
+        let n = t.ask(id, &[t.pay(&t.worker, USDC), bad]).unwrap();
+        let before = t.a().get(&id);
+        assert_eq!(t.approve(id, n, 2 * USDC), Err(e));
+        assert_eq!(t.a().get(&id), before);
+        assert_eq!(t.bal(&t.id), DEPOSIT);
+        assert_eq!(t.bal(&t.cheque), 0);
+        assert_eq!(t.a().last_request(&id).unwrap().answer, Answer::Waiting);
+    }
+}
+
+#[test]
+fn only_the_agent_asks_and_only_the_owner_answers() {
+    let t = setup();
+    let id = t.opened();
+    let eve = Address::generate(&t.env);
+    let list = Vec::from_slice(&t.env, &[t.pay(&t.worker, USDC)]);
+    let signed = |who: &Address, fn_name: &str, args: Vec<soroban_sdk::Val>| {
+        t.env.mock_auths(&[MockAuth {
+            address: who,
+            invoke: &MockAuthInvoke {
+                contract: &t.id,
+                fn_name,
+                args,
+                sub_invokes: &[],
+            },
+        }]);
+    };
+    for who in [&eve, &t.owner, &t.agent] {
+        signed(who, "request", (id, &list).into_val(&t.env));
+        assert_eq!(t.a().try_request(&id, &list).is_ok(), *who == t.agent);
+    }
+    // A signature for one request or total doesn't work for another.
+    signed(&t.owner, "approve", (id, 1u64, 2 * USDC).into_val(&t.env));
+    assert!(t.a().try_approve(&id, &1, &USDC).is_err());
+    for who in [&eve, &t.agent, &t.owner] {
+        signed(who, "approve", (id, 1u64, USDC).into_val(&t.env));
+        assert_eq!(t.a().try_approve(&id, &1, &USDC).is_ok(), *who == t.owner);
+    }
+    signed(&t.agent, "request", (id, &list).into_val(&t.env));
+    let n = t.a().request(&id, &list);
+    for who in [&eve, &t.agent, &t.owner] {
+        signed(who, "decline", (id, n).into_val(&t.env));
+        assert_eq!(t.a().try_decline(&id, &n).is_ok(), *who == t.owner);
+    }
 }
