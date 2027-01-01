@@ -11,7 +11,7 @@ export const de: Messages = {
     day: "Tag {n}",
     testnet: "Nur Testnet. Nicht geprüft.",
     github: "Quellcode auf GitHub",
-    film: "Das 3-Minuten-Video ansehen",
+    film: "Das Video ansehen",
     contracts: "Verträge",
     mock: "(Attrappe)",
     theme: "Darstellung",
