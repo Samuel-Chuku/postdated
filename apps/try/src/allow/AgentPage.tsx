@@ -13,10 +13,10 @@ import { useI18n } from "../i18n/index.tsx";
 import { pd } from "../lib/net.ts";
 import { useWallet, walletMoved } from "../lib/wallet.ts";
 import { ConnectButton } from "../write/payer.tsx";
-import { AgentActivity, AgentCard, type Mine } from "./AgentView.tsx";
+import { AgentActivity, AgentCard, PastAgents, StoppedCard, type Mine } from "./AgentView.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { Setup } from "./Setup.tsx";
-import { DAY, STEPS, agentIn, least, refundable } from "./allow.ts";
+import { DAY, STEPS, agentIn, least, past, refundable } from "./allow.ts";
 import "../write/write.css";
 import "./allow.css";
 
@@ -79,7 +79,9 @@ export function AgentPage() {
       clearTimeout(again);
     };
   }, [me, rev, read]);
-  const all = mine && mine.owner === me ? mine.all : undefined;
+  const [stopped, setStopped] = useState<{ id: bigint; hash: string; back: bigint } | undefined>();
+  // A confirmed stop counts at once, even while the node that is read still trails it.
+  const all = mine && mine.owner === me ? mine.all.map((a) => (a.id === stopped?.id ? { ...a, closed: true, balance: 0n } : a)) : undefined;
   const open = all?.filter((a) => !a.closed);
 
   // ---- the form ------------------------------------------------------------------------------------
@@ -121,6 +123,12 @@ export function AgentPage() {
     requestAnimationFrame(() => document.getElementById("pd-allow-form")?.scrollIntoView({ block: "start" }));
   };
 
+  /** A stopped agent gets a new allowance: its old limits are the start, the amount is the owner's to choose. */
+  const again = (a: Mine) => {
+    edit(a);
+    setTotal("1000");
+  };
+
   const cancel = () => {
     setEditing(false);
     setAdding(false);
@@ -145,6 +153,7 @@ export function AgentPage() {
       const expires = BigInt((await pd.chainTime()) + days * DAY);
       const r = await pd.openAllowance(wallet.signer, { agent, perCheque: eachUnits, perDay: dailyUnits, expires, amount });
       setPhase({ at: "done", id: r.value, hash: r.hash });
+      setStopped(undefined);
       setEditing(false);
       setAdding(false);
     } catch (e) {
@@ -157,7 +166,8 @@ export function AgentPage() {
     if (!wallet) return;
     setStopping({ id, at: "sending" });
     try {
-      await pd.closeAllowance(wallet.signer, id);
+      const r = await pd.closeAllowance(wallet.signer, id);
+      setStopped({ id, hash: r.hash, back: r.value });
       setStopping(undefined);
       if (phase.at === "done" && phase.id === id) setPhase({ at: "form" });
     } catch (e) {
@@ -170,10 +180,14 @@ export function AgentPage() {
   const own = linked ? open?.find((a) => a.agent === agentIn(location.hash)) : undefined;
   const history = linked ? all?.filter((a) => a.agent === agentIn(location.hash)) : undefined;
   const request = own && mine!.asked.get(own.id);
-  const answers = request ? `${request.id}:${request.answer}` : "";
+  // Read the activity again on an answer, and once the chain that is read shows the stop.
+  const answers = `${request ? `${request.id}:${request.answer}` : ""}/${mine?.all.find((a) => a.id === stopped?.id)?.closed ?? ""}`;
   const sending = phase.at === "closing" || phase.at === "opening";
   // The form: for a first agent, for one more when asked for, and for new limits.
-  const form = !!open && phase.at !== "done" && (own ? editing || sending || phase.at === "failed" : linked || !open.length || adding || sending || phase.at === "failed");
+  const form = !!open && phase.at !== "done" && (own || history?.length ? editing || sending || phase.at === "failed" : linked || !open.length || adding || sending || phase.at === "failed");
+  // This agent was stopped and has no allowance now.
+  const gone = !own && phase.at !== "done" ? history?.[0] : undefined;
+  const before = !linked && all ? past(all) : [];
   const command = <Setup more={!!open?.length} />;
 
   const drawer = (
@@ -198,13 +212,13 @@ export function AgentPage() {
   return (
     <AppFrame page="write" drawer={drawer} drawerLabel={t("allow.rules")} inline>
       <header className="pd-write__head">
-        {linked && !!open?.length && (
+        {linked && !!all?.length && (
           <p className="pd-write__switch">
             <a href="/agent">← {t("allow.back")}</a>
           </p>
         )}
-        <h1 className="pd-write__title">{own ? t("allow.one", { id: shortId(own.agent) }) : t("allow.title")}</h1>
-        {!own && <p className="pd-write__lede">{t("allow.lede")}</p>}
+        <h1 className="pd-write__title">{own || gone ? t("allow.one", { id: shortId((own ?? gone)!.agent) }) : t("allow.title")}</h1>
+        {!own && !gone && <p className="pd-write__lede">{t("allow.lede")}</p>}
       </header>
 
       {!wallet ? (
@@ -219,6 +233,15 @@ export function AgentPage() {
         <>
           {!open && <Notice kind="pending">{t(unread ? "allow.unread" : "strip.reading")}</Notice>}
 
+          {stopped && !own && linked && phase.at !== "done" && (
+            <Notice kind="info" title={t("allow.stoppedTitle")}>
+              {t("allow.stopped", { amount: money(stopped.back) })}
+              <span className="pd-write__tx">
+                {t("allow.number", { id: String(stopped.id) })} <Id value={stopped.hash} kind="tx" copy={false} />
+              </span>
+            </Notice>
+          )}
+          {gone && !form && <StoppedCard a={gone} onAgain={() => again(gone)} />}
           {own && <RequestCard key={String(own.id)} a={own} latest={mine!.asked.get(own.id)} now={mine!.now} signer={wallet.signer} />}
           {own ? (
             <AgentCard a={own} now={mine!.now}>
@@ -320,7 +343,7 @@ export function AgentPage() {
                 <Button busy={phase.at === "closing" || phase.at === "opening"} busyLabel={t(phase.at === "closing" ? "allow.approveOld" : "allow.approve")} disabled={!ready} reason={!agent ? t("allow.needAgent") : undefined} onClick={() => void submit()}>
                   {t(old ? "allow.ctaChange" : "allow.cta")}
                 </Button>
-                {(own ?? adding) && !sending && (
+                {(own ?? (gone || adding)) && !sending && (
                   <Button kind="outline" onClick={cancel}>
                     {t("allow.cancel")}
                   </Button>
@@ -329,7 +352,8 @@ export function AgentPage() {
             </form>
           ) : null}
 
-          {!!history?.length && !(own && form) && <AgentActivity all={history} asked={answers} />}
+          {!!history?.length && !((own || gone) && form) && <AgentActivity all={history} asked={answers} />}
+          {before.length > 0 && <PastAgents all={before} />}
         </>
       )}
     </AppFrame>

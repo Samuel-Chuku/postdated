@@ -1,6 +1,6 @@
 import { Keypair, type AllowanceEvent } from "@postdated/sdk";
 import { expect, it } from "vitest";
-import { DAY, agentIn, least, leftToday, overOne, refundable, tell } from "./allow.ts";
+import { DAY, agentIn, least, leftToday, overOne, past, refundable, tell } from "./allow.ts";
 
 it("reads the agent from a link, and ignores anything that isn't an account", () => {
   const a = Keypair.random().publicKey();
@@ -55,4 +55,9 @@ it("finds a payment cut into pieces, whoever else is on the list", () => {
   const pay = (to: string, amount: bigint) => ({ to, amount });
   expect(overOne([pay("A", 60n), pay("B", 100n), pay("A", 41n)], 100n)).toEqual([["A", 101n]]);
   expect(overOne([pay("A", 60n), pay("A", 40n)], 100n)).toEqual([]);
+});
+
+it("lists a stopped agent once, and not while it has an allowance", () => {
+  const a = (id: number, agent: string, closed: boolean) => ({ id, agent, closed });
+  expect(past([a(5, "A", false), a(4, "B", true), a(3, "A", true), a(2, "B", true), a(1, "C", true)]).map((x) => x.id)).toEqual([4, 1]);
 });

@@ -55,3 +55,9 @@ export function tell(events: AllowanceEvent[]): Told[] {
   }
   return out.reverse();
 }
+
+/** Agents that have no allowance open any more, each once, by its newest one. Takes them newest first. */
+export function past<A extends { agent: string; closed: boolean }>(all: readonly A[]): A[] {
+  const seen = new Set(all.filter((a) => !a.closed).map((a) => a.agent));
+  return all.filter((a) => !seen.has(a.agent) && !!seen.add(a.agent));
+}

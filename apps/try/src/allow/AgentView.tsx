@@ -5,6 +5,7 @@ import { Status, type Allowance, type Cheque } from "@postdated/sdk";
 import { cleanMemo } from "@postdated/sdk/request";
 import { Figure } from "../ui/Figure.tsx";
 import { Id, shortId } from "../ui/Id.tsx";
+import { Button } from "../ui/Button.tsx";
 import { useI18n } from "../i18n/index.tsx";
 import { net, pd } from "../lib/net.ts";
 import { leftToday, tell, type Told } from "./allow.ts";
@@ -38,6 +39,53 @@ export function AgentCard({ a, now, children }: { a: Mine; now: number; children
         </div>
       </dl>
       {children}
+    </section>
+  );
+}
+
+/** An agent its owner stopped: what it was allowed, and the way back. */
+export function StoppedCard({ a, onAgain }: { a: Mine; onAgain: () => void }) {
+  const { t, money } = useI18n();
+  return (
+    <section className="pd-allow__card" aria-label={t("allow.agent")}>
+      <p className="pd-allow__who">
+        <Id value={a.agent} kind="account" />
+        <span className="pd-allow__no">{t("allow.number", { id: String(a.id) })}</span>
+      </p>
+      <p>{t("allow.isStopped")}</p>
+      <p className="pd-allow__sub">{t("allow.limits", { each: money(BigInt(a.per_cheque)), daily: money(BigInt(a.per_day)) })}</p>
+      <div className="pd-write__actions">
+        <Button kind="outline" size="md" onClick={onAgain}>
+          {t("allow.again")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** Agents with no allowance any more. Each keeps its own page. */
+export function PastAgents({ all }: { all: Mine[] }) {
+  const { t, money } = useI18n();
+  return (
+    <section className="pd-list pd-allow__past" aria-label={t("allow.past")}>
+      <header className="pd-list__head">
+        <h2 className="pd-list__title">{t("allow.past")}</h2>
+      </header>
+      <ul className="pd-list__rows">
+        {all.map((a) => (
+          <li key={a.agent} className="pd-allow__event">
+            <span className="pd-allow__mark">{MARK.closed}</span>
+            <span className="pd-allow__what">
+              <span className="pd-allow__name">{t("allow.one", { id: shortId(a.agent) })}</span>
+              <span className="pd-allow__sub">{t("allow.number", { id: String(a.id) })}</span>
+              <span className="pd-allow__sub">{t("allow.limits", { each: money(BigInt(a.per_cheque)), daily: money(BigInt(a.per_day)) })}</span>
+            </span>
+            <Button kind="outline" size="md" href={`/agent#agent=${a.agent}`}>
+              {t("allow.pastCta")}
+            </Button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -91,7 +139,7 @@ export function AgentActivity({ all, asked = "" }: { all: Mine[]; asked?: string
         <p className="pd-list__status" role="status">{t(failed ? "allow.unread" : "allow.activity.reading")}</p>
       ) : (
         <>
-          {!got.events.some((e) => e.kind === "wrote") && <p className="pd-list__status">{t("allow.activity.none")}</p>}
+          {!got.events.some((e) => e.kind === "wrote") && <p className="pd-list__status">{t(all.some((a) => !a.closed) ? "allow.activity.none" : "allow.activity.quiet")}</p>}
           <ol className="pd-list__rows">
             {got.events.map((e) => {
               const c = e.kind === "wrote" ? got.cheques.get(e.cheque) : undefined;
