@@ -22,7 +22,7 @@ A freelancer finishes December's work on the 1st and is told the invoice will be
 
 **It isn't only an escrow.** An escrow holds money until a date; here the locked money is useful from day one. And an autonomous [Guardian agent](#the-guardian-agent) looks after the savers' spare cash: it lends it on Blend, checks Blend every few seconds, and pulls it back when Blend stops being active. The contracts limit what it can do, so even a stolen agent key can't touch a cheque.
 
-**Your own AI agent can use it too.** Give Claude, or any assistant that speaks MCP, [an allowance](#your-ai-agent): it writes cheques for you inside limits a contract holds, and asks your wallet before it goes further. For requests that cost a cent, it [opens a tab](#tabs-for-payments-too-small-for-a-cheque).
+**Your own AI agent can use it too.** Give Claude, or any assistant that speaks MCP, [an allowance](#your-ai-agent): it writes cheques for you inside limits a contract holds, and asks your wallet before it goes further. For requests that cost a cent, it [opens a tab](#tabs-for-payments-too-small-for-a-cheque). [Connecting one](#let-your-agent-write-cheques-and-open-tabs) takes three steps.
 
 It can be that cheap because the money is already locked. Whoever buys the cheque early isn't betting on the client paying, only waiting for a date.
 
@@ -301,6 +301,35 @@ The Guardian agent is ours and follows fixed rules. This one is yours: Claude, o
 <sub>Allowance 18 on testnet, from one run on the live site.</sub>
 
 Look at the warning on the left: one payment had been cut in two to fit under the limit, and the page said so before the owner signed.
+
+### Let your agent write cheques and open tabs
+
+**1. Connect it.** Pick one:
+
+- **Your assistant does it.** Press **Agent** on [the agent page](https://postdated-cyan.vercel.app/agent), paste what it copies into your assistant, and it runs the steps and sends you a link.
+- **You do it.** From the folder you cloned, with [Node 22](https://nodejs.org) and [pnpm](https://pnpm.io/installation):
+
+```bash
+pnpm install
+pnpm --filter @postdated/mcp agent:connect
+claude mcp add --scope user postdated -- node "$PWD/packages/mcp/dist/main.mjs"
+```
+
+The second command makes the agent's key, prints a link and waits for step 2. The third is for Claude Code, and `--scope user` gives it the tools in every folder. In another assistant, add `node <your folder>/packages/mcp/dist/main.mjs` as a stdio MCP server.
+
+**2. Set its limits.** Open the link in the browser that has your wallet, choose the limits and press **Allow this agent**.
+
+**3. Start a new session and ask in your own words.** The assistant picks the tool:
+
+| You want | Say | What happens |
+|---|---|---|
+| To pay one person | "Write G… a cheque for 40 USDC, due in 30 days, for the logo" | Written at once if it's the first payment within the hour. If not, it sends you a request to approve |
+| To pay a team | "Pay these three people by cheque: …" | One request. You sign once and every cheque is written |
+| To buy many small things | "Open a tab of 5 USDC for G… and pay 0.01 for each question" | One payment inside your limits, then each question is paid with a signature and no fee |
+| To get paid | "Make a link asking for 25 USDC, and check the cheque is locked before you start" | You get a link to send to whoever pays. The assistant then checks on chain that the money is there |
+| To sell for a cent a time | "You charge 0.01 USDC an answer. Take a tab payment before each one" | It checks each payment first and collects the total in one transaction |
+
+Building your own agent in code? It can do the same with the SDK: [an allowance and tabs in a few lines](#use-it-in-your-app).
 
 ### Tabs, for payments too small for a cheque
 
