@@ -1,8 +1,9 @@
 //! An allowance for an agent: its owner puts USDC in and names the agent's key, and that key can
-//! only write cheques, within limits the owner chose. A stolen key can't go past them. It writes one
-//! cheque an hour alone; for more it sends a list, and nothing happens until the owner approves it.
+//! only write cheques and open tabs, within limits the owner chose. A stolen key can't go past them. It
+//! writes one cheque or opens one tab an hour alone; for more it sends a list, and nothing happens
+//! until the owner approves it.
 //!
-//! No admin, no pause, no upgrade. Money leaves only as a cheque or back to the owner. Rules and
+//! No admin, no pause, no upgrade. Money leaves only as a cheque, into a tab or back to the owner. Rules and
 //! errors follow the Allowance section of `spec/postdated.md`.
 #![no_std]
 
@@ -10,7 +11,7 @@ use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
     token::TokenClient,
-    vec, Address, Env, IntoVal, String, Symbol, Vec,
+    vec, Address, BytesN, Env, IntoVal, String, Symbol, Vec,
 };
 
 #[cfg(test)]
@@ -25,20 +26,22 @@ pub const MAX_PER_DAY: i128 = 50_000 * USDC;
 pub const MAX_BALANCE: i128 = 50_000 * USDC;
 /// The most cheques in any 24 hours.
 pub const MAX_CHEQUES_A_DAY: u32 = 20;
+/// The most tabs open at once, so closing an allowance can leave all of them in one call.
+pub const MAX_TABS: u32 = 5;
 /// The longest an allowance can run.
 pub const MAX_DAYS: u64 = 90;
 /// In bytes: 64 characters of up to 4 bytes each.
 pub const MAX_MEMO: u32 = 256;
 /// Real seconds, not the demo clock: these limits guard a key, and a stolen key works in real time.
 const DAY: u64 = 86_400;
-/// The agent writes one cheque in this long without its owner.
+/// The agent writes one cheque or opens one tab in this long without its owner.
 pub const ALONE: u64 = 3_600;
 /// How long a request waits for the owner.
 pub const REQUEST_LIFE: u64 = 7 * DAY;
 
 const BUMP_THRESHOLD: u32 = 30 * 17_280;
 
-/// One cheque counted against the 24-hour limit.
+/// One cheque or tab counted against the 24-hour limit.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Spend {
@@ -47,15 +50,18 @@ pub struct Spend {
     pub to: Address,
 }
 
-/// One cheque the agent asks for.
+/// One cheque or tab the agent asks for.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Payment {
     pub to: Address,
     pub amount: i128,
     /// Seconds from the owner's yes to the due date, so a late yes doesn't make it stale.
+    /// A tab has no due date, so its term isn't used.
     pub term: u64,
     pub memo: String,
+    /// Set for a tab: the key that signs its running totals. Not set for a cheque.
+    pub tab: Option<BytesN<32>>,
 }
 
 #[contracttype]
@@ -76,8 +82,8 @@ pub struct Request {
     pub payments: Vec<Payment>,
     pub total: i128,
     pub answer: Answer,
-    /// Written on the owner's yes, in the list's order.
-    pub cheques: Vec<u64>,
+    /// Written on the owner's yes, in the list's order: each cheque's number, or the tab's.
+    pub written: Vec<u64>,
 }
 
 #[contracttype]
@@ -92,8 +98,10 @@ pub struct Allowance {
     /// USDC still here for the agent to write cheques with.
     pub balance: i128,
     pub closed: bool,
-    /// The last 24 hours' cheques, as of the last write.
+    /// The last 24 hours' cheques and tabs, as of the last write.
     pub recent: Vec<Spend>,
+    /// Tabs whose rest hasn't come back yet.
+    pub tabs: Vec<u64>,
 }
 
 #[contracttype]
@@ -103,6 +111,7 @@ pub struct Limits {
     pub max_per_day: i128,
     pub max_balance: i128,
     pub max_cheques_a_day: u32,
+    pub max_tabs: u32,
     pub max_days: u64,
     pub max_memo: u32,
     pub alone: u64,
@@ -136,6 +145,8 @@ pub enum AllowanceError {
     NoRequest = 21,
     RequestExpired = 22,
     TotalMismatch = 23,
+    TooManyTabs = 24,
+    TabFailed = 25,
 }
 
 #[contractevent]
@@ -167,6 +178,27 @@ pub struct AgentWrote {
     pub cheque: u64,
     pub to: Address,
     pub amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TabOpened {
+    #[topic]
+    pub id: u64,
+    pub tab: u64,
+    pub to: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TabEnded {
+    #[topic]
+    pub id: u64,
+    pub tab: u64,
+    /// What the service earned in all.
+    pub paid: i128,
+    pub returned: i128,
 }
 
 #[contractevent]
@@ -262,10 +294,59 @@ trait ChequeApi {
     ) -> Result<u64, Refusal>;
 }
 
+/// The tab contract's own errors that opening one can cause.
+#[contracterror]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+enum TabRefusal {
+    InvalidRecipient = 3,
+}
+
+/// A tab, as the tab contract returns it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Tab {
+    pub id: u64,
+    pub payer: Address,
+    pub key: BytesN<32>,
+    pub to: Address,
+    pub amount: i128,
+    pub taken: i128,
+    pub leaves: u64,
+    pub closed: bool,
+    pub memo: String,
+}
+
+/// A tab's running total and the agent's signature over it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Signed {
+    pub total: i128,
+    pub signature: BytesN<64>,
+}
+
+#[allow(dead_code)]
+#[contractclient(name = "TabClient")]
+trait TabApi {
+    fn asset(env: Env) -> Address;
+    fn get(env: Env, id: u64) -> Tab;
+    fn open(
+        env: Env,
+        payer: Address,
+        key: BytesN<32>,
+        to: Address,
+        amount: i128,
+        memo: String,
+    ) -> Result<u64, TabRefusal>;
+    fn close(env: Env, id: u64, last: Option<Signed>) -> Result<i128, TabRefusal>;
+    fn leave(env: Env, id: u64) -> Result<u64, TabRefusal>;
+}
+
 #[contracttype]
 #[derive(Clone)]
 enum Key {
     Cheque,
+    Tabs,
     Asset,
     NextId,
     Allowance(u64),
@@ -274,6 +355,8 @@ enum Key {
     NextRequest,
     /// An allowance's last request.
     Request(u64),
+    /// The allowance a tab's rest goes back to.
+    TabOf(u64),
 }
 
 #[contract]
@@ -281,11 +364,14 @@ pub struct Allowances;
 
 #[contractimpl]
 impl Allowances {
-    /// `cheque` and its asset are fixed for life.
-    pub fn __constructor(env: Env, cheque: Address) {
+    /// `cheque`, `tabs` and their asset are fixed for life.
+    pub fn __constructor(env: Env, cheque: Address, tabs: Address) {
         let s = env.storage().instance();
-        s.set(&Key::Asset, &ChequeClient::new(&env, &cheque).asset());
+        let asset = ChequeClient::new(&env, &cheque).asset();
+        assert!(asset == TabClient::new(&env, &tabs).asset());
+        s.set(&Key::Asset, &asset);
         s.set(&Key::Cheque, &cheque);
+        s.set(&Key::Tabs, &tabs);
         s.set(&Key::NextId, &1u64);
         s.set(&Key::NextRequest, &1u64);
         bump_instance(&env);
@@ -336,6 +422,7 @@ impl Allowances {
                 balance: amount,
                 closed: false,
                 recent: Vec::new(&env),
+                tabs: Vec::new(&env),
             },
         );
         Opened {
@@ -382,31 +469,92 @@ impl Allowances {
         memo: String,
     ) -> Result<u64, AllowanceError> {
         bump_instance(&env);
-        let mut a = load(&env, id)?;
-        a.agent.require_auth();
-        let now = env.ledger().timestamp();
-        check_open(&a, now)?;
-        a.recent = last_day(&env, &a.recent, now);
-        check_payment(&env, &a, &to, amount, &memo)?;
-        check_room(&a, 1, amount)?;
-        let same: i128 = a
-            .recent
-            .iter()
-            .filter(|s| s.to == to)
-            .map(|s| s.amount)
-            .sum();
-        if a.recent.iter().any(|s| s.at + ALONE > now) || same + amount > a.per_cheque {
-            return Err(AllowanceError::NeedsApproval);
-        }
-
-        a.balance -= amount;
-        a.recent.push_back(Spend {
-            at: now,
-            amount,
-            to: to.clone(),
-        });
-        save(&env, id, &a);
+        let a = spend_alone(&env, id, &to, amount, &memo, 0)?;
         write_one(&env, id, &a.owner, to, amount, due, memo)
+    }
+
+    /// The agent locks `amount` for one service, which it then pays bit by bit with totals signed by
+    /// `key`. It counts as a cheque for the whole amount, and what comes back doesn't undo that.
+    pub fn open_tab(
+        env: Env,
+        id: u64,
+        key: BytesN<32>,
+        to: Address,
+        amount: i128,
+        memo: String,
+    ) -> Result<u64, AllowanceError> {
+        bump_instance(&env);
+        let mut a = spend_alone(&env, id, &to, amount, &memo, 1)?;
+        let tab = open_one(&env, id, key, to, amount, memo)?;
+        a.tabs.push_back(tab);
+        save(&env, id, &a);
+        Ok(tab)
+    }
+
+    /// Ends a tab and puts the rest back in the allowance, or sends it to the owner if that is
+    /// closed. The service ends it with its last signed total. After the waiting period, or if the tab
+    /// is closed already, anyone can. Returns the rest.
+    pub fn end_tab(env: Env, tab: u64, last: Option<Signed>) -> Result<i128, AllowanceError> {
+        bump_instance(&env);
+        let key = Key::TabOf(tab);
+        let id: u64 = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(AllowanceError::NotFound)?;
+        let tabs = TabClient::new(&env, &Self::tabs(env.clone()));
+        let t = tabs.get(&tab);
+        if !t.closed {
+            if t.leaves == 0 || env.ledger().timestamp() < t.leaves {
+                t.to.require_auth();
+            }
+            if !matches!(tabs.try_close(&tab, &last), Ok(Ok(_))) {
+                return Err(AllowanceError::TabFailed);
+            }
+        }
+        // Read again: closing it may have paid the service more.
+        let paid = tabs.get(&tab).taken;
+        let returned = t.amount - paid;
+        env.storage().persistent().remove(&key);
+        let mut a = load(&env, id)?;
+        if let Some(i) = a.tabs.first_index_of(tab) {
+            a.tabs.remove(i);
+        }
+        if !a.closed {
+            a.balance += returned;
+        }
+        save(&env, id, &a);
+        TabEnded {
+            id,
+            tab,
+            paid,
+            returned,
+        }
+        .publish(&env);
+        if a.closed && returned != 0 {
+            asset(&env).transfer(&env.current_contract_address(), &a.owner, &returned);
+        }
+        Ok(returned)
+    }
+
+    /// The agent or its owner wants a tab's rest back. The service can still collect until the
+    /// returned moment; then `end_tab` works for anyone.
+    pub fn leave_tab(env: Env, who: Address, tab: u64) -> Result<u64, AllowanceError> {
+        who.require_auth();
+        bump_instance(&env);
+        let id: u64 = env
+            .storage()
+            .persistent()
+            .get(&Key::TabOf(tab))
+            .ok_or(AllowanceError::NotFound)?;
+        let a = load(&env, id)?;
+        if who != a.agent && who != a.owner {
+            return Err(AllowanceError::NotFound);
+        }
+        match TabClient::new(&env, &Self::tabs(env.clone())).try_leave(&tab) {
+            Ok(Ok(leaves)) => Ok(leaves),
+            _ => Err(AllowanceError::TabFailed),
+        }
     }
 
     /// The agent asks its owner to approve a list of cheques. Moves no money. Replaces a list that is
@@ -432,7 +580,7 @@ impl Allowances {
                 payments,
                 total,
                 answer: Answer::Waiting,
-                cheques: Vec::new(&env),
+                written: Vec::new(&env),
             },
         );
         Requested {
@@ -445,7 +593,8 @@ impl Allowances {
         Ok(request)
     }
 
-    /// The owner says yes to exactly this request: every cheque in it is written, or none. All limits
+    /// The owner says yes to exactly this request: every cheque in it is written and
+    /// every tab opened, or none. All limits
     /// are checked again. `total` is what the owner agrees to lock, so their wallet shows it.
     pub fn approve(
         env: Env,
@@ -479,10 +628,19 @@ impl Allowances {
         r.answer = Answer::Approved;
         save_request(&env, id, &r);
         for p in r.payments.iter() {
-            let due = now.saturating_add(p.term);
-            r.cheques
-                .push_back(write_one(&env, id, &a.owner, p.to, p.amount, due, p.memo)?);
+            r.written.push_back(match p.tab {
+                Some(key) => {
+                    let tab = open_one(&env, id, key, p.to, p.amount, p.memo)?;
+                    a.tabs.push_back(tab);
+                    tab
+                }
+                None => {
+                    let due = now.saturating_add(p.term);
+                    write_one(&env, id, &a.owner, p.to, p.amount, due, p.memo)?
+                }
+            });
         }
+        save(&env, id, &a);
         save_request(&env, id, &r);
         Approved {
             id,
@@ -491,7 +649,7 @@ impl Allowances {
             total,
         }
         .publish(&env);
-        Ok(r.cheques)
+        Ok(r.written)
     }
 
     /// The owner says no. Nothing was locked, so nothing moves.
@@ -507,7 +665,8 @@ impl Allowances {
     }
 
     /// The owner stops the agent for good and takes back what's left. Cheques already written stay
-    /// written. Works after the end date too.
+    /// written. Every open tab starts its waiting period, and its rest then goes to the owner. Works
+    /// after the end date too.
     pub fn close(env: Env, id: u64) -> Result<i128, AllowanceError> {
         bump_instance(&env);
         let mut a = load(&env, id)?;
@@ -524,6 +683,11 @@ impl Allowances {
                 r.answer = Answer::Declined;
                 save_request(&env, id, &r);
             }
+        }
+        let tabs = TabClient::new(&env, &Self::tabs(env.clone()));
+        for tab in a.tabs.iter() {
+            // One its service already closed has nothing to leave, and mustn't stop this.
+            let _ = tabs.try_leave(&tab);
         }
         Closed { id, returned }.publish(&env);
         asset(&env).transfer(&env.current_contract_address(), &a.owner, &returned);
@@ -582,6 +746,7 @@ impl Allowances {
             max_per_day: MAX_PER_DAY,
             max_balance: MAX_BALANCE,
             max_cheques_a_day: MAX_CHEQUES_A_DAY,
+            max_tabs: MAX_TABS,
             max_days: MAX_DAYS,
             max_memo: MAX_MEMO,
             alone: ALONE,
@@ -592,6 +757,47 @@ impl Allowances {
     pub fn cheque(env: Env) -> Address {
         env.storage().instance().get(&Key::Cheque).unwrap()
     }
+
+    pub fn tabs(env: Env) -> Address {
+        env.storage().instance().get(&Key::Tabs).unwrap()
+    }
+}
+
+/// Every rule for a payment the agent makes without its owner. Takes the money off the books.
+fn spend_alone(
+    env: &Env,
+    id: u64,
+    to: &Address,
+    amount: i128,
+    memo: &String,
+    tabs: u32,
+) -> Result<Allowance, AllowanceError> {
+    let mut a = load(env, id)?;
+    a.agent.require_auth();
+    let now = env.ledger().timestamp();
+    check_open(&a, now)?;
+    a.recent = last_day(env, &a.recent, now);
+    check_payment(env, &a, to, amount, memo)?;
+    check_room(&a, 1, amount)?;
+    check_tabs(&a, tabs)?;
+    let same: i128 = a
+        .recent
+        .iter()
+        .filter(|s| s.to == *to)
+        .map(|s| s.amount)
+        .sum();
+    if a.recent.iter().any(|s| s.at + ALONE > now) || same + amount > a.per_cheque {
+        return Err(AllowanceError::NeedsApproval);
+    }
+
+    a.balance -= amount;
+    a.recent.push_back(Spend {
+        at: now,
+        amount,
+        to: to.clone(),
+    });
+    save(env, id, &a);
+    Ok(a)
 }
 
 fn check_deposit(balance: i128, amount: i128) -> Result<(), AllowanceError> {
@@ -652,6 +858,13 @@ fn check_room(a: &Allowance, count: u32, total: i128) -> Result<(), AllowanceErr
     Ok(())
 }
 
+fn check_tabs(a: &Allowance, more: u32) -> Result<(), AllowanceError> {
+    if a.tabs.len() + more > MAX_TABS {
+        return Err(AllowanceError::TooManyTabs);
+    }
+    Ok(())
+}
+
 /// Every limit, for a whole list. Returns its total.
 fn check_list(
     env: &Env,
@@ -667,11 +880,14 @@ fn check_list(
     check_room(a, payments.len(), 0)?;
     // At most 20 amounts of at most MAX_PER_CHEQUE each, so the sum can't overflow.
     let mut total = 0;
+    let mut tabs = 0;
     for p in payments.iter() {
         check_payment(env, a, &p.to, p.amount, &p.memo)?;
         total += p.amount;
+        tabs += p.tab.is_some() as u32;
     }
     check_room(a, payments.len(), total)?;
+    check_tabs(a, tabs)?;
     Ok(total)
 }
 
@@ -687,18 +903,7 @@ fn write_one(
 ) -> Result<u64, AllowanceError> {
     let me = env.current_contract_address();
     let cheques = Allowances::cheque(env.clone());
-    // The cheque contract takes the money itself, so this contract signs for that one transfer.
-    env.authorize_as_current_contract(vec![
-        env,
-        InvokerContractAuthEntry::Contract(SubContractInvocation {
-            context: ContractContext {
-                contract: asset(env).address,
-                fn_name: Symbol::new(env, "transfer"),
-                args: (me.clone(), cheques.clone(), amount).into_val(env),
-            },
-            sub_invocations: vec![env],
-        }),
-    ]);
+    sign_transfer(env, &cheques, amount);
     let cheque = match ChequeClient::new(env, &cheques).try_write(&me, &to, &amount, &due, &memo) {
         Ok(Ok(cheque)) => cheque,
         Err(Ok(e)) => return Err(e.into()),
@@ -715,6 +920,51 @@ fn write_one(
     }
     .publish(env);
     Ok(cheque)
+}
+
+/// Opens one tab with this contract as the payer. The money must already be off the books.
+fn open_one(
+    env: &Env,
+    id: u64,
+    key: BytesN<32>,
+    to: Address,
+    amount: i128,
+    memo: String,
+) -> Result<u64, AllowanceError> {
+    let tabs = Allowances::tabs(env.clone());
+    sign_transfer(env, &tabs, amount);
+    let me = env.current_contract_address();
+    let tab = match TabClient::new(env, &tabs).try_open(&me, &key, &to, &amount, &memo) {
+        Ok(Ok(tab)) => tab,
+        Err(Ok(TabRefusal::InvalidRecipient)) => return Err(AllowanceError::InvalidRecipient),
+        _ => return Err(AllowanceError::TabFailed),
+    };
+    let tab_of = Key::TabOf(tab);
+    env.storage().persistent().set(&tab_of, &id);
+    bump(env, &tab_of);
+    TabOpened {
+        id,
+        tab,
+        to,
+        amount,
+    }
+    .publish(env);
+    Ok(tab)
+}
+
+/// The cheque and tab contracts take the money themselves, so this contract signs for that transfer.
+fn sign_transfer(env: &Env, to: &Address, amount: i128) {
+    env.authorize_as_current_contract(vec![
+        env,
+        InvokerContractAuthEntry::Contract(SubContractInvocation {
+            context: ContractContext {
+                contract: asset(env).address,
+                fn_name: Symbol::new(env, "transfer"),
+                args: (env.current_contract_address(), to.clone(), amount).into_val(env),
+            },
+            sub_invocations: vec![env],
+        }),
+    ]);
 }
 
 /// This request, if the owner can still answer it.

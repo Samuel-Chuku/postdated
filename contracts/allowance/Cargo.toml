@@ -12,8 +12,10 @@ doctest = false
 soroban-sdk = { workspace = true }
 
 [dev-dependencies]
+ed25519-dalek = "2"
 soroban-sdk = { workspace = true, features = ["testutils"] }
 postdated-cheque = { path = "../cheque", features = ["testutils"] }
+postdated-tab = { path = "../tab", features = ["testutils"] }
 
 [features]
 testutils = ["soroban-sdk/testutils"]

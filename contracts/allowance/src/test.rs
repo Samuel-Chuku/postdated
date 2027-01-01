@@ -3,7 +3,9 @@
 extern crate std;
 
 use super::*;
+use ed25519_dalek::{Signer as _, SigningKey};
 use postdated_cheque::{Cheques, ChequesClient};
+use postdated_tab::{Tabs, TabsClient};
 use soroban_sdk::{
     testutils::{
         storage::{Instance as _, Persistent as _},
@@ -16,15 +18,21 @@ use std::string::String as StdString;
 const T0: u64 = 1_000_000;
 const RICH: i128 = 1_000_000 * USDC;
 const DEPOSIT: i128 = 1_000 * USDC;
+const NOTICE: u64 = 120;
 
 struct T {
     env: Env,
     id: Address,
     cheque: Address,
+    tabs: Address,
     usdc: Address,
     owner: Address,
     agent: Address,
     worker: Address,
+}
+
+fn agent_key() -> SigningKey {
+    SigningKey::from_bytes(&[7; 32])
 }
 
 fn setup() -> T {
@@ -35,12 +43,14 @@ fn setup() -> T {
     let admin = Address::generate(&env);
     let usdc = env.register_stellar_asset_contract_v2(admin).address();
     let cheque = env.register(Cheques, (usdc.clone(), DAY, 1u32, 180u32));
-    let id = env.register(Allowances, (cheque.clone(),));
+    let tabs = env.register(Tabs, (usdc.clone(), NOTICE));
+    let id = env.register(Allowances, (cheque.clone(), tabs.clone()));
     let owner = Address::generate(&env);
     StellarAssetClient::new(&env, &usdc).mint(&owner, &RICH);
     T {
         id,
         cheque,
+        tabs,
         usdc,
         owner,
         agent: Address::generate(&env),
@@ -108,6 +118,50 @@ impl T {
             amount,
             term: 30 * DAY,
             memo: self.memo(8),
+            tab: None,
+        }
+    }
+    fn s(&self) -> TabsClient<'_> {
+        TabsClient::new(&self.env, &self.tabs)
+    }
+    fn key(&self) -> BytesN<32> {
+        BytesN::from_array(&self.env, &agent_key().verifying_key().to_bytes())
+    }
+    fn tab_for(&self, to: &Address, amount: i128) -> Payment {
+        Payment {
+            tab: Some(self.key()),
+            term: 0,
+            ..self.pay(to, amount)
+        }
+    }
+    fn tab(&self, id: u64, amount: i128) -> Result<u64, AllowanceError> {
+        self.tab_to(id, &self.worker, amount)
+    }
+    fn tab_to(&self, id: u64, to: &Address, amount: i128) -> Result<u64, AllowanceError> {
+        match self
+            .a()
+            .try_open_tab(&id, &self.key(), to, &amount, &self.memo(8))
+        {
+            Ok(r) => Ok(r.unwrap()),
+            Err(e) => Err(e.unwrap()),
+        }
+    }
+    /// One tab that the owner approved.
+    fn yes_tab(&self, id: u64, amount: i128) -> Result<u64, AllowanceError> {
+        let n = self.ask(id, &[self.tab_for(&self.worker, amount)])?;
+        self.approve(id, n, amount).map(|c| c.get(0).unwrap())
+    }
+    fn sign(&self, tab: u64, total: i128) -> Signed {
+        let m: std::vec::Vec<u8> = self.s().message(&tab, &total).iter().collect();
+        Signed {
+            total,
+            signature: BytesN::from_array(&self.env, &agent_key().sign(&m).to_bytes()),
+        }
+    }
+    fn end(&self, tab: u64, last: Option<Signed>) -> Result<i128, AllowanceError> {
+        match self.a().try_end_tab(&tab, &last) {
+            Ok(r) => Ok(r.unwrap()),
+            Err(e) => Err(e.unwrap()),
         }
     }
     fn ask(&self, id: u64, list: &[Payment]) -> Result<u64, AllowanceError> {
@@ -483,8 +537,9 @@ fn unknown_ids_are_refused() {
     );
 }
 
-/// 300 pseudo-random actions on three allowances: the contract always holds the sum of their
-/// balances plus returned cheques nobody has collected yet, and no 24 hours go over a limit.
+/// 400 pseudo-random actions on three allowances: the contract always holds the sum of their
+/// balances plus returned cheques and closed tabs nobody has collected yet, and no 24 hours go over
+/// a limit.
 #[test]
 fn it_always_holds_exactly_what_it_owes() {
     let t = setup();
@@ -500,9 +555,41 @@ fn it_always_holds_exactly_what_it_owes() {
     let mut returned: std::vec::Vec<(u64, i128)> = std::vec![];
     let mut log: std::vec::Vec<(u64, u64, i128)> = std::vec![];
     let mut wrote = 0;
-    for _ in 0..300 {
+    let mut tabs: std::vec::Vec<(u64, i128)> = std::vec![];
+    let mut direct: std::vec::Vec<u64> = std::vec![];
+    let mut ended = 0;
+    for _ in 0..400 {
         let id = ids[next(3) as usize];
-        match next(10) {
+        match next(14) {
+            10 | 11 => {
+                let amount = (1 + next(60)) as i128 * USDC;
+                if let Ok(tab) = t.yes_tab(id, amount) {
+                    tabs.push((tab, amount));
+                    log.push((id, t.now(), amount));
+                }
+            }
+            12 | 13 if !tabs.is_empty() => {
+                let (tab, amount) = tabs.remove(next(tabs.len() as u64) as usize);
+                let last = Some(t.sign(tab, next(amount as u64 + 1) as i128));
+                if next(3) == 0 {
+                    // The service goes straight to the tab contract; someone ends it later.
+                    t.s().close(
+                        &tab,
+                        &last.map(|l| postdated_tab::Signed {
+                            total: l.total,
+                            signature: l.signature,
+                        }),
+                    );
+                    direct.push(tab);
+                } else {
+                    t.end(tab, last).unwrap();
+                    ended += 1;
+                }
+            }
+            9 if !direct.is_empty() => {
+                t.end(direct.remove(0), None).unwrap();
+                ended += 1;
+            }
             0..=4 => {
                 let amount = (1 + next(120)) as i128 * USDC;
                 let room = t.a().available(&id);
@@ -545,7 +632,12 @@ fn it_always_holds_exactly_what_it_owes() {
             _ => t.at(t.now() + next(DAY / 8)),
         }
         let owed: i128 = ids.iter().map(|i| t.a().get(i).balance).sum::<i128>()
-            + returned.iter().map(|c| c.1).sum::<i128>();
+            + returned.iter().map(|c| c.1).sum::<i128>()
+            + direct
+                .iter()
+                .map(|n| t.s().get(n))
+                .map(|t| t.amount - t.taken)
+                .sum::<i128>();
         assert_eq!(t.bal(&t.id), owed);
         for i in ids {
             let day: i128 = log
@@ -556,7 +648,7 @@ fn it_always_holds_exactly_what_it_owes() {
             assert!(day <= 250 * USDC);
         }
     }
-    assert!(wrote > 20);
+    assert!(wrote > 20 && ended > 10);
 }
 
 #[test]
@@ -569,6 +661,7 @@ fn the_limits_are_readable_and_the_cheque_contract_is_fixed() {
             max_per_day: 500_000_000_000,
             max_balance: 500_000_000_000,
             max_cheques_a_day: 20,
+            max_tabs: 5,
             max_days: 90,
             max_memo: 256,
             alone: 3_600,
@@ -576,6 +669,7 @@ fn the_limits_are_readable_and_the_cheque_contract_is_fixed() {
         }
     );
     assert_eq!(t.a().cheque(), t.cheque);
+    assert_eq!(t.a().tabs(), t.tabs);
 }
 
 #[test]
@@ -671,7 +765,7 @@ fn a_request_moves_nothing_until_the_owner_approves_it() {
     assert_eq!(a.recent.len(), 2);
     assert_eq!(t.bal(&t.id), a.balance);
     let r = t.a().last_request(&id).unwrap();
-    assert_eq!((r.answer, r.cheques), (Answer::Approved, ids.clone()));
+    assert_eq!((r.answer, r.written), (Answer::Approved, ids.clone()));
     // Once.
     assert_eq!(t.approve(id, n, 100 * USDC), Err(AllowanceError::NoRequest));
     assert_eq!(
@@ -886,4 +980,269 @@ fn only_the_agent_asks_and_only_the_owner_answers() {
         signed(who, "decline", (id, n).into_val(&t.env));
         assert_eq!(t.a().try_decline(&id, &n).is_ok(), *who == t.owner);
     }
+}
+
+#[test]
+fn a_tab_pays_a_service_and_the_rest_comes_back_to_the_allowance() {
+    let t = setup();
+    let id = t.opened();
+    let tab = t.tab(id, 5 * USDC).unwrap();
+    let s = t.s().get(&tab);
+    assert_eq!((&s.payer, &s.to), (&t.id, &t.worker));
+    assert_eq!((s.amount, s.key, s.memo), (5 * USDC, t.key(), t.memo(8)));
+    assert_eq!(t.bal(&t.tabs), 5 * USDC);
+    let a = t.a().get(&id);
+    assert_eq!(a.balance, DEPOSIT - 5 * USDC);
+    assert_eq!(a.tabs, vec![&t.env, tab]);
+    assert_eq!(a.recent.len(), 1);
+
+    assert_eq!(t.end(tab, Some(t.sign(tab, 2 * USDC))), Ok(3 * USDC));
+    assert_eq!(t.bal(&t.worker), 2 * USDC);
+    let a = t.a().get(&id);
+    assert_eq!(a.balance, DEPOSIT - 2 * USDC);
+    assert_eq!((t.bal(&t.id), t.bal(&t.tabs)), (a.balance, 0));
+    assert!(a.tabs.is_empty());
+    // Once.
+    assert_eq!(t.end(tab, None), Err(AllowanceError::NotFound));
+}
+
+#[test]
+fn a_tab_counts_like_a_cheque() {
+    let t = setup();
+    let id = t.opened();
+    for (to, amount, e) in [
+        (&t.worker, 0, AllowanceError::InvalidAmount),
+        (&t.worker, 100 * USDC + 1, AllowanceError::OverChequeLimit),
+        (&t.id, USDC, AllowanceError::InvalidRecipient),
+        (&t.tabs, USDC, AllowanceError::InvalidRecipient),
+    ] {
+        assert_eq!(t.tab_to(id, to, amount), Err(e));
+    }
+    let long = t.memo(257);
+    assert_eq!(
+        t.a().try_open_tab(&id, &t.key(), &t.worker, &USDC, &long),
+        Err(Ok(AllowanceError::MemoTooLong))
+    );
+    assert_eq!(t.a().get(&id).balance, DEPOSIT);
+
+    // One an hour, cheque or tab, and the same person never gets more than one cheque's worth.
+    let tab = t.tab(id, 60 * USDC).unwrap();
+    t.refused(id, USDC, AllowanceError::NeedsApproval);
+    assert_eq!(t.tab(id, USDC), Err(AllowanceError::NeedsApproval));
+    t.at(T0 + ALONE);
+    assert_eq!(t.tab(id, 40 * USDC + 1), Err(AllowanceError::NeedsApproval));
+    // Getting it all back doesn't make room again.
+    assert_eq!(t.end(tab, None), Ok(60 * USDC));
+    assert_eq!(t.tab(id, 40 * USDC + 1), Err(AllowanceError::NeedsApproval));
+    t.tab(id, 40 * USDC).unwrap();
+    t.yes(id, 100 * USDC).unwrap();
+    assert_eq!(
+        t.yes_tab(id, 50 * USDC + 1),
+        Err(AllowanceError::OverDayLimit)
+    );
+    let small = t.open(100 * USDC, 250 * USDC, USDC);
+    assert_eq!(t.tab(small, USDC + 1), Err(AllowanceError::NotEnoughLeft));
+    t.a().close(&small);
+    assert_eq!(t.tab(small, 1), Err(AllowanceError::Closed));
+}
+
+#[test]
+fn the_owner_approves_cheques_and_tabs_together() {
+    let t = setup();
+    let id = t.opened();
+    let list = [t.tab_for(&t.worker, 30 * USDC), t.pay(&t.worker, 20 * USDC)];
+    let n = t.ask(id, &list).unwrap();
+    assert_eq!(t.bal(&t.tabs), 0);
+    let written = t.approve(id, n, 50 * USDC).unwrap();
+    let (tab, cheque) = (written.get(0).unwrap(), written.get(1).unwrap());
+    assert_eq!(t.s().get(&tab).amount, 30 * USDC);
+    assert_eq!(t.c().get(&cheque).amount, 20 * USDC);
+    let a = t.a().get(&id);
+    assert_eq!(a.tabs, vec![&t.env, tab]);
+    assert_eq!(a.balance, DEPOSIT - 50 * USDC);
+    // One the tab contract refuses undoes the list.
+    let n = t
+        .ask(id, &[t.pay(&t.worker, USDC), t.tab_for(&t.tabs, USDC)])
+        .unwrap();
+    assert_eq!(
+        t.approve(id, n, 2 * USDC),
+        Err(AllowanceError::InvalidRecipient)
+    );
+    assert_eq!(t.a().get(&id), a);
+}
+
+#[test]
+fn five_open_tabs_and_no_more() {
+    let t = setup();
+    let id = t.opened();
+    let one = t.tab_for(&t.worker, USDC);
+    let many: std::vec::Vec<_> = (0..6).map(|_| one.clone()).collect();
+    assert_eq!(t.ask(id, &many), Err(AllowanceError::TooManyTabs));
+    let n = t.ask(id, &many[..5]).unwrap();
+    let tabs = t.approve(id, n, 5 * USDC).unwrap();
+    t.at(T0 + ALONE);
+    assert_eq!(t.tab(id, USDC), Err(AllowanceError::TooManyTabs));
+    // Cheques aren't tabs.
+    t.write(id, USDC).unwrap();
+    t.end(tabs.get(2).unwrap(), None).unwrap();
+    t.at(T0 + 2 * ALONE);
+    t.tab(id, USDC).unwrap();
+    assert_eq!(t.a().get(&id).tabs.len(), 5);
+}
+
+#[test]
+fn closing_the_allowance_leaves_every_tab_and_the_owner_gets_the_rest() {
+    let t = setup();
+    let id = t.opened();
+    let n = t
+        .ask(
+            id,
+            &[
+                t.tab_for(&t.worker, 5 * USDC),
+                t.tab_for(&t.worker, 7 * USDC),
+                t.tab_for(&t.worker, 9 * USDC),
+            ],
+        )
+        .unwrap();
+    let tabs = t.approve(id, n, 21 * USDC).unwrap();
+    let (a, b, c) = (
+        tabs.get(0).unwrap(),
+        tabs.get(1).unwrap(),
+        tabs.get(2).unwrap(),
+    );
+    // One its service closed by itself doesn't get in the way.
+    t.s().close(&a, &None);
+    assert_eq!(t.a().close(&id), DEPOSIT - 21 * USDC);
+    assert_eq!(t.s().get(&b).leaves, T0 + NOTICE);
+    assert_eq!(t.s().get(&c).leaves, T0 + NOTICE);
+    let held = t.bal(&t.owner);
+    assert_eq!(t.end(a, None), Ok(5 * USDC));
+    assert_eq!(t.bal(&t.owner), held + 5 * USDC);
+    // The service is still in time.
+    assert_eq!(t.end(b, Some(t.sign(b, 6 * USDC))), Ok(USDC));
+    assert_eq!(t.bal(&t.owner), held + 6 * USDC);
+    // All of it earned: nothing to send.
+    assert_eq!(t.end(c, Some(t.sign(c, 9 * USDC))), Ok(0));
+    assert_eq!(t.bal(&t.worker), 15 * USDC);
+    assert_eq!(t.bal(&t.id), 0);
+    let a = t.a().get(&id);
+    assert_eq!((a.balance, a.tabs.len()), (0, 0));
+}
+
+#[test]
+fn the_agent_or_its_owner_can_leave_a_tab() {
+    let t = setup();
+    let id = t.opened();
+    let tab = t.tab(id, 5 * USDC).unwrap();
+    let eve = Address::generate(&t.env);
+    for who in [&eve, &t.worker] {
+        assert_eq!(
+            t.a().try_leave_tab(who, &tab),
+            Err(Ok(AllowanceError::NotFound))
+        );
+    }
+    assert_eq!(
+        t.a().try_leave_tab(&t.agent, &9),
+        Err(Ok(AllowanceError::NotFound))
+    );
+    let signed = |who: &Address, as_: &Address| {
+        t.env.mock_auths(&[MockAuth {
+            address: who,
+            invoke: &MockAuthInvoke {
+                contract: &t.id,
+                fn_name: "leave_tab",
+                args: (as_, tab).into_val(&t.env),
+                sub_invokes: &[],
+            },
+        }]);
+    };
+    signed(&eve, &t.agent);
+    assert!(t.a().try_leave_tab(&t.agent, &tab).is_err());
+    for who in [&t.agent, &t.owner] {
+        signed(who, who);
+        assert_eq!(t.a().leave_tab(who, &tab), T0 + NOTICE);
+    }
+    // Nobody can end it for the service before its time is up; after that anyone can.
+    t.env.mock_auths(&[]);
+    t.at(T0 + NOTICE - 1);
+    assert!(t.a().try_end_tab(&tab, &None).is_err());
+    t.at(T0 + NOTICE);
+    assert_eq!(t.end(tab, None), Ok(5 * USDC));
+    assert_eq!(t.a().get(&id).balance, DEPOSIT);
+}
+
+#[test]
+fn only_the_service_ends_a_tab_early() {
+    let t = setup();
+    let id = t.opened();
+    let tab = t.tab(id, 5 * USDC).unwrap();
+    let last: Option<Signed> = Some(t.sign(tab, USDC));
+    for who in [&t.agent, &t.owner, &t.worker] {
+        t.env.mock_auths(&[MockAuth {
+            address: who,
+            invoke: &MockAuthInvoke {
+                contract: &t.id,
+                fn_name: "end_tab",
+                args: (tab, &last).into_val(&t.env),
+                sub_invokes: &[MockAuthInvoke {
+                    contract: &t.tabs,
+                    fn_name: "close",
+                    args: (tab, &last).into_val(&t.env),
+                    sub_invokes: &[],
+                }],
+            },
+        }]);
+        assert_eq!(t.a().try_end_tab(&tab, &last).is_ok(), *who == t.worker);
+    }
+}
+
+#[test]
+fn a_total_the_tab_contract_refuses_ends_nothing() {
+    let t = setup();
+    let id = t.opened();
+    let tab = t.tab(id, 5 * USDC).unwrap();
+    let mut forged = t.sign(tab, USDC);
+    forged.total = 2 * USDC;
+    for last in [t.sign(tab, 5 * USDC + 1), forged] {
+        assert_eq!(t.end(tab, Some(last)), Err(AllowanceError::TabFailed));
+    }
+    assert!(!t.s().get(&tab).closed);
+    assert_eq!(t.a().get(&id).tabs.len(), 1);
+    assert_eq!(t.bal(&t.id), DEPOSIT - 5 * USDC);
+    // A closed one can't be left.
+    t.s().close(&tab, &None);
+    assert_eq!(
+        t.a().try_leave_tab(&t.agent, &tab),
+        Err(Ok(AllowanceError::TabFailed))
+    );
+}
+
+#[test]
+fn someone_elses_tab_cannot_be_ended_here() {
+    let t = setup();
+    t.opened();
+    let tab = t.s().open(&t.owner, &t.key(), &t.worker, &USDC, &t.memo(1));
+    t.s().close(&tab, &None);
+    assert_eq!(t.end(tab, None), Err(AllowanceError::NotFound));
+    assert_eq!(t.bal(&t.id), DEPOSIT);
+}
+
+#[test]
+fn a_tabs_way_back_is_kept_alive() {
+    let t = setup();
+    let id = t.opened();
+    let tab = t.tab(id, USDC).unwrap();
+    let ttl = |key: Key| {
+        t.env
+            .as_contract(&t.id, || t.env.storage().persistent().get_ttl(&key))
+    };
+    assert_eq!(ttl(Key::TabOf(tab)), ttl(Key::Allowance(id)));
+}
+
+#[test]
+#[should_panic]
+fn the_tabs_must_hold_the_same_asset_as_the_cheques() {
+    let t = setup();
+    let other = t.env.register(Tabs, (t.worker.clone(), NOTICE));
+    t.env.register(Allowances, (t.cheque.clone(), other));
 }

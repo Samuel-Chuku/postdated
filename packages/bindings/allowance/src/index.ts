@@ -35,7 +35,7 @@ if (typeof window !== "undefined") {
 
 
 /**
- * One cheque counted against the 24-hour limit.
+ * One cheque or tab counted against the 24-hour limit.
  */
 export interface Spend {
   amount: i128;
@@ -58,20 +58,35 @@ export interface Limits {
   max_memo: u32;
   max_per_cheque: i128;
   max_per_day: i128;
+  max_tabs: u32;
   request_life: u64;
+}
+
+
+/**
+ * A tab's running total and the agent's signature over it.
+ */
+export interface Signed {
+  signature: Buffer;
+  total: i128;
 }
 
 
 
 
 /**
- * One cheque the agent asks for.
+ * One cheque or tab the agent asks for.
  */
 export interface Payment {
   amount: i128;
   memo: string;
   /**
+ * Set for a tab: the key that signs its running totals. Not set for a cheque.
+ */
+tab: Option<Buffer>;
+  /**
  * Seconds from the owner's yes to the due date, so a late yes doesn't make it stale.
+ * A tab has no due date, so its term isn't used.
  */
 term: u64;
   to: string;
@@ -84,14 +99,15 @@ term: u64;
 export interface Request {
   answer: Answer;
   at: u64;
-  /**
- * Written on the owner's yes, in the list's order.
- */
-cheques: Array<u64>;
   id: u64;
   payments: Array<Payment>;
   total: i128;
+  /**
+ * Written on the owner's yes, in the list's order: each cheque's number, or the tab's.
+ */
+written: Array<u64>;
 }
+
 
 
 
@@ -112,10 +128,15 @@ expires: u64;
   per_cheque: i128;
   per_day: i128;
   /**
- * The last 24 hours' cheques, as of the last write.
+ * The last 24 hours' cheques and tabs, as of the last write.
  */
 recent: Array<Spend>;
+  /**
+ * Tabs whose rest hasn't come back yet.
+ */
+tabs: Array<u64>;
 }
+
 
 
 
@@ -143,7 +164,9 @@ export const AllowanceError = {
   20: {message:"NoPayments"},
   21: {message:"NoRequest"},
   22: {message:"RequestExpired"},
-  23: {message:"TotalMismatch"}
+  23: {message:"TotalMismatch"},
+  24: {message:"TooManyTabs"},
+  25: {message:"TabFailed"}
 }
 
 export interface Client {
@@ -159,9 +182,15 @@ export interface Client {
   open: ({owner, agent, per_cheque, per_day, expires, amount}: {owner: string, agent: string, per_cheque: i128, per_day: i128, expires: u64, amount: i128}, options?: MethodOptions) => Promise<AssembledTransaction<Result<u64>>>
 
   /**
+   * Construct and simulate a tabs transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   */
+  tabs: (options?: MethodOptions) => Promise<AssembledTransaction<string>>
+
+  /**
    * Construct and simulate a close transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
    * The owner stops the agent for good and takes back what's left. Cheques already written stay
-   * written. Works after the end date too.
+   * written. Every open tab starts its waiting period, and its rest then goes to the owner. Works
+   * after the end date too.
    */
   close: ({id}: {id: u64}, options?: MethodOptions) => Promise<AssembledTransaction<Result<i128>>>
 
@@ -190,7 +219,8 @@ export interface Client {
 
   /**
    * Construct and simulate a approve transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
-   * The owner says yes to exactly this request: every cheque in it is written, or none. All limits
+   * The owner says yes to exactly this request: every cheque in it is written and
+   * every tab opened, or none. All limits
    * are checked again. `total` is what the owner agrees to lock, so their wallet shows it.
    */
   approve: ({id, request, total}: {id: u64, request: u64, total: i128}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Array<u64>>>>
@@ -200,6 +230,14 @@ export interface Client {
    * The owner says no. Nothing was locked, so nothing moves.
    */
   decline: ({id, request}: {id: u64, request: u64}, options?: MethodOptions) => Promise<AssembledTransaction<Result<void>>>
+
+  /**
+   * Construct and simulate a end_tab transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Ends a tab and puts the rest back in the allowance, or sends it to the owner if that is
+   * closed. The service ends it with its last signed total. After the waiting period, or if the tab
+   * is closed already, anyone can. Returns the rest.
+   */
+  end_tab: ({tab, last}: {tab: u64, last: Option<Signed>}, options?: MethodOptions) => Promise<AssembledTransaction<Result<i128>>>
 
   /**
    * Construct and simulate a reclaim transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
@@ -216,11 +254,25 @@ export interface Client {
   request: ({id, payments}: {id: u64, payments: Array<Payment>}, options?: MethodOptions) => Promise<AssembledTransaction<Result<u64>>>
 
   /**
+   * Construct and simulate a open_tab transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * The agent locks `amount` for one service, which it then pays bit by bit with totals signed by
+   * `key`. It counts as a cheque for the whole amount, and what comes back doesn't undo that.
+   */
+  open_tab: ({id, key, to, amount, memo}: {id: u64, key: Buffer, to: string, amount: i128, memo: string}, options?: MethodOptions) => Promise<AssembledTransaction<Result<u64>>>
+
+  /**
    * Construct and simulate a available transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
    * The largest cheque the limits leave room for right now, alone or with the owner's yes. 0 once
    * closed or over.
    */
   available: ({id}: {id: u64}, options?: MethodOptions) => Promise<AssembledTransaction<Result<i128>>>
+
+  /**
+   * Construct and simulate a leave_tab transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * The agent or its owner wants a tab's rest back. The service can still collect until the
+   * returned moment; then `end_tab` works for anyone.
+   */
+  leave_tab: ({who, tab}: {who: string, tab: u64}, options?: MethodOptions) => Promise<AssembledTransaction<Result<u64>>>
 
   /**
    * Construct and simulate a last_request transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
@@ -232,7 +284,7 @@ export interface Client {
 export class Client extends ContractClient {
   static async deploy<T = Client>(
         /** Constructor/Initialization Args for the contract's `__constructor` method */
-        {cheque}: {cheque: string},
+        {cheque, tabs}: {cheque: string, tabs: string},
     /** Options for initializing a Client as well as for calling a method, with extras specific to deploying. */
     options: MethodOptions &
       Omit<ContractClientOptions, "contractId"> & {
@@ -244,45 +296,53 @@ export class Client extends ContractClient {
         format?: "hex" | "base64";
       }
   ): Promise<AssembledTransaction<T>> {
-    return ContractClient.deploy({cheque}, options)
+    return ContractClient.deploy({cheque, tabs}, options)
   }
   constructor(public readonly options: ContractClientOptions) {
     super(
-      new ContractSpec([ "AAAAAQAAAC1PbmUgY2hlcXVlIGNvdW50ZWQgYWdhaW5zdCB0aGUgMjQtaG91ciBsaW1pdC4AAAAAAAAAAAAABVNwZW5kAAAAAAAAAwAAAAAAAAAGYW1vdW50AAAAAAALAAAAAAAAAAJhdAAAAAAABgAAAAAAAAACdG8AAAAAABM=",
+      new ContractSpec([ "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",
-        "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",
+        "AAAAAQAAAAAAAAAAAAAABkxpbWl0cwAAAAAACQAAAAAAAAAFYWxvbmUAAAAAAAAGAAAAAAAAAAttYXhfYmFsYW5jZQAAAAALAAAAAAAAABFtYXhfY2hlcXVlc19hX2RheQAAAAAAAAQAAAAAAAAACG1heF9kYXlzAAAABgAAAAAAAAAIbWF4X21lbW8AAAAEAAAAAAAAAA5tYXhfcGVyX2NoZXF1ZQAAAAAACwAAAAAAAAALbWF4X3Blcl9kYXkAAAAACwAAAAAAAAAIbWF4X3RhYnMAAAAEAAAAAAAAAAxyZXF1ZXN0X2xpZmUAAAAG",
+        "AAAAAQAAADhBIHRhYidzIHJ1bm5pbmcgdG90YWwgYW5kIHRoZSBhZ2VudCdzIHNpZ25hdHVyZSBvdmVyIGl0LgAAAAAAAAAGU2lnbmVkAAAAAAACAAAAAAAAAAlzaWduYXR1cmUAAAAAAAPuAAAAQAAAAAAAAAAFdG90YWwAAAAAAAAL",
         "AAAABQAAAAAAAAAAAAAABkNsb3NlZAAAAAAAAQAAAAZjbG9zZWQAAAAAAAIAAAAAAAAAAmlkAAAAAAAGAAAAAQAAAAAAAAAIcmV0dXJuZWQAAAALAAAAAAAAAAI=",
         "AAAABQAAAAAAAAAAAAAABk9wZW5lZAAAAAAAAQAAAAZvcGVuZWQAAAAAAAcAAAAAAAAAAmlkAAAAAAAGAAAAAQAAAAAAAAAFb3duZXIAAAAAAAATAAAAAAAAAAAAAAAFYWdlbnQAAAAAAAATAAAAAAAAAAAAAAAKcGVyX2NoZXF1ZQAAAAAACwAAAAAAAAAAAAAAB3Blcl9kYXkAAAAACwAAAAAAAAAAAAAAB2V4cGlyZXMAAAAABgAAAAAAAAAAAAAABmFtb3VudAAAAAAACwAAAAAAAAAC",
-        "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",
+        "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",
+        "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",
-        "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",
+        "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",
+        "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",
-        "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",
+        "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",
         "AAAAAAAAAAAAAAADZ2V0AAAAAAEAAAAAAAAAAmlkAAAAAAAGAAAAAQAAA+kAAAfQAAAACUFsbG93YW5jZQAAAAAAB9AAAAAOQWxsb3dhbmNlRXJyb3IAAA==",
         "AAAAAAAAAFxQdXRzIGBhbW91bnRgIGluIGFuZCBsZXRzIGBhZ2VudGAgd3JpdGUgY2hlcXVlcyB3aXRoIGl0IHVudGlsIGBleHBpcmVzYC4gUmV0dXJucyB0aGUgbmV3IGlkLgAAAARvcGVuAAAABgAAAAAAAAAFb3duZXIAAAAAAAATAAAAAAAAAAVhZ2VudAAAAAAAABMAAAAAAAAACnBlcl9jaGVxdWUAAAAAAAsAAAAAAAAAB3Blcl9kYXkAAAAACwAAAAAAAAAHZXhwaXJlcwAAAAAGAAAAAAAAAAZhbW91bnQAAAAAAAsAAAABAAAD6QAAAAYAAAfQAAAADkFsbG93YW5jZUVycm9yAAA=",
-        "AAAAAAAAAIJUaGUgb3duZXIgc3RvcHMgdGhlIGFnZW50IGZvciBnb29kIGFuZCB0YWtlcyBiYWNrIHdoYXQncyBsZWZ0LiBDaGVxdWVzIGFscmVhZHkgd3JpdHRlbiBzdGF5CndyaXR0ZW4uIFdvcmtzIGFmdGVyIHRoZSBlbmQgZGF0ZSB0b28uAAAAAAAFY2xvc2UAAAAAAAABAAAAAAAAAAJpZAAAAAAABgAAAAEAAAPpAAAACwAAB9AAAAAOQWxsb3dhbmNlRXJyb3IAAA==",
+        "AAAAAAAAAAAAAAAEdGFicwAAAAAAAAABAAAAEw==",
+        "AAAAAAAAANFUaGUgb3duZXIgc3RvcHMgdGhlIGFnZW50IGZvciBnb29kIGFuZCB0YWtlcyBiYWNrIHdoYXQncyBsZWZ0LiBDaGVxdWVzIGFscmVhZHkgd3JpdHRlbiBzdGF5CndyaXR0ZW4uIEV2ZXJ5IG9wZW4gdGFiIHN0YXJ0cyBpdHMgd2FpdGluZyBwZXJpb2QsIGFuZCBpdHMgcmVzdCB0aGVuIGdvZXMgdG8gdGhlIG93bmVyLiBXb3JrcwphZnRlciB0aGUgZW5kIGRhdGUgdG9vLgAAAAAAAAVjbG9zZQAAAAAAAAEAAAAAAAAAAmlkAAAAAAAGAAAAAQAAA+kAAAALAAAH0AAAAA5BbGxvd2FuY2VFcnJvcgAA",
         "AAAAAAAAAL1UaGUgYWdlbnQgd3JpdGVzIGEgY2hlcXVlIHdpdGggdGhlIGFsbG93YW5jZSdzIG1vbmV5LCB3aXRob3V0IGl0cyBvd25lci4gT25lIGFuIGhvdXIsIGFuZCBvbmUKcGVyc29uIG5ldmVyIGdldHMgbW9yZSB0aGFuIG9uZSBjaGVxdWUncyBsaW1pdCBpbiAyNCBob3VycyB0aGlzIHdheTsgYHJlcXVlc3RgIGlzIGZvciB0aGUgcmVzdC4AAAAAAAAFd3JpdGUAAAAAAAAFAAAAAAAAAAJpZAAAAAAABgAAAAAAAAACdG8AAAAAABMAAAAAAAAABmFtb3VudAAAAAAACwAAAAAAAAADZHVlAAAAAAYAAAAAAAAABG1lbW8AAAAQAAAAAQAAA+kAAAAGAAAH0AAAAA5BbGxvd2FuY2VFcnJvcgAA",
         "AAAAAAAAAAAAAAAGY2hlcXVlAAAAAAAAAAAAAQAAABM=",
         "AAAAAAAAAAAAAAAGbGltaXRzAAAAAAAAAAAAAQAAB9AAAAAGTGltaXRzAAA=",
         "AAAAAAAAAERUaGUgb3duZXIgYWRkcyBtb25leS4gVGhlIGxpbWl0cyBhbmQgdGhlIGVuZCBkYXRlIHN0YXkgYXMgdGhleSB3ZXJlLgAAAAZ0b3BfdXAAAAAAAAIAAAAAAAAAAmlkAAAAAAAGAAAAAAAAAAZhbW91bnQAAAAAAAsAAAABAAAD6QAAAAIAAAfQAAAADkFsbG93YW5jZUVycm9yAAA=",
-        "AAAAAAAAALVUaGUgb3duZXIgc2F5cyB5ZXMgdG8gZXhhY3RseSB0aGlzIHJlcXVlc3Q6IGV2ZXJ5IGNoZXF1ZSBpbiBpdCBpcyB3cml0dGVuLCBvciBub25lLiBBbGwgbGltaXRzCmFyZSBjaGVja2VkIGFnYWluLiBgdG90YWxgIGlzIHdoYXQgdGhlIG93bmVyIGFncmVlcyB0byBsb2NrLCBzbyB0aGVpciB3YWxsZXQgc2hvd3MgaXQuAAAAAAAAB2FwcHJvdmUAAAAAAwAAAAAAAAACaWQAAAAAAAYAAAAAAAAAB3JlcXVlc3QAAAAABgAAAAAAAAAFdG90YWwAAAAAAAALAAAAAQAAA+kAAAPqAAAABgAAB9AAAAAOQWxsb3dhbmNlRXJyb3IAAA==",
+        "AAAAAAAAAMpUaGUgb3duZXIgc2F5cyB5ZXMgdG8gZXhhY3RseSB0aGlzIHJlcXVlc3Q6IGV2ZXJ5IGNoZXF1ZSBpbiBpdCBpcyB3cml0dGVuIGFuZApldmVyeSB0YWIgb3BlbmVkLCBvciBub25lLiBBbGwgbGltaXRzCmFyZSBjaGVja2VkIGFnYWluLiBgdG90YWxgIGlzIHdoYXQgdGhlIG93bmVyIGFncmVlcyB0byBsb2NrLCBzbyB0aGVpciB3YWxsZXQgc2hvd3MgaXQuAAAAAAAHYXBwcm92ZQAAAAADAAAAAAAAAAJpZAAAAAAABgAAAAAAAAAHcmVxdWVzdAAAAAAGAAAAAAAAAAV0b3RhbAAAAAAAAAsAAAABAAAD6QAAA+oAAAAGAAAH0AAAAA5BbGxvd2FuY2VFcnJvcgAA",
         "AAAAAAAAADhUaGUgb3duZXIgc2F5cyBuby4gTm90aGluZyB3YXMgbG9ja2VkLCBzbyBub3RoaW5nIG1vdmVzLgAAAAdkZWNsaW5lAAAAAAIAAAAAAAAAAmlkAAAAAAAGAAAAAAAAAAdyZXF1ZXN0AAAAAAYAAAABAAAD6QAAAAIAAAfQAAAADkFsbG93YW5jZUVycm9yAAA=",
+        "AAAAAAAAAOhFbmRzIGEgdGFiIGFuZCBwdXRzIHRoZSByZXN0IGJhY2sgaW4gdGhlIGFsbG93YW5jZSwgb3Igc2VuZHMgaXQgdG8gdGhlIG93bmVyIGlmIHRoYXQgaXMKY2xvc2VkLiBUaGUgc2VydmljZSBlbmRzIGl0IHdpdGggaXRzIGxhc3Qgc2lnbmVkIHRvdGFsLiBBZnRlciB0aGUgd2FpdGluZyBwZXJpb2QsIG9yIGlmIHRoZSB0YWIKaXMgY2xvc2VkIGFscmVhZHksIGFueW9uZSBjYW4uIFJldHVybnMgdGhlIHJlc3QuAAAAB2VuZF90YWIAAAAAAgAAAAAAAAADdGFiAAAAAAYAAAAAAAAABGxhc3QAAAPoAAAH0AAAAAZTaWduZWQAAAAAAAEAAAPpAAAACwAAB9AAAAAOQWxsb3dhbmNlRXJyb3IAAA==",
         "AAAAAAAAAHVTZW5kcyB0aGUgb3duZXIgdGhlIG1vbmV5IG9mIGEgY2hlcXVlIGl0cyBob2xkZXIgcmV0dXJuZWQsIG9uY2UuIEFueW9uZSBtYXkgY2FsbCBpdC4gSXQgbmV2ZXIKZ29lcyBiYWNrIHRvIHRoZSBhZ2VudC4AAAAAAAAHcmVjbGFpbQAAAAABAAAAAAAAAAZjaGVxdWUAAAAAAAYAAAABAAAD6QAAAAsAAAfQAAAADkFsbG93YW5jZUVycm9yAAA=",
         "AAAAAAAAAItUaGUgYWdlbnQgYXNrcyBpdHMgb3duZXIgdG8gYXBwcm92ZSBhIGxpc3Qgb2YgY2hlcXVlcy4gTW92ZXMgbm8gbW9uZXkuIFJlcGxhY2VzIGEgbGlzdCB0aGF0IGlzCnN0aWxsIHdhaXRpbmcuIFJldHVybnMgdGhlIHJlcXVlc3QncyBudW1iZXIuAAAAAAdyZXF1ZXN0AAAAAAIAAAAAAAAAAmlkAAAAAAAGAAAAAAAAAAhwYXltZW50cwAAA+oAAAfQAAAAB1BheW1lbnQAAAAAAQAAA+kAAAAGAAAH0AAAAA5BbGxvd2FuY2VFcnJvcgAA",
+        "AAAAAAAAALdUaGUgYWdlbnQgbG9ja3MgYGFtb3VudGAgZm9yIG9uZSBzZXJ2aWNlLCB3aGljaCBpdCB0aGVuIHBheXMgYml0IGJ5IGJpdCB3aXRoIHRvdGFscyBzaWduZWQgYnkKYGtleWAuIEl0IGNvdW50cyBhcyBhIGNoZXF1ZSBmb3IgdGhlIHdob2xlIGFtb3VudCwgYW5kIHdoYXQgY29tZXMgYmFjayBkb2Vzbid0IHVuZG8gdGhhdC4AAAAACG9wZW5fdGFiAAAABQAAAAAAAAACaWQAAAAAAAYAAAAAAAAAA2tleQAAAAPuAAAAIAAAAAAAAAACdG8AAAAAABMAAAAAAAAABmFtb3VudAAAAAAACwAAAAAAAAAEbWVtbwAAABAAAAABAAAD6QAAAAYAAAfQAAAADkFsbG93YW5jZUVycm9yAAA=",
         "AAAAAAAAAG1UaGUgbGFyZ2VzdCBjaGVxdWUgdGhlIGxpbWl0cyBsZWF2ZSByb29tIGZvciByaWdodCBub3csIGFsb25lIG9yIHdpdGggdGhlIG93bmVyJ3MgeWVzLiAwIG9uY2UKY2xvc2VkIG9yIG92ZXIuAAAAAAAACWF2YWlsYWJsZQAAAAAAAAEAAAAAAAAAAmlkAAAAAAAGAAAAAQAAA+kAAAALAAAH0AAAAA5BbGxvd2FuY2VFcnJvcgAA",
+        "AAAAAAAAAIlUaGUgYWdlbnQgb3IgaXRzIG93bmVyIHdhbnRzIGEgdGFiJ3MgcmVzdCBiYWNrLiBUaGUgc2VydmljZSBjYW4gc3RpbGwgY29sbGVjdCB1bnRpbCB0aGUKcmV0dXJuZWQgbW9tZW50OyB0aGVuIGBlbmRfdGFiYCB3b3JrcyBmb3IgYW55b25lLgAAAAAAAAlsZWF2ZV90YWIAAAAAAAACAAAAAAAAAAN3aG8AAAAAEwAAAAAAAAADdGFiAAAAAAYAAAABAAAD6QAAAAYAAAfQAAAADkFsbG93YW5jZUVycm9yAAA=",
         "AAAAAAAAADNUaGUgbGFzdCBsaXN0IHRoZSBhZ2VudCBhc2tlZCBmb3IsIGFuc3dlcmVkIG9yIG5vdC4AAAAADGxhc3RfcmVxdWVzdAAAAAEAAAAAAAAAAmlkAAAAAAAGAAAAAQAAA+gAAAfQAAAAB1JlcXVlc3QA",
-        "AAAAAAAAACpgY2hlcXVlYCBhbmQgaXRzIGFzc2V0IGFyZSBmaXhlZCBmb3IgbGlmZS4AAAAAAA1fX2NvbnN0cnVjdG9yAAAAAAAAAQAAAAAAAAAGY2hlcXVlAAAAAAATAAAAAA==" ]),
+        "AAAAAAAAADRgY2hlcXVlYCwgYHRhYnNgIGFuZCB0aGVpciBhc3NldCBhcmUgZml4ZWQgZm9yIGxpZmUuAAAADV9fY29uc3RydWN0b3IAAAAAAAACAAAAAAAAAAZjaGVxdWUAAAAAABMAAAAAAAAABHRhYnMAAAATAAAAAA==" ]),
       options
     )
   }
   public readonly fromJSON = {
     get: this.txFromJSON<Result<Allowance>>,
         open: this.txFromJSON<Result<u64>>,
+        tabs: this.txFromJSON<string>,
         close: this.txFromJSON<Result<i128>>,
         write: this.txFromJSON<Result<u64>>,
         cheque: this.txFromJSON<string>,
@@ -290,9 +350,12 @@ export class Client extends ContractClient {
         top_up: this.txFromJSON<Result<void>>,
         approve: this.txFromJSON<Result<Array<u64>>>,
         decline: this.txFromJSON<Result<void>>,
+        end_tab: this.txFromJSON<Result<i128>>,
         reclaim: this.txFromJSON<Result<i128>>,
         request: this.txFromJSON<Result<u64>>,
+        open_tab: this.txFromJSON<Result<u64>>,
         available: this.txFromJSON<Result<i128>>,
+        leave_tab: this.txFromJSON<Result<u64>>,
         last_request: this.txFromJSON<Option<Request>>
   }
 }

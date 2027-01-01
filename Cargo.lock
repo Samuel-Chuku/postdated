@@ -1321,7 +1321,9 @@ dependencies = [
 name = "postdated-allowance"
 version = "0.1.0"
 dependencies = [
+ "ed25519-dalek",
  "postdated-cheque",
+ "postdated-tab",
  "soroban-sdk",
 ]
 
@@ -1353,6 +1355,14 @@ version = "0.1.0"
 dependencies = [
  "postdated-cheque",
  "postdated-mock-venue",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "postdated-tab"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
  "soroban-sdk",
 ]
 

@@ -10,6 +10,7 @@ Source of truth for the contracts. Amounts are i128 in the asset's 7 decimals; t
 | `pool` | Savers' shares, the pool's cash, its cheques and its Blend position | Admin can change rate, fee, guardian and pause; cannot move cash anywhere except the fixed venue |
 | `tap` | The test-USDC stash given to new try-page accounts | Admin can change the daily cap |
 | `batch` | Nothing: it only calls `cheque.write` for a list | None. No pause, no upgrade. |
+| `tab` | Each open tab's USDC, until its service collects it or the rest goes back | None. No pause, no upgrade. |
 | `mock_venue` | Used in tests always, and on testnet only if a real Blend pool can't be made active. `__constructor(admin, asset)`, `set_status(status)`, and the Blend v2 calls the pool uses (`submit` with Supply/Withdraw requests, `get_positions`, `get_config`, `get_reserve`) with the same types. `b_rate` stays 1e12. Labelled as a mock everywhere it's deployed | Admin sets status |
 
 ## Cheque
@@ -109,30 +110,52 @@ Errors (`BatchError`): 1 `NoPayments`, 2 `TooManyPayments`, 3 `InvalidAmount`, 4
 
 Events: none of its own; each cheque emits `written`.
 
-## Allowance
-Lets an agent, such as a program that hires and pays others, write cheques within limits its owner set. `__constructor(cheque)`, fixed for life, with the cheque contract's asset. No admin, pause or upgrade. The agent's key can only write cheques and ask for more: it can't withdraw, raise a limit or reopen an allowance. Alone it writes one cheque an hour; for more, or for several people at once, it sends its owner a list, and nothing moves until the owner approves it in their own wallet.
+## Tab
+For payments too small for a cheque each, such as 0.01 USDC a request. The payer locks an amount for one service in one transaction. For each request it signs a new running total, off chain and with no fee. The service sends the last one when it wants its money, and the rest goes back. This is a one-way payment channel, a known idea; only an allowance opens one from the SDK. `__constructor(asset, notice)`, fixed for life. No admin, pause or upgrade.
 
-`struct Allowance { owner: Address, agent: Address, per_cheque: i128, per_day: i128, expires: u64, balance: i128, closed: bool, recent: Vec<Spend> }`, `struct Spend { at: u64, amount: i128, to: Address }`, `struct Payment { to: Address, amount: i128, term: u64, memo: String }`, `struct Request { id: u64, at: u64, payments: Vec<Payment>, total: i128, answer: Answer, cheques: Vec<u64> }`, `enum Answer { Waiting = 0, Approved = 1, Declined = 2 }`
+`struct Tab { id: u64, payer: Address, key: BytesN<32>, to: Address, amount: i128, taken: i128, leaves: u64, closed: bool, memo: String }`, `struct Signed { total: i128, signature: BytesN<64> }`
+
+| Function | Who | Rules |
+|---|---|---|
+| `open(payer, key, to, amount, memo) -> u64` | payer signs | `amount > 0`; `to` is neither the payer nor this contract; moves exactly `amount` from the payer; `key` signs the totals; ids start at 1 and increase by 1 |
+| `collect(id, last) -> i128` | anyone | Not closed; `taken ≤ last.total ≤ amount`; `last.signature` is `key`'s over `message(id, last.total)`; pays the service `last.total - taken` and returns it, so the same total twice pays nothing |
+| `close(id, last) -> i128` | service signs, or anyone once `leaves` has passed | Not closed; `last` is optional and follows `collect`'s rules; pays the service what that adds, pays the payer the rest and returns the rest |
+| `leave(id) -> u64` | payer signs | Not closed; sets `leaves` to `now + notice` the first time, and returns it. The service can still collect until someone closes the tab |
+| `get(id)`, `message(id, total)`, `notice()`, `asset()` | anyone | `message` is the XDR of a map of `contract`, `kind` (`tab_total`), `network`, `tab` and `total`, so a signature is good for one total of one tab of one contract on one network |
+
+`notice` is real time: 120 seconds on testnet so it can be watched, a day on mainnet. A service that is away for all of it can lose what it hasn't collected, so it should collect when a tab starts leaving and take no more payments on it.
+
+Errors (`TabError`): 1 `NotFound`, 2 `InvalidAmount`, 3 `InvalidRecipient`, 4 `InvalidTotal`, 5 `Closed`. A wrong signature fails the whole call without one of these.
+
+Events: `opened`, `collected`, `leaving`, `closed`.
+
+## Allowance
+Lets an agent, such as a program that hires and pays others, write cheques and open tabs within limits its owner set. `__constructor(cheque, tabs)`, fixed for life, with the asset both contracts share. No admin, pause or upgrade. The agent's key can only write cheques, open and leave tabs, and ask for more: it can't withdraw, raise a limit or reopen an allowance. Alone it writes one cheque or opens one tab an hour; for more, or for several people at once, it sends its owner a list, and nothing moves until the owner approves it in their own wallet.
+
+`struct Allowance { owner: Address, agent: Address, per_cheque: i128, per_day: i128, expires: u64, balance: i128, closed: bool, recent: Vec<Spend>, tabs: Vec<u64> }`, `struct Spend { at: u64, amount: i128, to: Address }`, `struct Payment { to: Address, amount: i128, term: u64, memo: String, tab: Option<BytesN<32>> }`, `struct Request { id: u64, at: u64, payments: Vec<Payment>, total: i128, answer: Answer, written: Vec<u64> }`, `enum Answer { Waiting = 0, Approved = 1, Declined = 2 }`
 
 | Function | Who | Rules |
 |---|---|---|
 | `open(owner, agent, per_cheque, per_day, expires, amount) -> u64` | owner signs | `0 < per_cheque ≤ per_day`; every limit below holds; `now < expires`; the agent is neither the owner nor this contract; takes `amount` from the owner; returns the allowance id |
 | `top_up(id, amount)` | owner signs | Not closed or expired; the balance stays within the limit |
 | `write(id, to, amount, due, memo) -> u64` | agent signs | Not closed; `now < expires`; `0 < amount ≤ per_cheque`; at most `per_day` and 20 cheques in any 24 hours, this one included; `amount ≤ balance`; `to` isn't this contract; no other cheque from this allowance in the last hour, and `to` gets at most `per_cheque` in 24 hours, this one included, or `NeedsApproval`; then one `cheque.write` with this contract as the payer; returns the cheque id |
-| `request(id, payments) -> u64` | agent signs | 1 to 20 payments, each within `write`'s rules for one cheque and together within the day's, the balance's and the 20 cheques' limits; moves no money; replaces a request still waiting; returns the request's number, never used again |
-| `approve(id, request, total) -> Vec<u64>` | owner signs | `request` is this allowance's last one, still waiting and less than 7 days old; `total` is its sum; every limit is checked again; writes every cheque, each due `term` seconds from now, or none; returns their ids |
+| `open_tab(id, key, to, amount, memo) -> u64` | agent signs | `write`'s rules, counting the tab as a cheque for its whole amount; at most 5 tabs open in this allowance; then one `tab.open` with this contract as the payer; returns the tab id |
+| `end_tab(tab, last) -> i128` | service signs, or anyone once the tab's `leaves` has passed or it is closed | The tab was opened here and hasn't ended; closes it with `last` unless it is closed already; puts the rest back in the allowance, or sends it to the owner if that is closed; returns the rest. It frees no room in the 24-hour limits |
+| `leave_tab(who, tab) -> u64` | agent or owner signs | The tab was opened here and hasn't ended; starts its waiting period |
+| `request(id, payments) -> u64` | agent signs | 1 to 20 payments, each a cheque or, with `tab` set to its key, a tab; each within `write`'s rules for one cheque and together within the day's, the balance's and the 20 cheques' limits; moves no money; replaces a request still waiting; returns the request's number, never used again |
+| `approve(id, request, total) -> Vec<u64>` | owner signs | `request` is this allowance's last one, still waiting and less than 7 days old; `total` is its sum; every limit is checked again; writes every cheque, each due `term` seconds from now, and opens every tab, or none; returns their ids |
 | `decline(id, request)` | owner signs | `request` is still waiting; it can't be approved any more |
-| `close(id) -> i128` | owner signs | Not closed, also after `expires`; ends the allowance for good, declines a waiting request and pays the owner what is left. Cheques already written stay written |
+| `close(id) -> i128` | owner signs | Not closed, also after `expires`; ends the allowance for good, declines a waiting request and pays the owner what is left. Cheques already written stay written. Every open tab starts its waiting period |
 | `reclaim(cheque) -> i128` | anyone | The cheque was written here and its holder released it; pays its amount to the owner, once. It doesn't go back to the agent |
-| `get(id)`, `last_request(id)`, `available(id)`, `limits()`, `cheque()` | anyone | `available` is the largest cheque the limits leave room for now, alone or approved |
+| `get(id)`, `last_request(id)`, `available(id)`, `limits()`, `cheque()`, `tabs()` | anyone | `available` is the largest cheque the limits leave room for now, alone or approved |
 
-Limits, compiled in, so nobody can raise them: at most 10,000 USDC a cheque, 50,000 in any 24 hours, 50,000 held in one allowance, 20 cheques in any 24 hours, 90 days, memos of 256 bytes. The owner picks lower ones. The 24 hours slide, and they and `expires` are real time even where `DAY_SECONDS` is shorter, because they guard a key. They bound one allowance, not an owner, who can open several. An approval never goes past a limit: only a new allowance raises one.
+Limits, compiled in, so nobody can raise them: at most 10,000 USDC a cheque, 50,000 in any 24 hours, 50,000 held in one allowance, 20 cheques in any 24 hours, 5 open tabs, 90 days, memos of 256 bytes. The owner picks lower ones. The 24 hours slide, and they and `expires` are real time even where `DAY_SECONDS` is shorter, because they guard a key. They bound one allowance, not an owner, who can open several. An approval never goes past a limit: only a new allowance raises one.
 
-A stolen agent key can write cheques to anyone, itself included. The most it can lock away is the allowance's balance, one cheque an hour and no faster than `per_day`, until the owner closes it. A request it sends does nothing without the owner's signature, which names one request and its total, so a list swapped in later can't be approved in its place.
+A stolen agent key can write cheques to anyone and open a tab for anyone, itself included. The most it can lock away is the allowance's balance, one cheque or tab an hour and no faster than `per_day`, until the owner closes it. A request it sends does nothing without the owner's signature, which names one request and its total, so a list swapped in later can't be approved in its place.
 
-Errors (`AllowanceError`): 1 `NotFound`, 2 `InvalidAmount`, 3 `InvalidLimit`, 4 `InvalidExpiry`, 5 `InvalidAgent`, 6 `BalanceTooLarge`, 7 `Closed`, 8 `Expired`, 9 `OverChequeLimit`, 10 `OverDayLimit`, 11 `TooManyCheques`, 12 `NotEnoughLeft`, 13 `MemoTooLong`, 14 `InvalidRecipient`, 15 `DueTooSoon`, 16 `DueTooFar`, 17 `WriteFailed`, 18 `NotReturned`, 19 `NeedsApproval`, 20 `NoPayments`, 21 `NoRequest`, 22 `RequestExpired`, 23 `TotalMismatch`.
+Errors (`AllowanceError`): 1 `NotFound`, 2 `InvalidAmount`, 3 `InvalidLimit`, 4 `InvalidExpiry`, 5 `InvalidAgent`, 6 `BalanceTooLarge`, 7 `Closed`, 8 `Expired`, 9 `OverChequeLimit`, 10 `OverDayLimit`, 11 `TooManyCheques`, 12 `NotEnoughLeft`, 13 `MemoTooLong`, 14 `InvalidRecipient`, 15 `DueTooSoon`, 16 `DueTooFar`, 17 `WriteFailed`, 18 `NotReturned`, 19 `NeedsApproval`, 20 `NoPayments`, 21 `NoRequest`, 22 `RequestExpired`, 23 `TotalMismatch`, 24 `TooManyTabs`, 25 `TabFailed` (the tab contract refused, for example a wrong total or signature).
 
-Events: `opened`, `topped_up`, `agent_wrote`, `requested`, `approved`, `declined`, `closed`, `reclaimed`. An approved list emits `agent_wrote` for each cheque, then `approved`.
+Events: `opened`, `topped_up`, `agent_wrote`, `tab_opened`, `tab_ended`, `requested`, `approved`, `declined`, `closed`, `reclaimed`. An approved list emits `agent_wrote` for each cheque and `tab_opened` for each tab, then `approved`.
 
 ## Guardian agent and keeper (services)
 - **Keeper:** every 10 s, follows the cheque contract's events. 60 s after a due date it calls `cheque.settle(id)`, or `pool.settle_due(5)` when the pool holds the cheque; the minute leaves people time to settle it themselves. At most 5 sends a pass and 6 tries a cheque, further apart each time. The idempotency key is the cheque id; a second settle fails with `NotOpen` and isn't retried. It sends from its own account, derived from the house key, and has no special right.
@@ -145,11 +168,11 @@ Skipped: capacity planning, load balancing, scaling. Kept: deterministic idempot
 
 ## On-chain questions (Tier 3)
 - **Roles:** the cheque contract has none. The pool admin sets parameters within bounds and pauses; the guardian parks and unparks. The tap admin sets the cap. All are single keys on testnet.
-- **Funds flow:** USDC enters the cheque contract only through `write` (called directly, by `batch` or by `allowance`) and leaves only through `settle` (to the holder) or `release` (to the payer). It enters the pool through `deposit`, `settle` and `unpark`, and leaves through `withdraw`, `cash_now` (holder and treasury) and `park` (fixed venue only).
-- **State machine:** Open → Settled, or Open → Released. Nothing leaves Settled or Released.
+- **Funds flow:** USDC enters the cheque contract only through `write` (called directly, by `batch` or by `allowance`) and leaves only through `settle` (to the holder) or `release` (to the payer). It enters the pool through `deposit`, `settle` and `unpark`, and leaves through `withdraw`, `cash_now` (holder and treasury) and `park` (fixed venue only). It enters the tab contract only through `open`, and leaves only to the service, up to a total the payer's key signed, or back to the payer.
+- **State machine:** Open → Settled, or Open → Released. Nothing leaves Settled or Released. A tab: Open → Leaving → Closed, or Open → Closed.
 - **External calls:** effects before transfers in every function; Soroban has no reentrancy into the same contract, and tests prove a re-entering token can't double-pay.
-- **Replay:** ids are unique and monotonic, and status gates every money move.
-- **Upgrades:** the cheque contract is immutable. The pool and tap are redeployed rather than upgraded on testnet.
+- **Replay:** ids are unique and monotonic, and status gates every money move. A tab's signature names its network, contract, tab and running total, so it can't be used elsewhere or pay twice.
+- **Upgrades:** the cheque, tab and allowance contracts are immutable. The pool and tap are redeployed rather than upgraded on testnet.
 - **Emergency:** the pool pauses deposits and cash-outs; withdrawals and unpark stay open.
 - **Off-chain:** RPC timeouts with a fallback provider; act only on confirmed transactions; the services' keys live only in container env.
 - **Deployment:** testnet only, through `just deploy testnet`, with every id recorded in `deployments/testnet.json`. Tests are not an audit; one is needed before any real funds.

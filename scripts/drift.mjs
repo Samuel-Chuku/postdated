@@ -33,8 +33,8 @@ const checks = {
       const re = /#\[contracterror\][\s\S]*?enum\s+(\w+)\s*\{([\s\S]*?)\}/g;
       for (const m of src.matchAll(re)) {
         const names = [...m[2].matchAll(/(\w+)\s*=\s*(\d+)/g)].map((x) => [x[1], Number(x[2])]);
-        // The batch and allowance contracts' copies of the cheque errors they can meet.
-        if (m[1] === "Refusal") refusals.push([f, names]);
+        // The batch and allowance contracts' copies of the cheque and tab errors they can meet.
+        if (m[1].endsWith("Refusal")) refusals.push([f, names, m[1] === "TabRefusal" ? "TabError" : "ChequeError"]);
         else code[m[1]] = Object.fromEntries(names);
       }
     }
@@ -42,7 +42,7 @@ const checks = {
     for (const m of read("spec/postdated.md").matchAll(/Errors \(`(\w+)`\):([^\n]+)/g)) {
       spec[m[1]] = Object.fromEntries([...m[2].matchAll(/(\d+) `(\w+)`/g)].map((x) => [x[2], Number(x[1])]));
     }
-    for (const [f, names] of refusals) for (const [n, c] of names) if (spec.ChequeError?.[n] !== c) fail(`${f}: Refusal.${n} = ${c}, but ChequeError has ${spec.ChequeError?.[n]}`);
+    for (const [f, names, theirs] of refusals) for (const [n, c] of names) if (spec[theirs]?.[n] !== c) fail(`${f}: its ${n} = ${c}, but ${theirs} has ${spec[theirs]?.[n]}`);
     for (const name of new Set([...Object.keys(code), ...Object.keys(spec)])) {
       if (name === "MockVenueError") continue;
       const a = JSON.stringify(Object.entries(code[name] ?? {}).sort());

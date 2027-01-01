@@ -145,7 +145,9 @@ const tap = ensure("tap", "tap", {
 });
 
 const batch = ensure("batch", "batch", { cheque });
-const allowance = ensure("allowance", "allowance", { cheque });
+// How long a service has to collect once its payer wants out, in real seconds. Short on testnet so it can be watched.
+const tab = ensure("tab", "tab", { asset: usdc, notice: network === "testnet" ? 120 : 86_400 });
+const allowance = ensure("allowance", "allowance", { cheque, tabs: tab });
 
 rmSync(tmp, { recursive: true, force: true });
 if (changed) {
@@ -155,4 +157,4 @@ if (changed) {
 } else {
   log("nothing to deploy");
 }
-log(`cheque ${cheque}\n         pool   ${pool}\n         tap    ${tap}\n         batch  ${batch}\n         allowance ${allowance}\n         venue  ${venue}`);
+log(`cheque ${cheque}\n         pool   ${pool}\n         tap    ${tap}\n         batch  ${batch}\n         tab    ${tab}\n         allowance ${allowance}\n         venue  ${venue}`);
