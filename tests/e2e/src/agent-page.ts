@@ -1,6 +1,7 @@
 // pnpm --filter @postdated/e2e test:agent-page: a visitor's own wallet lets a local agent write cheques, on testnet.
 // The terminal command makes the agent's key and prints a link; the wallet approves on the page; the terminal and a running
-// MCP server find the allowance on chain by themselves. Then new limits, and Stop. Runs from a copy of the built command
+// MCP server find the allowance on chain by themselves. Then the agent asks for more than it may do alone and the wallet says
+// no and yes; then new limits, and Stop. Runs from a copy of the built command
 // in a temporary folder, so your own agent.env isn't touched. Takes one 2,500 test USDC grant. Needs Chrome.
 //   TRY_URL    the site, default http://localhost:5291
 //   SHOTS_DIR  if set, saves a screenshot of each state there
@@ -8,7 +9,6 @@ import { spawn } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { Keypair, Postdated, networkFrom, usdc } from "@postdated/sdk";
@@ -105,7 +105,9 @@ try {
   expect(/^Set up the Postdated tools[\s\S]*never open/.test(await copied("Agent")), "Agent copies instructions for an assistant");
   await shot("1-no-agent");
 
-  const link = await until("the link", () => /https?:\S+\/agent#agent=G\w{55}/.exec(connect.text())?.[0]);
+  const link = await until("the link", () => /https?:\S+\/agent#agent=G\w{55}/.exec(connect.text())?.[0]).catch((e: Error) => {
+    throw new Error(`${e.message}. The terminal said: ${connect.text()}`);
+  });
   const agent = link.split("=")[1]!;
   await visit(link);
   await page.locator(".pd-write__anon").getByRole("button", { name: "Connect wallet" }).click();
@@ -132,10 +134,8 @@ try {
   expect((await Promise.race([connect.ended, new Promise((r) => setTimeout(() => r("late"), 40_000))])) === 0, "the terminal found the allowance by itself");
   expect(connect.text().includes(wallet.publicKey()) && !/\bS[A-Z2-7]{55}\b/.test(connect.text()), "it names the wallet and prints no key");
 
-  tools = new Client({ name: "e2e", version: "1" }, { capabilities: { elicitation: { form: {} } } });
-  let [asked, yes] = [0, false];
-  tools.setRequestHandler(ElicitRequestSchema, async () => (asked++, { action: "accept", content: { approve: yes } }));
-  await tools.connect(new StdioClientTransport({ command: process.execPath, args: [join(home, "dist/main.mjs")], stderr: "ignore" }));
+  tools = new Client({ name: "e2e", version: "1" });
+  await tools.connect(new StdioClientTransport({ command: process.execPath, args: [join(home, "dist/main.mjs")], env: { POSTDATED_SITE: site }, stderr: "ignore" }));
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const r = await tools!.callTool({ name, arguments: args });
     const text = (r.content as { text: string }[])[0]!.text;
@@ -155,6 +155,61 @@ try {
   await page.getByText("Research").waitFor();
   expect(true, "the agent's page shows the cheque it wrote");
   await shot("6-activity");
+
+  // More than one cheque an hour: the agent asks, and only the wallet answers.
+  const asked = await call("write_cheque", { ...pay, amount: "20", memo: "Proofread" });
+  if (asked.error) throw new Error(`write_cheque: ${asked.text}`);
+  expect(asked.data.written === false && asked.data.approve_or_decline_at === link, "a second cheque within the hour is only asked for, with a link to the page");
+  await page.getByText("Your agent asks for your approval").waitFor({ timeout: TX_MS });
+  await page.getByText("20.00 USDC in all").waitFor();
+  expect(await page.getByRole("link", { name: wallet.publicKey(), exact: true }).isVisible(), "the open page shows the request, with the whole account");
+  await shot("8-one");
+  approve = false;
+  await button("Approve request").click();
+  await page.getByText("It wasn't approved in your wallet. Nothing was sent.").waitFor({ timeout: TX_MS });
+  approve = true;
+  await button("Decline request").click();
+  await page.getByText("Nothing was written.").waitFor({ timeout: TX_MS });
+  expect((await call("check_request")).data.answer === "declined", "declined in the wallet, and the assistant can tell");
+  expect(/declined exactly this/.test((await call("write_cheque", { ...pay, amount: "20", memo: "Proofread" })).text), "it can't ask for the same again unprompted");
+
+  const third = Keypair.random();
+  await pd.friendbot(third.publicKey());
+  await pd.trustUsdc(third);
+  const list = [
+    { ...pay, amount: "50", memo: "Design, part 1" },
+    { ...pay, amount: "55", memo: "Design, part 2" },
+    { ...pay, to: third.publicKey(), amount: "15", memo: "Translate" },
+  ];
+  expect((await call("write_cheques", { payments: [...list, { ...pay, amount: "101" }] })).error, "a list with one cheque over the limit can't even be asked for");
+  await call("write_cheques", { payments: list.slice(1) });
+  await page.getByText("70.00 USDC in all").waitFor({ timeout: TX_MS });
+  expect(/still waiting/.test((await call("write_cheques", { payments: list })).text), "a second request can't silently push out the first");
+  await call("write_cheques", { payments: list, replace_request: true });
+  await page.getByText("Your agent sent a new request").waitFor({ timeout: TX_MS });
+  expect((await button("Approve request").count()) === 0 && (await page.getByText("70.00 USDC in all").isVisible()), "a replaced list doesn't change under the owner's eyes, and can't be approved");
+  await shot("9-replaced");
+  await button("Show the new request").click();
+  await page.getByText("120.00 USDC in all").waitFor();
+  await page.getByText(/gets 105\.00 USDC in all from this list/).waitFor();
+  expect(true, "the page warns about one payment cut in two");
+  await shot("10-list");
+  await page.goto(`${site}/agent`);
+  await page.getByText("Waiting for your approval: 120.00 USDC").waitFor({ timeout: TX_MS });
+  await shot("11-flag");
+  await page.getByRole("link", { name: "Review request" }).click();
+  await button("Approve request").click({ timeout: TX_MS });
+  await page.getByText("Approved, and written").waitFor({ timeout: TX_MS });
+  const told = await call("check_request");
+  expect(told.data.answer === "approved" && told.data.written.length === 3, "one signature wrote all three, and the assistant knows their numbers");
+  const theirs = await pd.getCheques(told.data.written.map((w: { cheque: string }) => BigInt(w.cheque)));
+  expect(theirs[2]!.holder === third.publicKey() && BigInt(theirs[2]!.amount) === usdc(15), "each went to the right person");
+  await page.getByText("820.00 USDC left").waitFor({ timeout: TX_MS });
+  await page.getByText("You approved a request").waitFor({ timeout: TX_MS });
+  await page.getByText("You declined a request").waitFor();
+  await shot("12-approved");
+  expect(/already approved/.test((await call("write_cheques", { payments: list })).text), "an approved list isn't written twice");
+
   await page.goto(`${site}/agent`);
   await button("Set up another agent").waitFor({ timeout: TX_MS });
   expect((await button("CLI").count()) === 0, "with an agent at work, the setup buttons wait behind Set up another agent");
@@ -174,25 +229,23 @@ try {
   await page.getByRole("heading", { name: `Agent ${agent.slice(0, 4)}` }).waitFor({ timeout: TX_MS });
   expect((await page.getByLabel("USDC it can use in total").count()) === 0, "coming back shows its limits, not a form that would replace them");
   await button("Change limits").click();
-  expect((await page.getByLabel("USDC it can use in total").inputValue()) === "940", "Change limits starts from the limits it has");
+  expect((await page.getByLabel("USDC it can use in total").inputValue()) === "820", "Change limits starts from the limits it has");
   await page.getByLabel("Most for one cheque").fill("200");
   await shot("4-change");
   await button("Set new limits").click();
   await page.getByText("Your agent can write cheques now").waitFor({ timeout: 2 * TX_MS });
   expect((await call("my_account")).data.allowance.per_cheque === "200.00", "the running assistant follows the new limits, with no restart");
-  expect((await call("write_cheque", { ...pay, amount: "150" })).error && asked === 1, "a second cheque within the hour asks the owner, and a no writes nothing");
-  yes = true;
-  expect(!(await call("write_cheque", { ...pay, amount: "150" })).error, "with the owner's yes, 150 is written under the new limits");
-
+  // Limits are new and nothing was written under them, so one goes through alone, and the next needs the wallet.
+  expect((await call("write_cheque", { ...pay, amount: "150" })).data?.cheque !== undefined, "150 is written under the new limits");
   await page.getByText("Limits changed").waitFor({ timeout: TX_MS });
   await page.reload();
-  await page.getByText("790.00 USDC left").waitFor({ timeout: TX_MS });
+  await page.getByText("670.00 USDC left").waitFor({ timeout: TX_MS });
   await button("Stop agent").click();
   await shot("5-stop");
   await button("Stop agent").click();
-  await page.getByText("790.00 USDC left").waitFor({ state: "detached", timeout: TX_MS });
-  await until("the money back", async () => (await pd.usdcBalance(wallet.publicKey())) === usdc(2290), 30_000);
-  expect(true, "Stop returned the other 790 to the wallet");
+  await page.getByText("670.00 USDC left").waitFor({ state: "detached", timeout: TX_MS });
+  await until("the money back", async () => (await pd.usdcBalance(wallet.publicKey())) === usdc(2170), 30_000);
+  expect(true, "Stop returned the other 670 to the wallet");
   const after = await call("write_cheque", { ...pay, amount: "10" });
   expect(after.error && /closed/.test(after.text), `a stopped agent is refused: ${after.text}`);
   const limits = command("limits");
