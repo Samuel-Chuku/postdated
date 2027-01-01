@@ -58,7 +58,7 @@ A cheque costs a network fee to write, so it makes no sense for 0.01 USDC a ques
 2. **Use.** For each request the agent signs the new total: 0.01, 0.02, 0.03. No transaction and no fee. The service checks the signature, then answers.
 3. **Close.** The service sends only the last total. It gets that much, and the rest returns to the allowance.
 
-The agent can't sign for more than the tab holds, and nobody but that service can be paid from it. If the agent or its owner ends a tab first, the service gets 120 seconds (on testnet) to collect. This server looks every 15 seconds and collects by itself, but only while it runs: a service that is offline for all of it can lose what it hasn't collected.
+The agent can't sign for more than the tab holds, and nobody but that service can be paid from it. If the agent or its owner ends a tab first, the service gets 120 seconds (on testnet) to collect. The owner can do the same from the agent's page: **End tab**, then **Bring … USDC back** once the time is over. The rest goes to the allowance. This server looks every 15 seconds and collects by itself, but only while it runs: a service that is offline for all of it can lose what it hasn't collected.
 
 To see it, set up a second agent as the service. It needs no allowance, so stop the command once it has printed its link:
 

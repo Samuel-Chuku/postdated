@@ -26,6 +26,7 @@ The habit is huge. 85% of freelancers are paid late at least some of the time ([
 | Ask a client to pay you with a link | [postdated-cyan.vercel.app/request](https://postdated-cyan.vercel.app/request) | 2 min |
 | Pay a whole team with one signature | [postdated-cyan.vercel.app/write?pay=many](https://postdated-cyan.vercel.app/write?pay=many) | 2 min |
 | Give your AI agent an allowance, and approve what it asks for | [postdated-cyan.vercel.app/agent](https://postdated-cyan.vercel.app/agent) | 5 min |
+| See 200 payments of 0.01 USDC collected in one transaction | [the transaction](https://stellar.expert/explorer/testnet/tx/40dddf3a88d2be69b6d3cc1ab125e5ddbd5c1e5b2a21ef8e812ec27608e8096d) | 1 min |
 | Read the code and run the tests | [github.com/Samuel-Chuku/postdated](https://github.com/Samuel-Chuku/postdated) | 2 min |
 
 ## How it works
@@ -70,11 +71,23 @@ The Guardian agent checks Blend every few seconds and signs its own transactions
 
 ![The agent page: three cheques waiting for approval, then approved and written with one signature](docs/images/approval.jpg)
 
-Give Claude, or any assistant that speaks MCP, an allowance: USDC set aside in a contract, with your limits on it. It writes one cheque an hour on its own. For a second one, or a list, it asks, and nothing is written until you sign in your own wallet. The limits are the contract's, so they hold even if the assistant is fooled or its key is copied, and you can stop it at any time and get the rest back. Set one up on the [agent page](https://postdated-cyan.vercel.app/agent).
+Give Claude, or any assistant that speaks MCP, an allowance: USDC set aside in a contract, with your limits on it. It makes one payment an hour on its own. For a second one, or a list, it asks, and nothing is written until you sign in your own wallet. The limits are the contract's, so they hold even if the assistant is fooled or its key is copied, and you can stop it at any time and get the rest back. Set one up on the [agent page](https://postdated-cyan.vercel.app/agent).
+
+### Tabs: payments of a cent
+
+![Two screens of the agent page: a tab open for one service with 5 USDC set aside, then ended, with 4.50 USDC back](docs/images/tab.jpg)
+
+Agents buy small things: a price, a fact, a translation. A cheque for each would cost more in fees than it pays, so the agent opens a tab with that one service.
+
+1. **Open.** It locks an amount once, say 5 USDC.
+2. **Use.** With each request it signs the new total: 0.01, 0.02, 0.03. No transaction and no fee.
+3. **Close.** The service collects the last total in one transaction, and the rest comes back.
+
+In our testnet run an agent paid a web service 200 times from one tab. A tab counts toward the same limits as a cheque, and the owner can end one from the page. It is a one-way payment channel, a known idea; what we add is the owner's limits and approval around it.
 
 ## Built like a protocol, not a demo
 
-- **Rules first.** The spec's rules were written as acceptance tests before the contracts. There are 270 contract tests, each named for what it must do or refuse, and the contracts are mutation tested.
+- **Rules first.** The spec's rules were written as acceptance tests before the contracts. There are 292 contract tests, each named for what it must do or refuse, and the contracts are mutation tested.
 - **Every claim has a proof.** The [proofs page](https://postdated-cyan.vercel.app/proofs) lists our main claims, each with the command that checks it. CI runs every contract test on every push, and a nightly job replays a cheque's whole life on testnet.
 - **Open to build on.** MIT licensed, with a TypeScript SDK and generated contract bindings for marketplaces and payroll apps.
 
@@ -113,7 +126,8 @@ curl https://api-postdated.hirving.dev/api/guardian
 - One signature pays a team: 20 cheques in one transaction, and the contract refuses a 21st ([tx 843a290c…](https://stellar.expert/explorer/testnet/tx/843a290c24e79b37596711d605e2e168a871a63392c8b9d8c1b2225259864fdc))
 - An AI agent writes one cheque an hour within its owner's limits. Past that, nothing is written until the owner signs, and then the whole list is ([tx 4159d128…](https://stellar.expert/explorer/testnet/tx/4159d128dccc20388ba9d4b4b9b53b2af826c54d64821435b8d7b66748c509c0))
 - Two agents, played by a script, did a whole deal with only the tools we give an AI assistant: ask, pay, check the money is locked, cash early ([tx 83e75802…](https://stellar.expert/explorer/testnet/tx/83e75802b6704512efeb118a7c37abeebbc839e9f8575480828ad9e4dde1abac))
-- 270 contract tests: what must work, and what must be refused ([contracts](contracts))
+- An agent paid a web service 200 times, 0.01 USDC each, from one tab. The payments took no transaction, and the service collected them all in one ([tx 40dddf3a…](https://stellar.expert/explorer/testnet/tx/40dddf3a88d2be69b6d3cc1ab125e5ddbd5c1e5b2a21ef8e812ec27608e8096d))
+- 292 contract tests: what must work, and what must be refused ([contracts](contracts))
 - On 20 Dec 2026, one account owed 95% of all Blend debt ($11.77M of $12.34M) ([docs/research/blend-2026-12-20.md](docs/research/blend-2026-12-20.md))
 <!-- proofs:end -->
 
@@ -124,7 +138,8 @@ curl https://api-postdated.hirving.dev/api/guardian
 | Cheque | [CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ](https://stellar.expert/explorer/testnet/contract/CDI66HWGMCB36EYRYCFED4XZUZZRXPPBNAGKIRRPV324Q2LXZET6KFTJ) |
 | Cash now pool | [CABKKM77SUFHJYOOWC3XW54OQHZZ5DPEQKUZR3R5YRDW4JGGGMYZ7CVT](https://stellar.expert/explorer/testnet/contract/CABKKM77SUFHJYOOWC3XW54OQHZZ5DPEQKUZR3R5YRDW4JGGGMYZ7CVT) |
 | Batch (team payments) | [CCL2LCIB2AONWEE6SHRU2BLSSZRTECVVASLM3DUMC76CMFSXKQJ6TNNK](https://stellar.expert/explorer/testnet/contract/CCL2LCIB2AONWEE6SHRU2BLSSZRTECVVASLM3DUMC76CMFSXKQJ6TNNK) |
-| Allowance (AI agents) | [CD4XGVX6SNPPIGHM5TW4ZQLFXCQIK6EOCTSS7SEEKM5CHSI53VH6NJXM](https://stellar.expert/explorer/testnet/contract/CD4XGVX6SNPPIGHM5TW4ZQLFXCQIK6EOCTSS7SEEKM5CHSI53VH6NJXM) |
+| Allowance (AI agents) | [CCCLPU4PTBHWI62KX6KXVYUQCFPOBZWCB5OUTDQDD7VY6H7544JIJJK3](https://stellar.expert/explorer/testnet/contract/CCCLPU4PTBHWI62KX6KXVYUQCFPOBZWCB5OUTDQDD7VY6H7544JIJJK3) |
+| Tab (tiny payments) | [CDXP4POAVA2H2232Y5POK3GI2MJVK5O2H7D2MROOHBBZJYKCEXSO7CE5](https://stellar.expert/explorer/testnet/contract/CDXP4POAVA2H2232Y5POK3GI2MJVK5O2H7D2MROOHBBZJYKCEXSO7CE5) |
 | Blend v2 pool (our deployment) | [CCMWNPBPIMLAJ7J3WUDQPFQ2JILUOQZAZC5A4PW55RPCBCSQMPU5JYVK](https://stellar.expert/explorer/testnet/contract/CCMWNPBPIMLAJ7J3WUDQPFQ2JILUOQZAZC5A4PW55RPCBCSQMPU5JYVK) |
 
 Built with Soroban (Rust), Circle's testnet USDC, Blend v2, SEP-10 and SEP-24, and TypeScript and React for the SDK, agent and app.
@@ -144,7 +159,7 @@ The protocol keeps 10% of each discount, on chain, in the same transaction that 
 
 | Live on testnet | Proved on testnet | Not yet |
 | --- | --- | --- |
-| Cheques, payment request links, team payments (20 cheques, one signature), Cash now, the savers' pool, the Guardian agent, allowances and tools for AI agents, the try page, wallet support | A cheque's whole life end to end; the agent's exit in one ledger; a SEP-24 bank withdrawal | An audit, a licensed bank partner, a public Blend pool, multisig keys |
+| Cheques, payment request links, team payments (20 cheques, one signature), Cash now, the savers' pool, the Guardian agent, allowances, tabs and tools for AI agents, the try page, wallet support | A cheque's whole life end to end; the agent's exit in one ledger; a SEP-24 bank withdrawal; 200 payments from one tab | An audit, a licensed bank partner, a public Blend pool, multisig keys |
 
 It all runs on test money. We run the Blend pool ourselves so the drill can put it on ice, and nobody borrows from it, so lent cash earns nothing yet. One testnet day lasts 4 seconds, so a 30-day cheque settles in two minutes; the contracts take the day length at deploy and price identically at either value.
 

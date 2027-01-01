@@ -22,7 +22,7 @@ A freelancer finishes December's work on the 1st and is told the invoice will be
 
 **It isn't only an escrow.** An escrow holds money until a date; here the locked money is useful from day one. And an autonomous [Guardian agent](#the-guardian-agent) looks after the savers' spare cash: it lends it on Blend, checks Blend every few seconds, and pulls it back when Blend stops being active. The contracts limit what it can do, so even a stolen agent key can't touch a cheque.
 
-**Your own AI agent can use it too.** Give Claude, or any assistant that speaks MCP, [an allowance](#your-ai-agent): it writes cheques for you inside limits a contract holds, and asks your wallet before it goes further.
+**Your own AI agent can use it too.** Give Claude, or any assistant that speaks MCP, [an allowance](#your-ai-agent): it writes cheques for you inside limits a contract holds, and asks your wallet before it goes further. For requests that cost a cent, it [opens a tab](#tabs-for-payments-too-small-for-a-cheque).
 
 It can be that cheap because the money is already locked. Whoever buys the cheque early isn't betting on the client paying, only waiting for a date.
 
@@ -117,7 +117,7 @@ stellar contract invoke --network testnet --send=no \
 ```bash
 stellar contract invoke --network testnet --send=no \
   --source-account GDKQJXJXCNOULKKSTSNCSRKZIB65LQU3YF7PWSALJF4SC2JJTC6YCTXC \
-  --id CD4XGVX6SNPPIGHM5TW4ZQLFXCQIK6EOCTSS7SEEKM5CHSI53VH6NJXM \
+  --id CCCLPU4PTBHWI62KX6KXVYUQCFPOBZWCB5OUTDQDD7VY6H7544JIJJK3 \
   -- limits
 ```
 
@@ -135,7 +135,7 @@ That runs the spec's rules, written as tests before the contracts were. It needs
 
 | Run this | What it checks | Needs |
 |---|---|---|
-| `cargo test --workspace` | All 270 contract tests, including attacks on each function | Rust |
+| `cargo test --workspace` | All 292 contract tests, including attacks on each function | Rust |
 | `pnpm install`, then `pnpm -r test` | The SDK, services, app and agent tools, including the spec's price example, which the contract is tested against too | Node 22, pnpm |
 
 **On testnet, with fresh accounts.** After `pnpm install`, each of these is `pnpm --filter @postdated/e2e` and the name:
@@ -148,6 +148,7 @@ That runs the spec's rules, written as tests before the contracts were. It needs
 | `test:refusals` | Every move the contracts must refuse, sent for real, so each lands as a failed transaction with the right error |
 | `test:allowance` | An owner gives an agent a budget. It pays, is refused past each limit, asks for more, and the owner approves or declines |
 | `test:mcp` | Two agents do a whole deal using only the [agent tools](#the-tools-it-gets): ask, pay, check, cash |
+| `test:tab` | An agent pays a web service 200 times from one [tab](#tabs-for-payments-too-small-for-a-cheque), and the service collects once. Forged, repeated and oversized payments are refused |
 | `test:slow-wallet` | A slow signature still goes through while other people write cheques |
 | `test:anchor` | Cash now, then a bank withdrawal through SDF's test anchor |
 
@@ -160,6 +161,7 @@ That runs the spec's rules, written as tests before the contracts were. It needs
 | `test:try-team` | The guided story with three cheques, every test button, and a visitor who reads slowly. About 6 minutes |
 | `test:wallet` | The app with a visitor's own wallet: write, cash, settle, deposit, withdraw. A stand-in signs for the extension |
 | `test:agent-page` | A wallet sets an agent's limits, approves and declines its requests, changes the limits and stops it |
+| `test:tab-page` | One agent buys from another by tab. The owner watches on the page, approves a second tab, ends the first and gets the rest back |
 
 For example, `TRY_URL=https://postdated-cyan.vercel.app pnpm --filter @postdated/e2e test:agent-page`. To time the Guardian agent's exit from our Blend pool, run `SERVICES_URL=https://api-postdated.hirving.dev just demo-guardian` (needs [just](https://github.com/casey/just)).
 
@@ -191,9 +193,12 @@ claude mcp add postdated -- node "$PWD/packages/mcp/dist/main.mjs"
 | "Now write another for 15" | **It can't.** It sends you a request and a link, and nothing is written |
 | Open the link and press **Approve request** | One signature in your wallet, and the cheque is written |
 | "Write one for 5,000" | **Refused** by your limit, before it reaches you |
+| "Open a tab of 1 USDC for *a testnet account*" | Another request for you. Once it's approved, the tab is on the agent's page with an **End tab** button |
 | Press **Stop agent** on the page | What's left comes back to your wallet, with its transaction |
 
 Would your assistant rather do the setup? Press **Agent** on [the agent page](https://postdated-cyan.vercel.app/agent) and paste what it copies. **CLI** copies the commands above.
+
+To watch two agents trade by tab, one selling and one buying, follow [the guide](packages/mcp#cheques-for-jobs-tabs-for-tiny-requests).
 
 ## How it works
 
@@ -239,7 +244,7 @@ For 2,000 USDC due in 30 days at 700 basis points that is 1,988.56. The fee is a
 ### Why Stellar
 
 - **USDC is native**, and Soroban contracts hold and move it directly, so a cheque is a contract entry with money behind it.
-- **Fees are a fraction of a cent**, which makes Cash now worth doing on a 25 USDC invoice.
+- **Fees are under a cent.** In [our recorded run](docs/demo-trace.json), writing a cheque cost 0.017 XLM and cashing it early 0.061, both less than a cent at $0.11 an XLM (1 January 2027). That makes Cash now worth doing on a 25 USDC invoice. A cheque an AI agent writes goes through its allowance, and cost about 2 cents.
 - **Anchors reach bank accounts** through SEP-24, so a freelancer paid by cheque can end up with money in the bank.
 - **Blend** gives the pool somewhere to lend idle cash, with a status the pool can read on chain before trusting it.
 - **A contract can have no owner.** The cheque contract has no admin key and can't be upgraded, so "nobody can take your cheque" is something you can check in its code. The pool, which holds savers' money and not cheques, does have an admin.
@@ -286,8 +291,8 @@ An autonomous on-chain agent. Nobody presses a button for it: every few seconds 
 The Guardian agent is ours and follows fixed rules. This one is yours: Claude, or any assistant that speaks [MCP](https://modelcontextprotocol.io). It can hire, pay and get paid by cheque, and it never holds your money or your key.
 
 1. **You set the limits.** Put USDC in the allowance contract and choose the most for one cheque, the most in any 24 hours, and how many days it runs.
-2. **It pays on its own, slowly.** One cheque an hour, inside those limits.
-3. **For anything more, it asks.** A second cheque within the hour, a list of up to 20, or more to one person than a single cheque allows becomes a request. Asking moves no money.
+2. **It pays on its own, slowly.** One cheque or [tab](#tabs-for-payments-too-small-for-a-cheque) an hour, inside those limits.
+3. **For anything more, it asks.** A second one within the hour, a list of up to 20, or more to one person than a single cheque allows becomes a request. Asking moves no money.
 4. **You answer in your wallet.** You see every account, amount and memo. One signature writes the whole list, or none of it.
 5. **You can stop it at any time.** What's left comes back to you in the same transaction, and its past activity stays on its page.
 
@@ -297,20 +302,47 @@ The Guardian agent is ours and follows fixed rules. This one is yours: Claude, o
 
 Look at the warning on the left: one payment had been cut in two to fit under the limit, and the page said so before the owner signed.
 
+### Tabs, for payments too small for a cheque
+
+An agent that buys a fact, a price or a translation may pay 0.01 USDC at a time, hundreds of times. A cheque for each would cost more in fees than it pays. So it opens a tab with that one service:
+
+1. **Open.** The agent locks an amount for the service, say 5 USDC, in one transaction.
+2. **Use.** With each request it signs the new total: 0.01, 0.02, 0.03. There is no transaction and no fee. The service checks the signature, then answers.
+3. **Close.** The service sends only the last total. The contract pays it that much and returns the rest to the allowance.
+
+<img src="docs/images/tab.jpg" alt="Two screens of the agent page. Left: tab 10 is open for one service, for price lookups, with 5.00 USDC set aside, 0.10 collected and an End tab button. Right: tab 10 ended, 4.50 USDC came back, and the activity lists what each tab paid and returned." width="100%">
+
+<sub>Tabs 10 and 11 on testnet, from one run of `test:tab-page`.</sub>
+
+In our test an agent paid a web service 200 times, about 5 ms each with signing and checking, and the service collected all 2 USDC in [one transaction](https://stellar.expert/explorer/testnet/tx/40dddf3a88d2be69b6d3cc1ab125e5ddbd5c1e5b2a21ef8e812ec27608e8096d).
+
+| | A cheque | A tab |
+|---|---|---|
+| **Good for** | One job, one price | Many tiny payments to one service |
+| **Transactions** | One to write, one to pay | One to open, one to collect, however many payments |
+| **Paid** | On its date, or early with Cash now | Whenever the service collects |
+| **What isn't earned** | The full amount is always paid | Comes back |
+| **In your limits** | Its amount | The whole tab, even if most of it comes back |
+
+**No one signs or pastes anything by hand.** The payment is one line of text that the agent's program sends along with each request, like a ticket in a header. You approve at most once, when a tab opens.
+
+**You can end a tab from the page.** Press **End tab** and sign. The agent can't pay from it any more, and the service has 120 seconds to collect what it already earned. Then press **Bring … USDC back** and sign, and the rest returns to the allowance. If the service closes the tab itself, the rest returns without you.
+
 ### What holds the limits
 
 **The contract does, not the assistant's good manners.** An AI can be talked into things, and a key can be copied. So the rules sit where neither matters:
 
 | If this happens | What the contract does |
 |---|---|
-| A web page or memo convinces the agent to pay a stranger | One cheque an hour, up to your limit. The next one waits for your signature |
+| A web page or memo convinces the agent to pay a stranger | One cheque or tab an hour, up to your limit. The next one waits for your signature |
 | It cuts a large payment into small ones | One person can get at most one cheque's limit in 24 hours without you |
 | It swaps the list while you're reading it | Your signature names one request and its total. The new list doesn't fit it |
 | Someone copies its key and skips our tools | The same limits apply. The key can't withdraw, raise a limit or reopen an allowance |
 | You approve something over a limit | It's still refused. Only a new allowance, signed by you, raises one |
+| A service wants more than it earned | It can collect only a total the agent signed, never more than the tab holds, and the same total pays once |
 | You do nothing | A request expires after 7 days, and the allowance on its end date |
 
-The most any owner can set is compiled in: 10,000 USDC a cheque, 50,000 in any 24 hours, 20 cheques a day, 90 days. The contract has no admin, no pause and no upgrade.
+The most any owner can set is compiled in: 10,000 USDC a cheque, 50,000 in any 24 hours, 20 cheques and tabs a day, 5 tabs open at once, 90 days. Neither the allowance contract nor the tab contract has an admin, a pause or an upgrade.
 
 ### The tools it gets
 
@@ -324,6 +356,11 @@ The most any owner can set is compiled in: 10,000 USDC a cheque, 50,000 in any 2
 | `write_cheques` | Asks you to approve 2 to 20 cheques at once | Once you approve |
 | `check_request` | Whether you approved or declined | No |
 | `cash_cheque` | Collects a cheque on its date, or slightly less before it | Yes |
+| `open_tab` | Locks an amount for one service, or asks you when it isn't the first payment within the hour | Yes |
+| `pay_from_tab` | Signs one payment from a tab, with no transaction and no fee | Signs for it |
+| `take_tab_payment` | For an agent that sells: checks a payment before doing the work | No |
+| `my_tabs` | The tabs it pays from, and the tabs that pay it | No |
+| `end_tab` | Collects what it earned, or starts getting the rest of its own tab back | Yes |
 
 There is no tool to raise a limit, approve a request or withdraw, because the agent's key can't.
 
@@ -362,7 +399,8 @@ The product's promises, each enforced on chain:
 | **A stolen agent key can't park cash in a frozen venue** | The pool itself reads the venue's status before every deposit |
 | **Late savers can't skim** | Held cheques are valued by straight-line accrual, not at cost |
 | **A team payment can't half happen, or run away** | One call writes at most 20 cheques, 10,000 USDC each and 50,000 in all, and the total must match what the payer signed. One refusal undoes them all. The limits are compiled in and the contract has no admin |
-| **An AI agent can't outspend its owner** | The allowance contract holds the limits, and its key can only write cheques and ask. Past one cheque an hour, nothing is written without the owner's signature |
+| **An AI agent can't outspend its owner** | The allowance contract holds the limits, and its key can only write cheques, open tabs and ask. Past one an hour, nothing is written without the owner's signature |
+| **A service can't take more than it earned** | The tab contract pays only a total the agent signed, for that one tab. What the service already collected is never paid twice |
 | **An approval can't be swapped** | The owner signs for one request and its total, and every limit is checked again on the yes |
 | **The pool can't grow too big to use** | Settling is capped per call and valuation uses running sums, so there are no unbounded loops |
 
@@ -378,7 +416,7 @@ The product's promises, each enforced on chain:
 | [`/pool`](https://postdated-cyan.vercel.app/pool) | The pool's cash, its cheques by due date, where spare cash sits, and a saver's deposit and withdraw |
 | [`/write`](https://postdated-cyan.vercel.app/write) | Write a cheque to Ada, or to any Stellar account that can hold USDC. Pick [Several people](https://postdated-cyan.vercel.app/write?pay=many) to pay up to 20 with one signature |
 | [`/request`](https://postdated-cyan.vercel.app/request) | Ask to be paid: make a link that opens a filled-in cheque for your client to sign, then watch it arrive |
-| [`/agent`](https://postdated-cyan.vercel.app/agent) | Let an AI agent pay for you: its limits, what it asks you to approve, and everything it did. Each agent, past ones too, has its own page |
+| [`/agent`](https://postdated-cyan.vercel.app/agent) | Let an AI agent pay for you: its limits, its open tabs, what it asks you to approve, and everything it did. Each agent, past ones too, has its own page |
 | [`/proofs`](https://postdated-cyan.vercel.app/proofs) | Every claim below, with its command and evidence |
 
 **Ask to be paid.** Ada makes a link, her client opens a cheque already filled in, and it appears on her page once it's written:
@@ -442,6 +480,20 @@ const request = (await pd.lastRequests([id])).get(id)!;
 await pd.approveRequest(owner, id, request);
 ```
 
+To sell something for a cent a request, take payments from a tab. This is the whole check in a web service, where `service` is its signer:
+
+```ts
+let earned = 0n;
+const pay = readTabPayment(request.headers["x-tab-payment"])!;
+const tab = await pd.getTab(pay.tab); // who it pays, how much it holds, and whether it's closing
+earned += checkTabPayment(pd.net, tab, pay, { me: service.publicKey(), had: earned, price: usdc("0.01") }); // throws if it isn't paid
+
+// Later, one transaction for all of it. The rest goes back.
+await pd.endTab(service, pay.tab, pay);
+```
+
+The buyer's side is `tabPaymentText(signTab(pd.net, agent, tab, total))`, where `total` is everything it has paid so far. Both sides run in [test:tab](tests/e2e/src/tab.ts).
+
 The [whole example](tests/e2e/src/pay-by-cheque.ts) runs on testnet with fresh accounts: `pnpm --filter @postdated/e2e example`. The allowance calls are used the same way in [test:allowance](tests/e2e/src/allowance.ts). The SDK isn't on npm yet, so use it from this repo.
 
 ## Proofs
@@ -464,7 +516,8 @@ Every public claim, the command that checks it and the evidence. Generated from 
 | One signature pays a team: 20 cheques in one transaction, and the contract refuses a 21st | `pnpm --filter @postdated/e2e test:team` | [tx 843a290c…](https://stellar.expert/explorer/testnet/tx/843a290c24e79b37596711d605e2e168a871a63392c8b9d8c1b2225259864fdc) |
 | An AI agent writes one cheque an hour within its owner's limits. Past that, nothing is written until the owner signs, and then the whole list is | `pnpm --filter @postdated/e2e test:allowance` | [tx 4159d128…](https://stellar.expert/explorer/testnet/tx/4159d128dccc20388ba9d4b4b9b53b2af826c54d64821435b8d7b66748c509c0) |
 | Two agents, played by a script, did a whole deal with only the tools we give an AI assistant: ask, pay, check the money is locked, cash early | `pnpm --filter @postdated/e2e test:mcp` | [tx 83e75802…](https://stellar.expert/explorer/testnet/tx/83e75802b6704512efeb118a7c37abeebbc839e9f8575480828ad9e4dde1abac) |
-| 270 contract tests: what must work, and what must be refused | `cargo test --workspace -- --list \| grep -c ': test'` | [contracts](contracts) |
+| An agent paid a web service 200 times, 0.01 USDC each, from one tab. The payments took no transaction, and the service collected them all in one | `pnpm --filter @postdated/e2e test:tab` | [tx 40dddf3a…](https://stellar.expert/explorer/testnet/tx/40dddf3a88d2be69b6d3cc1ab125e5ddbd5c1e5b2a21ef8e812ec27608e8096d) |
+| 292 contract tests: what must work, and what must be refused | `cargo test --workspace -- --list \| grep -c ': test'` | [contracts](contracts) |
 | On 20 Dec 2026, one account owed 95% of all Blend debt ($11.77M of $12.34M) | `Method and figures in docs/research/blend-2026-12-20.md` | [docs/research/blend-2026-12-20.md](docs/research/blend-2026-12-20.md) |
 <!-- proofs:end -->
 
@@ -503,6 +556,8 @@ flowchart LR
         Batch -->|writes| Cheque
         Allowance["Allowance<br/>an agent's limits"]
         Allowance -->|writes| Cheque
+        Tab["Tab<br/>many tiny payments"]
+        Allowance -->|opens| Tab
         Blend["Blend v2 pool"]
         Pool -->|buys and settles| Cheque
         Pool <-->|spare cash| Blend
@@ -517,6 +572,7 @@ flowchart LR
     SDK -->|owner signs| Allowance
     MCP -->|agent signs| Allowance
     MCP -->|cash a cheque| Pool
+    MCP -->|collect| Tab
     SDK --> Anchor
     App -.->|put on ice| Admin
     Admin --> Blend
@@ -531,11 +587,12 @@ The services are optional. If they are down, cheques still settle, because anyon
 | Cheque contract | [contracts/cheque](contracts/cheque) | Holds every open cheque's USDC. `write`, `transfer`, `settle`, `release` |
 | Pool contract | [contracts/pool](contracts/pool) | Savers' shares, Cash now pricing, held cheques, parking spare cash |
 | Batch contract | [contracts/batch](contracts/batch) | Writes a list of cheques in one call, within fixed limits. Holds no money, has no admin |
-| Allowance contract | [contracts/allowance](contracts/allowance) | An agent's budget and limits, its requests and the owner's answers. Writes cheques, has no admin |
+| Allowance contract | [contracts/allowance](contracts/allowance) | An agent's budget and limits, its requests and the owner's answers. Writes cheques and opens tabs, has no admin |
+| Tab contract | [contracts/tab](contracts/tab) | Holds what an agent set aside for one service, pays it the last total the agent signed and returns the rest. Has no admin |
 | Tap contract | [contracts/tap](contracts/tap) | Test USDC for each new try-page account, once per address, with a daily cap |
 | Mock venue | [contracts/mock-venue](contracts/mock-venue) | A stand-in for Blend with a status tests can set. On testnet the pool uses a real Blend v2 pool |
 | Acceptance tests | [tests/acceptance](tests/acceptance) | The spec's rules as tests, written before the contracts |
-| SDK | [packages/sdk](packages/sdk) | Typed errors, pricing, quotes, cheques, team payments, allowances and their history from events, the demo accounts |
+| SDK | [packages/sdk](packages/sdk) | Typed errors, pricing, quotes, cheques, team payments, tabs, allowances and their history from events, the demo accounts |
 | Bindings | [packages/bindings](packages/bindings) | Generated from the contracts' wasm; a check fails if they drift |
 | Agent tools | [packages/mcp](packages/mcp) | The MCP server an AI assistant uses, and the `agent:` commands for its owner |
 | Services | [packages/services](packages/services) | The Guardian agent, the keeper that settles due cheques, the house bot and the demo admin |
@@ -575,6 +632,9 @@ Copy `.env.example` to `.env`, fill in the keys, and run `just services`.
 - **The bank is a test bank.** The last step runs a real SEP-24 withdrawal against SDF's test anchor, which takes at most 10 USDC at a time and pays no real bank. A live product would need an agreement with a licensed anchor.
 - **The keeper is a convenience.** It settles every cheque about a minute after its due date, so visitors still get to press **Settle cheque** themselves. It holds no special right: `settle` is open to anyone and always pays the holder.
 - **An allowance limits an agent; it doesn't make it wise.** A fooled agent can still write one cheque an hour to the wrong person, and a cheque can't be cancelled. Set limits you could lose. With `agent:connect` only the agent's key is on your computer; `agent:open` keeps the owner's there too, in a file an assistant might read, so keep that one to testnet.
+- **A service has to be there to collect.** If you end a tab first, the service has 120 seconds on testnet (we plan a day for mainnet) to send its last total. If it's away for all of it, it loses what it hadn't collected. Our agent tools collect by themselves, but only while they run.
+- **Opening a tab isn't free.** Each one we opened cost the agent 0.44 to 0.47 XLM in network fees, about 5 cents, mostly to keep its record on chain for months, and collecting about 0.001. So a tab pays off over many requests, not two.
+- **A tab is a known idea**, a one-way payment channel. What is ours is putting it inside an owner's limits and approvals.
 - **An agent's activity goes back 7 days**, because that is as long as testnet's public servers keep events. Its cheques stay on chain, each with its own page.
 - **The tap is restocked by hand.** New accounts get test USDC from our tap, which we refill from testnet liquidity.
 - **One borrower.** Blend's lending on Stellar today is concentrated: on 20 Dec 2026 one account owed 95% of all Blend debt ([our numbers](docs/research/blend-2026-12-20.md)). That is why the pool lends only spare cash, refuses loans that would pass half its value, and leaves as soon as a venue stops being active.

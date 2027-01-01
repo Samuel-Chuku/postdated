@@ -164,8 +164,20 @@
       ]
     },
     {
+      "id": "agent-tab",
+      "claim": "An agent paid a web service 200 times, 0.01 USDC each, from one tab. The payments took no transaction, and the service collected them all in one",
+      "command": "pnpm --filter @postdated/e2e test:tab",
+      "evidence": {
+        "tx": "40dddf3a88d2be69b6d3cc1ab125e5ddbd5c1e5b2a21ef8e812ec27608e8096d"
+      },
+      "surfaces": [
+        "readme",
+        "submission"
+      ]
+    },
+    {
       "id": "test-count",
-      "claim": "270 contract tests: what must work, and what must be refused",
+      "claim": "292 contract tests: what must work, and what must be refused",
       "command": "cargo test --workspace -- --list | grep -c ': test'",
       "evidence": {
         "file": "contracts"

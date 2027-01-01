@@ -20,6 +20,7 @@ cargo test -p postdated-acceptance        # the promises (Rust only)
 cargo test --workspace                    # every contract test
 pnpm --filter @postdated/e2e test:testnet # a cheque's whole life on testnet
 pnpm --filter @postdated/e2e test:mcp     # two agents pay each other with the tools
+pnpm --filter @postdated/e2e test:tab     # 200 tiny payments from one tab
 bash scripts/check.sh --fast              # what CI runs (also needs the Stellar CLI and wasm32v1-none)
 ```
 
