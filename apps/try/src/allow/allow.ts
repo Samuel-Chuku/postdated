@@ -1,5 +1,5 @@
 // The arithmetic and the link behind the agent page.
-import { isAccountId, type AllowanceEvent } from "@postdated/sdk";
+import { isAccountId, type AllowanceEvent, type AskedPayment } from "@postdated/sdk";
 
 /** Real seconds: an allowance guards a key, so it doesn't run on the demo clock. */
 export const DAY = 86_400;
@@ -24,11 +24,21 @@ export function leftToday(a: { per_day: bigint; recent: readonly { at: bigint; a
   return left > 0n ? left : 0n;
 }
 
-export type Told = AllowanceEvent & { changed?: boolean };
+/** Who gets more from one list than the owner allows in one cheque, and how much: a payment cut into pieces. */
+export function overOne(payments: readonly Pick<AskedPayment, "to" | "amount">[], perCheque: bigint): [string, bigint][] {
+  const sums = new Map<string, bigint>();
+  for (const p of payments) sums.set(p.to, (sums.get(p.to) ?? 0n) + BigInt(p.amount));
+  return [...sums].filter(([, sum]) => sum > perCheque);
+}
+
+export type Told = AllowanceEvent & { changed?: boolean; count?: number };
 /** A change of limits is a close and an open a moment later. */
 const CHANGE_S = 600;
 
-/** One agent's events as its owner knows them, newest first: a change of limits is one line, not a stop and a start. */
+/**
+ * One agent's events as its owner knows them, newest first. A change of limits is one line, not a stop and a start, and
+ * so are a request and its answer.
+ */
 export function tell(events: AllowanceEvent[]): Told[] {
   const out: Told[] = [];
   for (const e of [...events].sort((a, b) => a.at - b.at)) {
@@ -36,6 +46,11 @@ export function tell(events: AllowanceEvent[]): Told[] {
     if (e.kind === "opened" && before?.kind === "closed" && e.at - before.at <= CHANGE_S) {
       out.pop();
       out.push({ ...e, changed: true });
+    } else if (e.kind === "approved" || e.kind === "declined") {
+      const i = out.findIndex((x) => x.kind === "requested" && x.allowance === e.allowance && x.request === e.request);
+      const asked = i < 0 ? undefined : out.splice(i, 1)[0];
+      // A no doesn't say what it was for; the request before it does.
+      out.push(asked && e.kind === "declined" ? { ...e, count: asked.count, amount: asked.amount } : e);
     } else out.push(e);
   }
   return out.reverse();

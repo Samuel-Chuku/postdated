@@ -1,6 +1,6 @@
 import { Keypair, type AllowanceEvent } from "@postdated/sdk";
 import { expect, it } from "vitest";
-import { DAY, agentIn, least, leftToday, refundable, tell } from "./allow.ts";
+import { DAY, agentIn, least, leftToday, overOne, refundable, tell } from "./allow.ts";
 
 it("reads the agent from a link, and ignores anything that isn't an account", () => {
   const a = Keypair.random().publicKey();
@@ -37,4 +37,22 @@ it("tells a change of limits as one line, and a stop as a stop", () => {
     ["opened", 2n, true],
     ["opened", 1n, false],
   ]);
+});
+
+it("tells a request and its answer as one line", () => {
+  const base = { tx: "", allowance: 1n };
+  const asked = (request: bigint, at: number): AllowanceEvent => ({ ...base, at, kind: "requested", request, count: 2, amount: 30n });
+  const told = tell([asked(5n, 1), { ...base, at: 2, kind: "declined", request: 5n, amount: 0n }, asked(6n, 3), asked(7n, 4), { ...base, at: 5, kind: "wrote", cheque: 9n, to: "G", amount: 30n }, { ...base, at: 5, kind: "approved", request: 7n, count: 2, amount: 30n }]);
+  expect(told.map((e) => [e.kind, e.count, e.amount])).toEqual([
+    ["approved", 2, 30n],
+    ["wrote", undefined, 30n],
+    ["requested", 2, 30n],
+    ["declined", 2, 30n],
+  ]);
+});
+
+it("finds a payment cut into pieces, whoever else is on the list", () => {
+  const pay = (to: string, amount: bigint) => ({ to, amount });
+  expect(overOne([pay("A", 60n), pay("B", 100n), pay("A", 41n)], 100n)).toEqual([["A", 101n]]);
+  expect(overOne([pay("A", 60n), pay("A", 40n)], 100n)).toEqual([]);
 });

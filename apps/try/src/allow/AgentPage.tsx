@@ -1,7 +1,8 @@
 // /agent (S1): the visitor's wallet lets an AI agent write cheques within limits. The agent's key is made on its owner's
 // computer, which prints a link here with the agent's account in it. Only that public account ever reaches this page.
 import { useCallback, useEffect, useState } from "react";
-import { ALLOWANCE_LIMITS, PostdatedError, isAccountId } from "@postdated/sdk";
+import { ALLOWANCE_LIMITS, PostdatedError, isAccountId, isWaiting, type ApprovalRequest } from "@postdated/sdk";
+import { Hand } from "lucide-react";
 import { AppFrame } from "../app/AppFrame.tsx";
 import { walletError } from "../app/WalletStrip.tsx";
 import { Button } from "../ui/Button.tsx";
@@ -13,6 +14,7 @@ import { pd } from "../lib/net.ts";
 import { useWallet, walletMoved } from "../lib/wallet.ts";
 import { ConnectButton } from "../write/payer.tsx";
 import { AgentActivity, AgentCard, type Mine } from "./AgentView.tsx";
+import { RequestCard } from "./RequestCard.tsx";
 import { Setup } from "./Setup.tsx";
 import { DAY, STEPS, agentIn, least, refundable } from "./allow.ts";
 import "../write/write.css";
@@ -44,12 +46,13 @@ export function AgentPage() {
   const me = wallet?.address;
 
   // ---- what this wallet has already allowed --------------------------------------------------------
-  const [mine, setMine] = useState<{ owner: string; all: Mine[]; now: number } | undefined>();
+  const [mine, setMine] = useState<{ owner: string; all: Mine[]; now: number; asked: Map<bigint, ApprovalRequest> } | undefined>();
   const [unread, setUnread] = useState(false);
   const [balance, setBalance] = useState<bigint | undefined>();
   const read = useCallback(async (owner: string) => {
     const [all, now, b] = await Promise.all([pd.findAllowances({ owner }), pd.chainTime(), pd.usdcBalance(owner)]);
-    return { mine: { owner, all, now }, b };
+    const asked = await pd.lastRequests(all.filter((a) => !a.closed).map((a) => a.id));
+    return { mine: { owner, all, now, asked }, b };
   }, []);
   useEffect(() => {
     if (!me) return;
@@ -166,6 +169,8 @@ export function AgentPage() {
   // Opened from its link, or with Manage agent: this agent's own page, once it has an allowance.
   const own = linked ? open?.find((a) => a.agent === agentIn(location.hash)) : undefined;
   const history = linked ? all?.filter((a) => a.agent === agentIn(location.hash)) : undefined;
+  const request = own && mine!.asked.get(own.id);
+  const answers = request ? `${request.id}:${request.answer}` : "";
   const sending = phase.at === "closing" || phase.at === "opening";
   // The form: for a first agent, for one more when asked for, and for new limits.
   const form = !!open && phase.at !== "done" && (own ? editing || sending || phase.at === "failed" : linked || !open.length || adding || sending || phase.at === "failed");
@@ -214,6 +219,7 @@ export function AgentPage() {
         <>
           {!open && <Notice kind="pending">{t(unread ? "allow.unread" : "strip.reading")}</Notice>}
 
+          {own && <RequestCard key={String(own.id)} a={own} latest={mine!.asked.get(own.id)} now={mine!.now} signer={wallet.signer} />}
           {own ? (
             <AgentCard a={own} now={mine!.now}>
               {s?.at === "ask" ? (
@@ -253,9 +259,15 @@ export function AgentPage() {
                   {open.map((a) => (
                     <li key={String(a.id)}>
                       <AgentCard a={a} now={mine!.now}>
+                        {isWaiting(mine!.asked.get(a.id), mine!.now) && (
+                          <p className="pd-allow__flag">
+                            <Hand size={18} strokeWidth={1.75} aria-hidden="true" />
+                            {t("allow.request.flag", { amount: money(BigInt(mine!.asked.get(a.id)!.total)) })}
+                          </p>
+                        )}
                         <div className="pd-write__actions">
                           <Button size="md" href={`/agent#agent=${a.agent}`} arrow>
-                            {t("allow.manage")}
+                            {t(isWaiting(mine!.asked.get(a.id), mine!.now) ? "allow.request.review" : "allow.manage")}
                           </Button>
                         </div>
                       </AgentCard>
@@ -317,7 +329,7 @@ export function AgentPage() {
             </form>
           ) : null}
 
-          {!!history?.length && !(own && form) && <AgentActivity all={history} />}
+          {!!history?.length && !(own && form) && <AgentActivity all={history} asked={answers} />}
         </>
       )}
     </AppFrame>

@@ -1,6 +1,6 @@
 // One agent, for the wallet that owns its allowance: what it may still do, and everything it did, read from the chain.
 import { useEffect, useState, type ReactNode } from "react";
-import { FileSignature, OctagonPause, Plus, SlidersHorizontal } from "lucide-react";
+import { CircleCheck, CircleSlash, FileSignature, Hand, OctagonPause, Plus, SlidersHorizontal } from "lucide-react";
 import { Status, type Allowance, type Cheque } from "@postdated/sdk";
 import { cleanMemo } from "@postdated/sdk/request";
 import { Figure } from "../ui/Figure.tsx";
@@ -43,10 +43,10 @@ export function AgentCard({ a, now, children }: { a: Mine; now: number; children
 }
 
 const ICON = { size: 18, strokeWidth: 1.75, "aria-hidden": true } as const;
-const MARK = { wrote: <FileSignature {...ICON} />, opened: <SlidersHorizontal {...ICON} />, toppedUp: <Plus {...ICON} />, closed: <OctagonPause {...ICON} /> };
+const MARK = { wrote: <FileSignature {...ICON} />, opened: <SlidersHorizontal {...ICON} />, toppedUp: <Plus {...ICON} />, closed: <OctagonPause {...ICON} />, requested: <Hand {...ICON} />, approved: <CircleCheck {...ICON} />, declined: <CircleSlash {...ICON} /> };
 
-/** `all` is every allowance this owner gave this agent, closed ones too. It is read again whenever one of them changes. */
-export function AgentActivity({ all }: { all: Mine[] }) {
+/** `all` is every allowance this owner gave this agent, closed ones too. It is read again whenever one of them or `asked` changes. */
+export function AgentActivity({ all, asked = "" }: { all: Mine[]; asked?: string }) {
   const { t, money, locale } = useI18n();
   const [got, setGot] = useState<{ events: Told[]; cheques: Map<bigint, Cheque> } | undefined>();
   const [failed, setFailed] = useState(false);
@@ -72,7 +72,7 @@ export function AgentActivity({ all }: { all: Mine[] }) {
       live = false;
       clearTimeout(again);
     };
-  }, [state]);
+  }, [state, asked]);
 
   const chip = (c?: Cheque) => {
     if (!c) return null;
@@ -97,20 +97,22 @@ export function AgentActivity({ all }: { all: Mine[] }) {
               const c = e.kind === "wrote" ? got.cheques.get(e.cheque) : undefined;
               const memo = c ? cleanMemo(c.memo).trim() : "";
               return (
-                <li key={`${e.tx}-${e.kind}`} className="pd-allow__event">
+                <li key={`${e.tx}-${e.kind}-${e.kind === "wrote" ? e.cheque : ""}`} className="pd-allow__event">
                   <span className="pd-allow__mark">{MARK[e.kind]}</span>
                   <span className="pd-allow__what">
                     <span className="pd-allow__name">
                       {e.kind === "wrote" ? <a href={`/cheques/${e.cheque}`}>{t("allow.activity.wrote", { id: String(e.cheque), name: shortId(e.to) })}</a> : t(e.kind === "opened" && e.changed ? "allow.activity.changed" : `allow.activity.${e.kind}`)}
                     </span>
                     {e.kind === "opened" && <span className="pd-allow__sub">{t("allow.limits", { each: money(e.perCheque), daily: money(e.perDay) })}</span>}
+                    {(e.kind === "requested" || e.kind === "approved" || e.kind === "declined") && e.count !== undefined && <span className="pd-allow__sub">{t("allow.activity.count", { n: e.count })}</span>}
                     {memo && <span className="pd-allow__sub">{memo}</span>}
                     <span className="pd-allow__sub">
                       {when(e.at)} <Id value={e.tx} kind="tx" copy={false} />
                     </span>
                   </span>
                   <span className="pd-allow__sum">
-                    <Figure units={e.amount} size="body" tab unit={false} />
+                    {/* An approved list's cheques are the lines below it, each with its own amount. */}
+                    {e.kind !== "approved" && e.amount > 0n && <Figure units={e.amount} size="body" tab unit={false} />}
                     {chip(c)}
                   </span>
                 </li>
