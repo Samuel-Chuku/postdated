@@ -20,7 +20,7 @@ import {
 import { Client as ChequeClient, Status, type Cheque } from "../../bindings/cheque/src/index.ts";
 import { Client as PoolClient, type PoolState } from "../../bindings/pool/src/index.ts";
 import { Client as BatchClient } from "../../bindings/batch/src/index.ts";
-import { Client as AllowanceClient, type Allowance, type Limits as AllowanceLimits } from "../../bindings/allowance/src/index.ts";
+import { Client as AllowanceClient, Answer, type Allowance, type Limits as AllowanceLimits, type Payment as AskedPayment, type Request as ApprovalRequest } from "../../bindings/allowance/src/index.ts";
 import { Client as TapClient } from "../../bindings/tap/src/index.ts";
 import { Client as VenueClient } from "../../bindings/venue/src/index.ts";
 import { POOL_EVENTS, poolActivity, type PoolActivity } from "./activity.ts";
@@ -29,7 +29,7 @@ import { PostdatedError, errorFromName, toPostdatedError, type ContractName } fr
 import type { Network } from "./network.ts";
 import type { Signer } from "./signer.ts";
 
-export { Status, type Allowance, type Cheque, type PoolState };
+export { Answer, Status, type Allowance, type ApprovalRequest, type AskedPayment, type Cheque, type PoolState };
 
 /** Timeouts from the spec: RPC 10 s; a transaction is watched for up to 30 s. */
 export const RPC_TIMEOUT_MS = 10_000;
@@ -37,7 +37,9 @@ export const TX_TIMEOUT_S = 30;
 /** The batch contract's limits, compiled into it. */
 export const BATCH_LIMITS = { payments: 20, payment: 100_000_000_000n, total: 500_000_000_000n, memoBytes: 256 } as const;
 /** The allowance contract's limits, compiled into it. */
-export const ALLOWANCE_LIMITS = { perCheque: 100_000_000_000n, perDay: 500_000_000_000n, balance: 500_000_000_000n, days: 90 } as const;
+export const ALLOWANCE_LIMITS = { perCheque: 100_000_000_000n, perDay: 500_000_000_000n, balance: 500_000_000_000n, days: 90, aloneS: 3_600, requestLifeS: 7 * 86_400 } as const;
+/** Whether the owner can still answer this request. `now` is the chain's time. */
+export const isWaiting = (r: ApprovalRequest | undefined, now: number): r is ApprovalRequest & { answer: Answer.Waiting } => r?.answer === Answer.Waiting && Number(r.at) + ALLOWANCE_LIMITS.requestLifeS > now;
 const NULL_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 /** One ledger of slack, so "due in N days" counts from when the cheque lands. */
 const LEDGER_SLACK_S = 5;
@@ -47,11 +49,13 @@ export interface Sent<T> {
   hash: string;
 }
 
-/** One thing that happened to an allowance, in its own transaction. `at` is in Unix seconds. */
+/** One thing that happened to an allowance. `at` is in Unix seconds. An approved list's cheques share its transaction. */
 export type AllowanceEvent = { allowance: bigint; tx: string; at: number; amount: bigint } & (
   | { kind: "opened"; perCheque: bigint; perDay: bigint }
   | { kind: "toppedUp" }
   | { kind: "wrote"; cheque: bigint; to: string }
+  | { kind: "requested" | "approved"; request: bigint; count: number }
+  | { kind: "declined"; request: bigint }
   | { kind: "closed" }
 );
 
@@ -77,7 +81,7 @@ class FailedOnChain extends PostdatedError {}
 /** Cheques other people may write while a payer reads and approves theirs. */
 const SPARE_NUMBERS = 12;
 /** Well under what the network allows one transaction to write. */
-const MAX_WRITE_KEYS = 60;
+const MAX_WRITE_KEYS = 90;
 /** What one more key costs at most, in stroops. The network gives back what isn't used of the refundable part. */
 const KEY_FEE = 25_000n;
 
@@ -587,10 +591,62 @@ export class Postdated {
     return this.invoke("allowance", owner, () => this.allowance(owner).top_up({ id, amount }));
   }
 
-  /** The agent writes a cheque from its allowance. Going past a limit throws and moves nothing. Returns the cheque id. */
+  /**
+   * The agent writes a cheque from its allowance, without its owner: one an hour. Going past a limit throws and moves
+   * nothing; NeedsApproval means requestAsAgent is the way. Returns the cheque id.
+   */
   async writeAsAgent(agent: Signer, allowance: bigint, p: { to: string; amount: bigint; due: bigint; memo: string }): Promise<Sent<bigint>> {
     const r = await this.invoke("allowance", agent, () => this.allowance(agent).write({ id: allowance, ...p }), (id) => [BigInt(id)]);
     return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /**
+   * The agent asks its owner to approve 1 to 20 cheques. Moves no money. Each is due `term` seconds after the yes.
+   * Replaces a request still waiting. Returns the request's number.
+   */
+  async requestAsAgent(agent: Signer, allowance: bigint, payments: { to: string; amount: bigint; term: bigint; memo: string }[]): Promise<Sent<bigint>> {
+    const r = await this.invoke("allowance", agent, () => this.allowance(agent).request({ id: allowance, payments }));
+    return { hash: r.hash, value: BigInt(r.value) };
+  }
+
+  /** The owner says yes to exactly this request: every cheque in it is written, or none. Returns their ids in its order. */
+  async approveRequest(owner: Signer, allowance: bigint, request: Pick<ApprovalRequest, "id" | "total">): Promise<Sent<bigint[]>> {
+    const r = await this.invoke(
+      "allowance",
+      owner,
+      () => this.allowance(owner).approve({ id: allowance, request: request.id, total: request.total }),
+      (ids) => ids.map(BigInt),
+    );
+    return { hash: r.hash, value: r.value.map(BigInt) };
+  }
+
+  /** The owner says no. */
+  async declineRequest(owner: Signer, allowance: bigint, request: bigint): Promise<Sent<void>> {
+    return this.invoke("allowance", owner, () => this.allowance(owner).decline({ id: allowance, request }));
+  }
+
+  /** The last request made on each of these allowances, answered or not. */
+  async lastRequests(allowances: bigint[]): Promise<Map<bigint, ApprovalRequest>> {
+    if (!allowances.length) return new Map();
+    try {
+      const pages = await Promise.all(this.allowanceKeys("Request", allowances));
+      return new Map(pages.flat().map(({ id, value }) => [id, value as ApprovalRequest]));
+    } catch (e) {
+      throw toPostdatedError("allowance", e);
+    }
+  }
+
+  /** What the allowance contract stores under [name, id], read straight from the ledger. One promise a page. */
+  private allowanceKeys(name: string, ids: bigint[]): Promise<{ id: bigint; value: unknown }[]>[] {
+    const contract = new Address(this.net.contracts.allowance).toScAddress();
+    const durability = xdr.ContractDataDurability.persistent();
+    const key = (id: bigint) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key: xdr.ScVal.scvVec([nativeToScVal(name, { type: "symbol" }), nativeToScVal(id, { type: "u64" })]), durability }));
+    const parts: bigint[][] = [];
+    for (let i = 0; i < ids.length; i += MAX_LEDGER_KEYS) parts.push(ids.slice(i, i + MAX_LEDGER_KEYS));
+    return parts.map(async (p) => {
+      const r = await withTimeout(this.server.getLedgerEntries(...p.map(key)), RPC_TIMEOUT_MS, "allowances read");
+      return r.entries.map((e) => ({ id: BigInt((scValToNative(e.val.contractData().key()) as [string, bigint])[1]), value: scValToNative(e.val.contractData().val()) as unknown }));
+    });
   }
 
   /** The owner stops the agent for good and gets back what is left. Returns that amount. */
@@ -613,20 +669,17 @@ export class Postdated {
   async findAllowances(who: { owner?: string; agent?: string }): Promise<(Allowance & { id: bigint })[]> {
     const contract = new Address(this.net.contracts.allowance).toScAddress();
     const durability = xdr.ContractDataDurability.persistent();
-    const read = (keys: xdr.LedgerKey[]) => withTimeout(this.server.getLedgerEntries(...keys), RPC_TIMEOUT_MS, "allowances read");
     try {
-      const self = await read([xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key: xdr.ScVal.scvLedgerKeyContractInstance(), durability }))]);
+      const instance = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key: xdr.ScVal.scvLedgerKeyContractInstance(), durability }));
+      const self = await withTimeout(this.server.getLedgerEntries(instance), RPC_TIMEOUT_MS, "allowances read");
       const stored = self.entries[0]?.val.contractData().val().instance().storage() ?? [];
       const next = stored.find((e) => String(scValToNative(e.key())) === "NextId");
       if (!next) throw new Error("the allowance contract has no next number");
       const last = Number(scValToNative(next.val())) - 1;
       const ids = Array.from({ length: Math.min(last, MAX_ALLOWANCES) }, (_, i) => BigInt(last - i));
-      const parts: bigint[][] = [];
-      for (let i = 0; i < ids.length; i += MAX_LEDGER_KEYS) parts.push(ids.slice(i, i + MAX_LEDGER_KEYS));
-      const key = (id: bigint) => xdr.ScVal.scvVec([nativeToScVal("Allowance", { type: "symbol" }), nativeToScVal(id, { type: "u64" })]);
-      const pages = await Promise.all(parts.map((p) => read(p.map((id) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key: key(id), durability }))))));
+      const pages = await Promise.all(this.allowanceKeys("Allowance", ids));
       return pages
-        .flatMap((p) => p.entries.map((e) => ({ id: BigInt((scValToNative(e.val.contractData().key()) as [string, bigint])[1]), ...(scValToNative(e.val.contractData().val()) as Allowance) })))
+        .flatMap((p) => p.map((e) => ({ id: e.id, ...(e.value as Allowance) })))
         .filter((a) => (who.owner === undefined || a.owner === who.owner) && (who.agent === undefined || a.agent === who.agent))
         .sort((a, b) => (a.id > b.id ? -1 : 1));
     } catch (e) {
@@ -637,8 +690,9 @@ export class Postdated {
   /** What happened to these allowances in the week testnet remembers, oldest first. Takes some seconds. */
   async allowanceEvents(ids: bigint[]): Promise<AllowanceEvent[]> {
     try {
-      const topics = ["opened", "topped_up", "agent_wrote", "closed"].map((name) => [topic(name), "*"]);
-      const events = await this.weekOfEvents([{ type: "contract", contractIds: [this.net.contracts.allowance], topics }]);
+      // The RPC takes at most five topics a filter.
+      const topics = [["opened", "topped_up", "agent_wrote", "closed"], ["requested", "approved", "declined"]].map((names) => names.map((name) => [topic(name), "*"]));
+      const events = await this.weekOfEvents(topics.map((t) => ({ type: "contract" as const, contractIds: [this.net.contracts.allowance], topics: t })));
       return events.flatMap((e): AllowanceEvent[] => {
         const allowance = BigInt(scValToNative(e.topic[1]!) as bigint);
         if (!ids.includes(allowance)) return [];
@@ -651,6 +705,11 @@ export class Postdated {
             return [{ ...at, kind: "toppedUp", amount: BigInt(v.amount!) }];
           case "agent_wrote":
             return [{ ...at, kind: "wrote", amount: BigInt(v.amount!), cheque: BigInt(v.cheque!), to: String(v.to) }];
+          case "requested":
+          case "approved":
+            return [{ ...at, kind: String(scValToNative(e.topic[0]!)) as "requested" | "approved", amount: BigInt(v.total!), request: BigInt(v.request!), count: Number(v.count!) }];
+          case "declined":
+            return [{ ...at, kind: "declined", amount: 0n, request: BigInt(v.request!) }];
           default:
             return [{ ...at, kind: "closed", amount: BigInt(v.returned!) }];
         }
@@ -665,7 +724,7 @@ export class Postdated {
     return this.read("allowance", () => this.allowance().limits());
   }
 
-  /** The largest cheque the agent could write right now. */
+  /** The largest cheque the limits leave room for right now, alone or with the owner's yes. */
   async availableTo(id: bigint): Promise<bigint> {
     return BigInt(await this.read("allowance", () => this.allowance().available({ id })));
   }
