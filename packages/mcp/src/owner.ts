@@ -3,6 +3,7 @@
 // Or with an owner key kept on this computer:
 //   pnpm --filter @postdated/mcp agent:open    [--deposit 1000] [--per-cheque 100] [--per-day 250] [--days 30]
 //   pnpm --filter @postdated/mcp agent:limits  the same options: only what you name changes
+//   pnpm --filter @postdated/mcp agent:requests  shows the cheques the agent asked for, and approves or declines them
 //   pnpm --filter @postdated/mcp agent:close
 // With no options, open and limits ask. open makes a key for the owner and one for the agent, funds the owner with
 // test USDC, and opens the allowance. An allowance's limits are fixed on chain, so limits closes it and opens another.
@@ -10,7 +11,8 @@
 import { basename } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { Keypair, PostdatedError, formatUsdc, setUpWallet, txUrl, usdc } from "@postdated/sdk";
+import { Keypair, PostdatedError, formatUsdc, isWaiting, setUpWallet, txUrl, usdc } from "@postdated/sdk";
+import { cleanMemo } from "@postdated/sdk/request";
 import { AGENT_ENV, OWNER_ENV, SERVER, SITE, agentEnv, client, readEnv, writeEnv } from "./config.ts";
 import { DAY, askLimits, describe, fromOptions, load, same, save, type Limits, type Most, type Options } from "./limits.ts";
 
@@ -90,6 +92,7 @@ Allowance ${r.value} is open: ${describe(limits, now)}.
 ${add()}
 
 Change the limits any time with: ${RUN} agent:limits
+Answer what it asks for with:    ${RUN} agent:requests
 
 The keys are in packages/mcp/agent.env and packages/mcp/owner.env, which git ignores. An assistant that can read
 your files can read both, so this layout is for testnet.`);
@@ -157,8 +160,8 @@ async function closed(owner: Keypair, id: string) {
   try {
     return await pd.closeAllowance(owner, BigInt(id));
   } catch (e) {
-    // A close that landed but wasn't confirmed in time.
-    if (e instanceof PostdatedError && e.errorName === "Closed") return undefined;
+    // A close that landed but wasn't confirmed in time, or an allowance from an older contract.
+    if (e instanceof PostdatedError && (e.errorName === "Closed" || e.errorName === "NotFound")) return undefined;
     throw e;
   }
 }
@@ -218,6 +221,31 @@ The 24-hour count starts again. Cheques already written stay written.
 Restart your assistant's session so its tools use the new allowance.`);
 }
 
+/** The page does this for a wallet. Here the owner's key is on this computer, so the owner answers in the terminal. */
+async function requests() {
+  const known = readEnv(AGENT_ENV);
+  if (known.POSTDATED_OWNER) return console.log(`Your wallet answers this agent's requests. Open: ${pageFor(Keypair.fromSecret(known.POSTDATED_AGENT_SECRET!))}`);
+  const { POSTDATED_ALLOWANCE_ID: id } = known;
+  const secret = readEnv(OWNER_ENV).POSTDATED_OWNER_SECRET;
+  if (!id || !secret) return console.log("There's no open allowance here.");
+  const owner = Keypair.fromSecret(secret);
+  const [r, now] = await Promise.all([pd.lastRequests([BigInt(id)]).then((all) => all.get(BigInt(id))), pd.chainTime()]);
+  if (!isWaiting(r, now)) return console.log("Nothing is waiting for your approval.");
+  console.log(`Your agent wants to write ${r.payments.length === 1 ? "1 cheque" : `${r.payments.length} cheques`}, ${formatUsdc(BigInt(r.total))} USDC in all:`);
+  for (const [i, p] of r.payments.entries()) console.log(`  ${i + 1}. ${formatUsdc(BigInt(p.amount))} USDC to ${p.to}, due in ${Math.round(Number(p.term) / pd.net.daySeconds)} days${p.memo ? `, memo "${cleanMemo(p.memo)}"` : ""}`);
+  if (!canAsk()) throw new Error("run this in a terminal to answer");
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = (await rl.question("Cheques can't be cancelled once written. Approve all of them? Type yes or no: ")).trim().toLowerCase();
+  rl.close();
+  if (answer === "yes") {
+    const done = await pd.approveRequest(owner, BigInt(id), r);
+    console.log(`Approved. Written: cheque ${done.value.join(", ")}. ${txUrl(pd.net, done.hash)}`);
+  } else if (answer === "no") {
+    await pd.declineRequest(owner, BigInt(id), r.id);
+    console.log("Declined. Nothing was written.");
+  } else console.log("Nothing was changed. It is still waiting.");
+}
+
 async function close() {
   const known = readEnv(AGENT_ENV);
   if (known.POSTDATED_OWNER) return console.log(byWallet(known));
@@ -235,8 +263,9 @@ try {
   if (command === "connect") await connect(args);
   else if (command === "open") await open(args);
   else if (command === "limits") await limits(args);
+  else if (command === "requests") await requests();
   else if (command === "close") await close();
-  else throw new Error("say connect, open, limits or close");
+  else throw new Error("say connect, open, limits, requests or close");
 } catch (e) {
   console.error(e instanceof Error ? e.message.split("\n")[0] : "failed");
   process.exit(1);

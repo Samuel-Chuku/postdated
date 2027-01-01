@@ -10,6 +10,7 @@
     "agent:connect": "pnpm -s build && node --no-deprecation dist/owner.mjs connect",
     "agent:open": "pnpm -s build && node --no-deprecation dist/owner.mjs open",
     "agent:limits": "pnpm -s build && node --no-deprecation dist/owner.mjs limits",
+    "agent:requests": "pnpm -s build && node --no-deprecation dist/owner.mjs requests",
     "agent:close": "pnpm -s build && node --no-deprecation dist/owner.mjs close",
     "test": "tsc --noEmit && vitest run",
     "typecheck": "tsc --noEmit"

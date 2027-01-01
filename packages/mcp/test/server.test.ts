@@ -1,7 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { Keypair, PostdatedError, Status, networkFrom, usdc, type Postdated } from "@postdated/sdk";
+import { Answer, Keypair, PostdatedError, Status, networkFrom, usdc, type Postdated } from "@postdated/sdk";
 import { readRequest } from "@postdated/sdk/request";
 import { describe, expect, it, vi } from "vitest";
 import testnet from "../../../deployments/testnet.json" with { type: "json" };
@@ -29,7 +28,8 @@ function fake(over: Record<string, unknown> = {}) {
       { cheque: cheque(), payee: me },
       { cheque: cheque({ id: 8n, holder: other }), payee: other },
     ],
-    allowanceEvents: vi.fn(async (): Promise<object[]> => []),
+    lastRequests: vi.fn(async () => new Map<bigint, object>()),
+    requestAsAgent: vi.fn(async () => ({ value: 5n, hash: "12".repeat(32) })),
     writeAsAgent: vi.fn(async () => ({ value: 9n, hash: "ab".repeat(32) })),
     cashNow: vi.fn(async () => ({ value: usdc("98"), hash: "cd".repeat(32) })),
     settle: vi.fn(async () => ({ value: undefined, hash: "ef".repeat(32) })),
@@ -37,14 +37,8 @@ function fake(over: Record<string, unknown> = {}) {
   };
 }
 
-async function connect(pd: ReturnType<typeof fake>, o: { agent?: Keypair; allowance?: bigint } = { agent, allowance: 1n }, owner: "yes" | "no" | "closes it" | "can't be asked" = "yes") {
-  const client = new Client({ name: "test", version: "1" }, owner === "can't be asked" ? {} : { capabilities: { elicitation: { form: {} } } });
-  const asked: string[] = [];
-  if (owner !== "can't be asked")
-    client.setRequestHandler(ElicitRequestSchema, async (r) => {
-      asked.push(r.params.message);
-      return owner === "closes it" ? { action: "cancel" } : { action: "accept", content: { approve: owner === "yes" } };
-    });
+async function connect(pd: ReturnType<typeof fake>, o: { agent?: Keypair; allowance?: bigint | (() => Promise<bigint | undefined>) } = { agent, allowance: 1n }) {
+  const client = new Client({ name: "test", version: "1" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([createServer({ pd: pd as unknown as Postdated, site: "https://x.test", ...o }).connect(a), client.connect(b)]);
   const call = async (name: string, args: Record<string, unknown> = {}) => {
@@ -52,13 +46,13 @@ async function connect(pd: ReturnType<typeof fake>, o: { agent?: Keypair; allowa
     const text = (r.content as { text: string }[])[0]!.text;
     return { error: !!r.isError, text, data: r.isError ? undefined : JSON.parse(text) };
   };
-  return { client, call, asked };
+  return { client, call };
 }
 
 const pay = { to: other, amount: "12.50", due_in_days: 30, memo: "Translate" };
 
 describe("tools", () => {
-  it("offers seven, and marks the ones that move money", async () => {
+  it("offers eight, and marks the ones that move money", async () => {
     const { tools } = await (await connect(fake())).client.listTools();
     expect(tools.map((t) => [t.name, t.annotations?.readOnlyHint])).toEqual([
       ["my_account", true],
@@ -67,6 +61,7 @@ describe("tools", () => {
       ["request_payment", true],
       ["write_cheque", false],
       ["write_cheques", false],
+      ["check_request", true],
       ["cash_cheque", false],
     ]);
   });
@@ -184,75 +179,77 @@ describe("write_cheque", () => {
 });
 
 describe("the owner's approval", () => {
+  const refuse = (name: string, code: number, message = "no") => vi.fn(async () => Promise.reject(new PostdatedError(message, "contract", "allowance", code, name)));
   const lines = [pay, { ...pay, amount: "20", memo: "Design" }];
-  const limits = { balance: usdc("900"), per_cheque: usdc("100"), per_day: usdc("250"), expires: BigInt(NOW + 86_400), closed: false };
-  const hoursAgo = (h: number, amount: string) => ({ at: BigInt(NOW - h * 3_600), amount: usdc(amount) });
+  const asked = lines.map((l) => ({ to: other, amount: usdc(l.amount), term: 120n, memo: l.memo }));
+  const wallet = { agent, allowance: async () => 1n };
+  const request = (o: object = {}) => ({ id: 5n, at: BigInt(NOW - 60), payments: asked, total: usdc("32.50"), answer: Answer.Waiting, cheques: [], ...o });
+  const withRequest = (o: object = {}, over: object = {}) => fake({ lastRequests: vi.fn(async () => new Map([[1n, request(o)]])), ...over });
+  const link = `https://x.test/agent#agent=${me}`;
 
-  it("isn't needed for one cheque, and is for the next", async () => {
+  it("is asked for in their wallet when the contract won't take a cheque alone", async () => {
+    const pd = fake({ writeAsAgent: refuse("NeedsApproval", 19) });
+    const { data } = await (await connect(pd, wallet)).call("write_cheque", pay);
+    expect(data).toMatchObject({ written: false, request: "5", total_usdc: "12.50", approve_or_decline_at: link, payments: [{ to: other, amount_usdc: "12.50", due_in_days: 30, memo: "Translate" }] });
+    expect(pd.requestAsAgent).toHaveBeenCalledWith(agent, 1n, [asked[0]]);
+  });
+  it("covers a whole list, which is never written by the tool itself", async () => {
     const pd = fake();
-    const { call, asked } = await connect(pd);
-    await call("write_cheque", pay);
-    expect(asked).toEqual([]);
-    await call("write_cheque", { ...pay, memo: "More" });
-    expect(asked).toHaveLength(1);
-    expect(asked[0]).toContain(`12.50 USDC to ${other}`);
-    expect(asked[0]).toContain("already wrote a cheque in the last hour, 12.50 USDC");
-    expect(pd.writeAsAgent).toHaveBeenCalledTimes(2);
+    const { data } = await (await connect(pd, wallet)).call("write_cheques", { payments: lines });
+    expect(data).toMatchObject({ written: false, total_usdc: "32.50", approve_or_decline_at: link });
+    expect(pd.requestAsAgent).toHaveBeenCalledWith(agent, 1n, asked);
+    expect(pd.writeAsAgent).not.toHaveBeenCalled();
   });
-  it("is asked for even when the calls come at once, or the server was restarted", async () => {
-    const pd = fake();
-    const { call, asked } = await connect(pd);
-    await Promise.all([1, 2, 3].map((n) => call("write_cheque", { ...pay, amount: String(n) })));
-    expect(asked).toHaveLength(2);
-    const fresh = await connect(fake({ getAllowance: async () => ({ ...limits, recent: [hoursAgo(0.5, "5")] }) }));
-    await fresh.call("write_cheque", pay);
-    expect(fresh.asked).toHaveLength(1);
-  });
-  it("catches one payment split over the day", async () => {
-    const recent = [hoursAgo(5, "95")];
-    const to = (who: string) => fake({ getAllowance: async () => ({ ...limits, recent }), allowanceEvents: vi.fn(async () => [{ kind: "wrote", allowance: 1n, tx: "", at: NOW - 5 * 3_600, amount: usdc("95"), cheque: 3n, to: who }]) });
-    const split = await connect(to(other));
-    await split.call("write_cheque", pay);
-    expect(split.asked[0]).toContain("gets 107.50 USDC in 24 hours. Your limit for one cheque is 100.00");
-    const someoneElse = await connect(to(me));
-    await someoneElse.call("write_cheque", pay);
-    expect(someoneElse.asked).toEqual([]);
-  });
-  it("writes nothing without a yes", async () => {
-    for (const [owner, says] of [["no", /didn't approve/], ["closes it", /didn't approve/], ["can't be asked", /can't show them the question/]] as const) {
-      const pd = fake();
-      const { call } = await connect(pd, undefined, owner);
-      await call("write_cheque", pay);
-      expect((await call("write_cheque", { ...pay, memo: "More" })).text).toMatch(says);
-      expect((await call("write_cheques", { payments: lines })).text).toMatch(says);
-      expect(pd.writeAsAgent).toHaveBeenCalledTimes(1);
-    }
-  });
-  it("covers a whole list at once, and warns about a split", async () => {
-    const pd = fake();
-    const { call, asked } = await connect(pd);
-    const { data } = await call("write_cheques", { payments: [...lines, { ...pay, amount: "80", memo: "Rest" }] });
-    expect(data.written).toHaveLength(3);
-    expect(asked).toHaveLength(1);
-    expect(asked[0]).toContain("3 cheques, 112.50 USDC in all");
-    expect(asked[0]).toContain(`Careful: ${other} gets 112.50 USDC`);
+  it("names the command when the owner's key is on this computer", async () => {
+    const { data } = await (await connect(fake())).call("write_cheques", { payments: lines });
+    expect(data.your_owner_answers_with).toContain("agent:requests");
+    expect(data.approve_or_decline_at).toBeUndefined();
   });
   it("isn't asked for what the limits refuse anyway, and no way round is offered", async () => {
-    const pd = fake({ writeAsAgent: vi.fn(async () => Promise.reject(new PostdatedError("That's more than the owner allows for one cheque.", "contract", "allowance", 9, "OverChequeLimit"))) });
-    const { call, asked } = await connect(pd);
-    const one = await call("write_cheque", { ...pay, amount: "354" });
-    expect(one.text).toMatch(/more than the owner allows for one cheque.*Don't split it/);
-    for (const amounts of [["101", "5"], ["90", "90", "90"]]) expect((await call("write_cheques", { payments: amounts.map((amount) => ({ ...pay, amount })) })).text).toMatch(/owner allows.*Don't split it/);
-    expect(asked).toEqual([]);
-    expect(pd.writeAsAgent).toHaveBeenCalledTimes(1);
+    const pd = fake({ writeAsAgent: refuse("OverChequeLimit", 9, "Over."), requestAsAgent: refuse("OverDayLimit", 10, "Over.") });
+    const { call } = await connect(pd, wallet);
+    expect((await call("write_cheque", { ...pay, amount: "354" })).text).toMatch(/^Over\. Nothing was written\. Don't split it/);
+    expect(pd.requestAsAgent).not.toHaveBeenCalled();
+    expect((await call("write_cheques", { payments: lines })).text).toMatch(/^Over\. Nothing was written\. Don't split it/);
   });
-  it("says what was written when a list stops halfway", async () => {
-    const pd = fake();
-    pd.writeAsAgent.mockResolvedValueOnce({ value: 9n, hash: "ab".repeat(32) }).mockRejectedValueOnce(new PostdatedError("not confirmed", "network"));
-    const { data } = await (await connect(pd)).call("write_cheques", { payments: [...lines, { ...pay, memo: "Third" }] });
-    expect([data.written.length, data.not_tried.length]).toEqual([1, 1]);
-    expect(data.problem).toMatch(/not confirmed.*my_account/);
-    expect(pd.writeAsAgent).toHaveBeenCalledTimes(2);
+  it("is asked once: the same list again gives the same request", async () => {
+    const pd = withRequest();
+    const { data } = await (await connect(pd, wallet)).call("write_cheques", { payments: lines });
+    expect(data).toMatchObject({ written: false, request: "5" });
+    expect(pd.requestAsAgent).not.toHaveBeenCalled();
+  });
+  it("isn't bypassed by writing a waiting cheque alone later", async () => {
+    const pd = withRequest({ payments: [asked[0]], total: usdc("12.50") });
+    expect((await (await connect(pd, wallet)).call("write_cheque", pay)).data).toMatchObject({ written: false, request: "5" });
+    expect(pd.writeAsAgent).not.toHaveBeenCalled();
+  });
+  it("keeps a waiting request unless told to replace it", async () => {
+    const pd = withRequest();
+    const { call } = await connect(pd, wallet);
+    const next = { payments: [pay, pay] };
+    expect((await call("write_cheques", next)).text).toMatch(/Request 5 is still waiting.*2 cheques, 32\.50 USDC/);
+    expect(pd.requestAsAgent).not.toHaveBeenCalled();
+    expect((await call("write_cheques", { ...next, replace_request: true })).data.written).toBe(false);
+    expect(pd.requestAsAgent).toHaveBeenCalledTimes(1);
+  });
+  it("is final: an approved list isn't paid twice, and a declined one isn't pressed", async () => {
+    for (const [o, says] of [[{ answer: Answer.Approved, cheques: [21n, 22n] }, /already approved.*21, 22/], [{ answer: Answer.Declined }, /declined exactly this/]] as const) {
+      const pd = withRequest(o);
+      const { call } = await connect(pd, wallet);
+      expect((await call("write_cheques", { payments: lines })).text).toMatch(says);
+      expect(pd.requestAsAgent).not.toHaveBeenCalled();
+      expect((await call("write_cheques", { payments: lines, repeat: true })).error).toBe(false);
+      expect((await call("write_cheques", { payments: [pay, pay] })).error).toBe(false);
+      expect(pd.requestAsAgent).toHaveBeenCalledTimes(2);
+    }
+  });
+  it("can be looked up", async () => {
+    const of = async (pd: ReturnType<typeof fake>) => (await (await connect(pd, wallet)).call("check_request")).data;
+    expect((await of(fake())).request).toMatch(/^none/);
+    expect(await of(withRequest())).toMatchObject({ written: false, request: "5", approve_or_decline_at: link });
+    expect(await of(withRequest({ answer: Answer.Approved, cheques: [21n, 22n] }))).toMatchObject({ answer: "approved", written: [{ cheque: "21", amount_usdc: "12.50" }, { cheque: "22", amount_usdc: "20.00" }] });
+    expect(await of(withRequest({ answer: Answer.Declined }))).toMatchObject({ answer: "declined", written: false });
+    expect((await of(withRequest({ at: BigInt(NOW - 7 * 86_400) }))).answer).toMatch(/none in 7 days/);
   });
 });
 
