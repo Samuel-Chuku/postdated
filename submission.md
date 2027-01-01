@@ -18,7 +18,7 @@ The habit is huge. 85% of freelancers are paid late at least some of the time ([
 
 | What | Where | Time |
 | --- | --- | --- |
-| Watch the film | [youtu.be/6beL3K7HDlw](https://youtu.be/6beL3K7HDlw) | 3 min |
+| Watch the film | [youtu.be/daCXVkVRImk](https://youtu.be/daCXVkVRImk) | 4 min |
 | Play all three sides of a cheque, no wallet | [postdated-cyan.vercel.app/try](https://postdated-cyan.vercel.app/try) | 5 min |
 | Follow the film's cheque, number 665: written, cashed early, paid | [written](https://stellar.expert/explorer/testnet/tx/8bbd268daf80401ca7d860798a9a6c4caea6d1b516cb2973e4ee708156309c26) · [cashed](https://stellar.expert/explorer/testnet/tx/2f7be0fcfc74ab556691116ee0c7f1c7d7e26483f3acdf8e4d470c6652404b98) · [paid](https://stellar.expert/explorer/testnet/tx/1d3c3eae980c1b73315599f5e6048f4a12b90aac0bedbab1cacac095c059d113) | 1 min |
 | Watch the Guardian agent bring savers' cash home in a drill | [the transaction](https://stellar.expert/explorer/testnet/tx/9d9890a45af984db4806547b11926831e301926d3d93478db228da037aff7948) | 1 min |
@@ -71,13 +71,17 @@ The Guardian agent checks Blend every few seconds and signs its own transactions
 
 ![The agent page: three cheques waiting for approval, then approved and written with one signature](docs/images/approval.jpg)
 
-Give Claude, or any assistant that speaks MCP, an allowance: USDC set aside in a contract, with your limits on it. It makes one payment an hour on its own. For a second one, or a list, it asks, and nothing is written until you sign in your own wallet. The limits are the contract's, so they hold even if the assistant is fooled or its key is copied, and you can stop it at any time and get the rest back. Set one up on the [agent page](https://postdated-cyan.vercel.app/agent).
+Give Claude, or any assistant that speaks MCP, an allowance: USDC set aside in a contract, with your limits on it. It makes one payment an hour on its own. For a second one, or a list, it asks, and nothing is written until you sign in your own wallet. The limits are the contract's, so they hold even if the assistant is fooled or its key is copied, and you can stop it at any time and get the rest back.
+
+**To connect yours:** press **Agent** on the [agent page](https://postdated-cyan.vercel.app/agent) and paste what it copies into your assistant. It makes its own key and sends you a link; you set the limits and approve in your wallet. Then just ask: "Write a cheque for 40 USDC to G…, due in 30 days", or "Open a tab of 5 USDC for G…".
 
 ### Tabs: payments of a cent
 
 ![Two screens of the agent page: a tab open for one service with 5 USDC set aside, then ended, with 4.50 USDC back](docs/images/tab.jpg)
 
 Agents buy small things: a price, a fact, a translation. A cheque for each would cost more in fees than it pays, so the agent opens a tab with that one service.
+
+![How a tab works. 1: your AI agent opens a tab through its allowance, and 5.00 USDC is set aside in the tab contract for one service. 2: with each request the agent signs the new total, 0.01, 0.02, 0.03 up to 2.00, with no transaction and no fee. 3: the service sends the last total and is paid 2.00 at once. 4: the other 3.00 comes back to the allowance.](docs/images/tabs.png)
 
 1. **Open.** It locks an amount once, say 5 USDC.
 2. **Use.** With each request it signs the new total: 0.01, 0.02, 0.03. No transaction and no fee.

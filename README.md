@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/money-test%20USDC%20only-F2A65A" alt="Test USDC only">
 </p>
 
-<h3 align="center"><a href="https://youtu.be/6beL3K7HDlw">Watch the 3-minute film</a> · <a href="https://postdated-cyan.vercel.app/try">Try it in your browser</a> · <a href="ROADMAP.md">Roadmap</a></h3>
+<h3 align="center"><a href="https://youtu.be/daCXVkVRImk">Watch the film</a> · <a href="https://postdated-cyan.vercel.app/try">Try it in your browser</a> · <a href="ROADMAP.md">Roadmap</a></h3>
 <p align="center">To try it you need no wallet and no sign-up. It takes about five minutes.</p>
 
 # Postdated
@@ -83,7 +83,7 @@ The page makes three throwaway testnet accounts in your tab (their keys never le
 
 No key and no clone: these only simulate a call, so nothing is signed or sent. You need the [Stellar CLI](https://developers.stellar.org/docs/tools/cli).
 
-**Read a cheque.** Number 665 is the one in [our film](https://youtu.be/6beL3K7HDlw). Its `status` is 1, which means paid:
+**Read a cheque.** Number 665 is the one in [our film](https://youtu.be/daCXVkVRImk). Its `status` is 1, which means paid:
 
 ```bash
 stellar contract invoke --network testnet --send=no \
@@ -334,6 +334,11 @@ Building your own agent in code? It can do the same with the SDK: [an allowance 
 ### Tabs, for payments too small for a cheque
 
 An agent that buys a fact, a price or a translation may pay 0.01 USDC at a time, hundreds of times. A cheque for each would cost more in fees than it pays. So it opens a tab with that one service:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/tabs-dark.png">
+  <img src="docs/images/tabs.png" alt="How a tab works. 1: your AI agent opens a tab through its allowance, and 5.00 USDC is set aside in the tab contract for one service. 2: with each request the agent signs the new total, 0.01, 0.02, 0.03 up to 2.00, with no transaction and no fee. 3: the service sends the last total and is paid 2.00 at once. 4: the other 3.00 comes back to the allowance." width="100%">
+</picture>
 
 1. **Open.** The agent locks an amount for the service, say 5 USDC, in one transaction.
 2. **Use.** With each request it signs the new total: 0.01, 0.02, 0.03. There is no transaction and no fee. The service checks the signature, then answers.
