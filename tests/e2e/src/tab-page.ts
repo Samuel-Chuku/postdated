@@ -116,6 +116,8 @@ try {
   const collected = await seller.call("end_tab", { tab: first, keep_open: true });
   expect(collected.collected_usdc === "0.10", `the service restarted, remembered, and collected all ten at once: ${collected.transaction}`);
   await row(first).getByText("0.10", { exact: true }).waitFor({ timeout: TX_MS });
+  await row(first).getByText(/^\d+ (min|sec)/).waitFor({ timeout: TX_MS });
+  expect((await row(first).innerText()).includes("It doesn't close by itself"), "its card counts how long it has been open, and says it has no end date");
   await shot("1-open");
 
   // ---- a second one in the same hour needs the owner ----
@@ -149,6 +151,7 @@ try {
   await shot("4-ask");
   await button("End tab").click();
   await row(first).getByText(/^Closing\./).waitFor({ timeout: TX_MS });
+  await row(first).getByText("Time left to collect").waitFor();
   await shot("5-closing");
   expect((await buyer.raw("pay_from_tab", { tab: first, amount: "0.01" })).error, "the agent can't pay from a tab that is closing");
   await row(first).getByText("0.50", { exact: true }).waitFor({ timeout: TX_MS });
@@ -159,7 +162,12 @@ try {
   await back.click();
   await page.getByText(`Tab ${first} ended. 4.50 USDC came back.`).waitFor({ timeout: TX_MS });
   await page.getByText("496.50 USDC left").waitFor({ timeout: TX_MS });
-  await page.getByText(`Tab ${first} ended`, { exact: true }).waitFor({ timeout: TX_MS });
+  const line = page.locator(".pd-allow__event", { hasText: `Tab ${first} for` });
+  await line.getByText("0.50 USDC to the service, 4.50 back").waitFor({ timeout: TX_MS });
+  await line.locator("summary").click();
+  const moves = await line.locator(".pd-allow__moves li").allInnerTexts();
+  const wanted = ["Opened with 5.00", "collected 0.10", "Started closing", "collected 0.40", "Closed, 4.50"];
+  expect(moves.length === wanted.length && wanted.every((w, n) => moves[n]!.includes(w)), `the tab's line opens on all ${moves.length} of its transactions`);
   await page.getByText("0.50 USDC to the service, 4.50 back").waitFor();
   await shot("7-ended");
   expect((await pd.usdcBalance(to)) === usdc("3.5"), "after the wait the rest came back: 3.50 for the service, 496.50 for the agent");
