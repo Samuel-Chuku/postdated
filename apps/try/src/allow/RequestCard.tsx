@@ -1,4 +1,4 @@
-// The cheques an agent can't write alone, for its owner to read and answer. The wallet signs for this one request and
+// The cheques and tabs an agent can't write alone, for its owner to read and answer. The wallet signs for this one request and
 // its total, so whatever the agent sends next can't be approved in its place.
 import { useState } from "react";
 import { PostdatedError, isWaiting, type ApprovalRequest, type Signer } from "@postdated/sdk";
@@ -15,8 +15,8 @@ import type { Mine } from "./AgentView.tsx";
 import { DAY, overOne } from "./allow.ts";
 
 type Phase = { at: "ask" | "approving" | "declining" } | { at: "failed"; name?: string };
-type Done = { request: bigint; hash: string; cheques?: bigint[] };
-const LIMITS = ["OverChequeLimit", "OverDayLimit", "TooManyCheques", "NotEnoughLeft"];
+type Done = { request: bigint; hash: string; written?: { n: bigint; tab: boolean }[] };
+const LIMITS = ["OverChequeLimit", "OverDayLimit", "TooManyCheques", "NotEnoughLeft", "TooManyTabs"];
 
 export function RequestCard({ a, latest, now, signer }: { a: Mine; latest?: ApprovalRequest; now: number; signer: Signer }) {
   const { t, money, locale } = useI18n();
@@ -39,7 +39,7 @@ export function RequestCard({ a, latest, now, signer }: { a: Mine; latest?: Appr
     try {
       if (yes) {
         const sent = await pd.approveRequest(signer, a.id, r);
-        setDone({ request: r.id, hash: sent.hash, cheques: sent.value });
+        setDone({ request: r.id, hash: sent.hash, written: sent.value.map((n, i) => ({ n, tab: !!r.payments[i]?.tab })) });
       } else setDone({ request: r.id, hash: (await pd.declineRequest(signer, a.id, r.id)).hash });
       setShown(undefined);
       setPhase({ at: "ask" });
@@ -60,14 +60,18 @@ export function RequestCard({ a, latest, now, signer }: { a: Mine; latest?: Appr
   return (
     <>
       {done && !r && (
-        <Notice kind="info" title={t(done.cheques ? "allow.request.approved" : "allow.request.declined")}>
-          {done.cheques ? (
+        <Notice kind="info" title={t(!done.written ? "allow.request.declined" : done.written.every((w) => w.tab) ? "allow.request.approvedTab" : "allow.request.approved")}>
+          {done.written ? (
             <span className="pd-allow__links">
-              {done.cheques.map((c) => (
-                <a key={String(c)} href={`/cheques/${c}`}>
-                  {t("team.open", { id: String(c) })}
-                </a>
-              ))}
+              {done.written.map(({ n, tab }) =>
+                tab ? (
+                  <span key={`tab-${n}`}>{t("allow.tabs.name", { id: String(n) })}</span>
+                ) : (
+                  <a key={String(n)} href={`/cheques/${n}`}>
+                    {t("team.open", { id: String(n) })}
+                  </a>
+                ),
+              )}
             </span>
           ) : (
             t("allow.request.nothing")
@@ -83,7 +87,7 @@ export function RequestCard({ a, latest, now, signer }: { a: Mine; latest?: Appr
             {t("allow.request.title")}
           </h2>
           <p className="pd-allow__left">{t("allow.request.total", { amount: money(BigInt(r.total)) })}</p>
-          <p className="pd-allow__ask">{t(r.payments.length === 1 ? "allow.request.one" : "allow.request.many", { n: r.payments.length })}</p>
+          <p className="pd-allow__ask">{t(`allow.request.${r.payments.length === 1 ? (r.payments[0]!.tab ? "oneTab" : "one") : r.payments.some((p) => p.tab) ? "mixed" : "many"}`, { n: r.payments.length })}</p>
           <ol className="pd-allow__pays">
             {r.payments.map((p, i) => {
               const memo = cleanMemo(p.memo).trim();
@@ -94,7 +98,7 @@ export function RequestCard({ a, latest, now, signer }: { a: Mine; latest?: Appr
                       {p.to}
                     </a>
                     {memo && <span className="pd-allow__memo">{memo}</span>}
-                    <span className="pd-allow__sub">{t("allow.request.due", { n: Math.round(Number(p.term) / net.daySeconds), s: net.daySeconds })}</span>
+                    <span className="pd-allow__sub">{p.tab ? t("allow.request.tab") : t("allow.request.due", { n: Math.round(Number(p.term) / net.daySeconds), s: net.daySeconds })}</span>
                   </span>
                   <span className="pd-allow__sum">
                     <Figure units={BigInt(p.amount)} size="body" tab unit={false} />

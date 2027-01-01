@@ -1,6 +1,6 @@
 import { Keypair, type AllowanceEvent } from "@postdated/sdk";
 import { expect, it } from "vitest";
-import { DAY, agentIn, least, leftToday, overOne, past, refundable, tell } from "./allow.ts";
+import { DAY, agentIn, least, leftToday, overOne, past, refundable, tabState, tell } from "./allow.ts";
 
 it("reads the agent from a link, and ignores anything that isn't an account", () => {
   const a = Keypair.random().publicKey();
@@ -60,4 +60,11 @@ it("finds a payment cut into pieces, whoever else is on the list", () => {
 it("lists a stopped agent once, and not while it has an allowance", () => {
   const a = (id: number, agent: string, closed: boolean) => ({ id, agent, closed });
   expect(past([a(5, "A", false), a(4, "B", true), a(3, "A", true), a(2, "B", true), a(1, "C", true)]).map((x) => x.id)).toEqual([4, 1]);
+});
+
+it("a tab can be brought back once its service's time is over, and not a second before", () => {
+  expect(tabState({ closed: false, leaves: 0n }, 100)).toBe("open");
+  expect(tabState({ closed: false, leaves: 101n }, 100)).toBe("closing");
+  expect(tabState({ closed: false, leaves: 100n }, 100)).toBe("over");
+  expect(tabState({ closed: true, leaves: 101n }, 100)).toBe("closed");
 });

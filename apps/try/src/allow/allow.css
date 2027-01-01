@@ -47,3 +47,10 @@
 .pd-allow__memo { overflow-wrap: anywhere; font-size: 15px; line-height: 22px; color: var(--pd-ink); }
 .pd-allow__links { display: flex; flex-wrap: wrap; gap: var(--pd-1) var(--pd-4); }
 .pd-allow__card .pd-allow__flag { display: flex; align-items: center; gap: var(--pd-2); font-size: 15px; line-height: 22px; font-weight: 600; color: var(--pd-accent-text); }
+
+/* Money set aside for a service. Not apricot: that's for cheques. */
+.pd-allow__tabs { gap: var(--pd-3); }
+.pd-allow__tabs h2 { color: var(--pd-ink); }
+.pd-allow__tabs ul { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.pd-allow__tabs li { display: flex; flex-direction: column; gap: var(--pd-2); padding: var(--pd-4) 0; border-top: 1px solid var(--pd-rule); }
+.pd-allow__tabs li:last-child { padding-bottom: 0; }

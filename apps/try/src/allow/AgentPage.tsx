@@ -1,7 +1,7 @@
 // /agent (S1): the visitor's wallet lets an AI agent write cheques within limits. The agent's key is made on its owner's
 // computer, which prints a link here with the agent's account in it. Only that public account ever reaches this page.
 import { useCallback, useEffect, useState } from "react";
-import { ALLOWANCE_LIMITS, PostdatedError, isAccountId, isWaiting, type ApprovalRequest } from "@postdated/sdk";
+import { ALLOWANCE_LIMITS, PostdatedError, TAB_NOTICE_S, isAccountId, isWaiting, type ApprovalRequest } from "@postdated/sdk";
 import { Hand } from "lucide-react";
 import { AppFrame } from "../app/AppFrame.tsx";
 import { walletError } from "../app/WalletStrip.tsx";
@@ -16,6 +16,7 @@ import { ConnectButton } from "../write/payer.tsx";
 import { AgentActivity, AgentCard, PastAgents, StoppedCard, type Mine } from "./AgentView.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { Setup } from "./Setup.tsx";
+import { TabsCard } from "./TabsCard.tsx";
 import { DAY, STEPS, agentIn, least, past, refundable } from "./allow.ts";
 import "../write/write.css";
 import "./allow.css";
@@ -200,6 +201,8 @@ export function AgentPage() {
         <dd>{t("allow.cannotText")}</dd>
         <dt>{t("allow.several")}</dt>
         <dd>{t("allow.severalText")}</dd>
+        <dt>{t("allow.tabsRule")}</dt>
+        <dd>{t("allow.tabsText")}</dd>
         <dt>{t("allow.fees")}</dt>
         <dd>{t("allow.feesText")}</dd>
         <dt>{t("allow.keys")}</dt>
@@ -248,6 +251,7 @@ export function AgentPage() {
               {s?.at === "ask" ? (
                 <div className="pd-allow__ask">
                   <p>{t("allow.stopAsk", { amount: money(BigInt(own.balance)) })}</p>
+                  {own.tabs.length > 0 && <p>{t("allow.stopTabs", { s: TAB_NOTICE_S })}</p>}
                   <div className="pd-write__actions">
                     <Button size="md" onClick={() => void stop(own.id)}>
                       {t("allow.stop")}
@@ -333,7 +337,7 @@ export function AgentPage() {
               <AmountField label={t("allow.each")} value={each} onChange={setEach} problem={eachProblem} help={t("allow.most", { amount: money(ALLOWANCE_LIMITS.perCheque, 0) })} disabled={busy} />
               <AmountField label={t("allow.daily")} value={daily} onChange={setDaily} problem={dailyProblem} help={t("allow.most", { amount: money(ALLOWANCE_LIMITS.perDay, 0) })} disabled={busy} />
               <DayPicker label={t("allow.days")} days={STEPS} value={days} onChange={setDays} help={t("allow.daysHelp")} disabled={busy} />
-              {old && <Notice kind="info">{t("allow.replaces")}</Notice>}
+              {old && <Notice kind="info">{t("allow.replaces")}{old.tabs.length > 0 && ` ${t("allow.stopTabs", { s: TAB_NOTICE_S })}`}</Notice>}
               {phase.at === "failed" && (
                 <Notice kind="failed" title={t("notice.failed")}>
                   {phase.closed ? t("allow.halfway") : (walletError(t, phase.name) ?? t("allow.failed"))}
@@ -352,6 +356,7 @@ export function AgentPage() {
             </form>
           ) : null}
 
+          {!!history?.length && !((own || gone) && form) && <TabsCard key={agent} ids={history.flatMap((a) => a.tabs)} now={mine!.now} signer={wallet.signer} />}
           {!!history?.length && !((own || gone) && form) && <AgentActivity all={history} asked={answers} />}
           {before.length > 0 && <PastAgents all={before} />}
         </>

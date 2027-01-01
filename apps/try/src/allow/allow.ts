@@ -61,3 +61,7 @@ export function past<A extends { agent: string; closed: boolean }>(all: readonly
   const seen = new Set(all.filter((a) => !a.closed).map((a) => a.agent));
   return all.filter((a) => !seen.has(a.agent) && !!seen.add(a.agent));
 }
+
+/** Where a tab stands. `now` is the chain's time. */
+export const tabState = (x: { closed: boolean; leaves: bigint }, now: number): "open" | "closing" | "over" | "closed" =>
+  x.closed ? "closed" : BigInt(x.leaves) === 0n ? "open" : Number(x.leaves) > now ? "closing" : "over";
