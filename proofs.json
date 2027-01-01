@@ -140,8 +140,32 @@
       ]
     },
     {
+      "id": "agent-limits",
+      "claim": "An AI agent writes one cheque an hour within its owner's limits. Past that, nothing is written until the owner signs, and then the whole list is",
+      "command": "pnpm --filter @postdated/e2e test:allowance",
+      "evidence": {
+        "tx": "4159d128dccc20388ba9d4b4b9b53b2af826c54d64821435b8d7b66748c509c0"
+      },
+      "surfaces": [
+        "readme",
+        "submission"
+      ]
+    },
+    {
+      "id": "agent-tools",
+      "claim": "Two agents, played by a script, did a whole deal with only the tools we give an AI assistant: ask, pay, check the money is locked, cash early",
+      "command": "pnpm --filter @postdated/e2e test:mcp",
+      "evidence": {
+        "tx": "83e75802b6704512efeb118a7c37abeebbc839e9f8575480828ad9e4dde1abac"
+      },
+      "surfaces": [
+        "readme",
+        "submission"
+      ]
+    },
+    {
       "id": "test-count",
-      "claim": "239 contract tests: what must work, and what must be refused",
+      "claim": "270 contract tests: what must work, and what must be refused",
       "command": "cargo test --workspace -- --list | grep -c ': test'",
       "evidence": {
         "file": "contracts"

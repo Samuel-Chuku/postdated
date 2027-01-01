@@ -22,6 +22,8 @@ A freelancer finishes December's work on the 1st and is told the invoice will be
 
 **It isn't only an escrow.** An escrow holds money until a date; here the locked money is useful from day one. And an autonomous [Guardian agent](#the-guardian-agent) looks after the savers' spare cash: it lends it on Blend, checks Blend every few seconds, and pulls it back when Blend stops being active. The contracts limit what it can do, so even a stolen agent key can't touch a cheque.
 
+**Your own AI agent can use it too.** Give Claude, or any assistant that speaks MCP, [an allowance](#your-ai-agent): it writes cheques for you inside limits a contract holds, and asks your wallet before it goes further.
+
 It can be that cheap because the money is already locked. Whoever buys the cheque early isn't betting on the client paying, only waiting for a date.
 
 <picture>
@@ -33,7 +35,7 @@ It can be that cheap because the money is already locked. Whoever buys the chequ
 
 > Testnet only. Test money only. The contracts are not audited.
 
-**Contents:** [Test it](#test-it) · [How it works](#how-it-works) · [The Guardian agent](#the-guardian-agent) · [What can't happen](#what-cant-happen) · [The app](#the-app) · [Proofs](#proofs) · [Deployments](#deployments) · [Architecture](#architecture) · [Build and run](#build-and-run) · [Limitations](#honest-limitations)
+**Contents:** [Test it](#test-it) · [How it works](#how-it-works) · [The Guardian agent](#the-guardian-agent) · [Your AI agent](#your-ai-agent) · [What can't happen](#what-cant-happen) · [The app](#the-app) · [Use it in your app](#use-it-in-your-app) · [Proofs](#proofs) · [Deployments](#deployments) · [Architecture](#architecture) · [Build and run](#build-and-run) · [Limitations](#honest-limitations)
 
 ## Test it
 
@@ -42,6 +44,7 @@ It can be that cheap because the money is already locked. Whoever buys the chequ
 | **1** | [On the site](#1-on-the-site): play all three sides of a cheque | about 5 min | a browser |
 | **2** | [Ask the live contracts](#2-ask-the-live-contracts): try to cancel someone's cheque | 1 min | the Stellar CLI |
 | **3** | [Run the tests](#3-run-the-tests): contracts, then the whole story on testnet | 2 to 5 min | Rust, Node and pnpm |
+| **4** | [Give your AI agent an allowance](#4-give-your-ai-agent-an-allowance): let it pay, and approve when it asks for more | about 5 min | a wallet, Node, pnpm and an MCP client such as Claude Code |
 
 ### 1. On the site
 
@@ -52,9 +55,9 @@ The page makes three throwaway testnet accounts in your tab (their keys never le
 | Step | What you do | What to look for |
 |---|---|---|
 | 1 | **Set up three accounts** | Northwind Studio pays, Ada is a freelancer, a saver funds Cash now |
-| 2 | **Northwind writes a cheque** | 2,000 USDC leaves Northwind and is locked, due in 30 days |
+| 2 | **Northwind writes a cheque** | 2,000 USDC leaves Northwind and is locked, due in 30 days. Pick **Several people** to write three at once |
 | 3 | **Ada cashes it now** | The quote, then the money in her account in seconds |
-| 4 | **Northwind tries to cancel** | **Refused.** Northwind isn't the holder |
+| 4 | **Northwind tries to cancel** | **Refused.** Northwind isn't the holder. The failed transaction is on testnet, and linked |
 | 5 | **Run the clock** | One day takes 4 seconds, so 30 days pass in two minutes |
 | 6 | **Settle the cheque** | The contract pays whoever holds it. Anyone can press this |
 | 7 | **The saver withdraws** | Their deposit, plus the discount the pool earned |
@@ -67,12 +70,14 @@ The page makes three throwaway testnet accounts in your tab (their keys never le
     <td width="50%"><img src="docs/images/step-refused.png" alt="After step 4: refused by the contract, error 5, NotHolder. The 2,000 stays locked until day 30."><br><b>Step 4.</b> The payer tries to cancel, and can't</td>
   </tr>
   <tr>
-    <td><img src="docs/images/step-ice.png" alt="Step 8, the safety drill: Blend is on ice, 7,324.00 USDC brought back to the pool, putting more in refused. Below, the Guardian agent's heartbeat, and all the cash is back in the pool."><br><b>Step 8.</b> The drill: Blend goes on ice, and the savers' cash comes home</td>
+    <td><img src="docs/images/step-ice.png" alt="Step 8, the safety drill: Blend is on ice, 23,198.00 USDC was brought back to the pool, and putting more in is refused by the contract, error 8, VenueNotActive."><br><b>Step 8.</b> The drill: Blend goes on ice, the cash comes home, and the pool refuses to lend more</td>
     <td><img src="docs/images/step-bank.png" alt="Step 9: signed in to the anchor, form filled in, 10.00 USDC sent, completed with 9.00 paid out after the fee."><br><b>Step 9.</b> From a cheque to a (test) bank</td>
   </tr>
 </table>
 
-**Or use your own wallet.** Press **Connect wallet** on the Cheques, Pool or Write page, with [Varial](https://varialwallet.com/) (formerly Freighter) set to Testnet. **Set up wallet** gets you test XLM and test USDC, then you can write, cash and save as yourself. You approve every transaction in the wallet, and your key never leaves it.
+**Try to break it.** After writing to several people, open any cheque in the list and press its tests: take it back as the payer, cash it as someone else, settle it early, or pay it twice. The contract refuses each one, and every refusal is a failed transaction you can open.
+
+**Or use your own wallet.** Press **Connect wallet** on the Cheques, Pool, Write or Agent page, with [Varial](https://varialwallet.com/) (formerly Freighter) set to Testnet. **Set up wallet** gets you test XLM and test USDC, then you can write, cash and save as yourself. You approve every transaction in the wallet, and your key never leaves it.
 
 ### 2. Ask the live contracts
 
@@ -107,6 +112,15 @@ stellar contract invoke --network testnet --send=no \
   -- state
 ```
 
+**Read the most an AI agent can ever be allowed.** These caps are compiled into the allowance contract, so no owner, and nobody at Postdated, can raise them: 10,000 USDC a cheque and 50,000 in any 24 hours, in the same units.
+
+```bash
+stellar contract invoke --network testnet --send=no \
+  --source-account GDKQJXJXCNOULKKSTSNCSRKZIB65LQU3YF7PWSALJF4SC2JJTC6YCTXC \
+  --id CD4XGVX6SNPPIGHM5TW4ZQLFXCQIK6EOCTSS7SEEKM5CHSI53VH6NJXM \
+  -- limits
+```
+
 ### 3. Run the tests
 
 ```bash
@@ -117,19 +131,69 @@ cargo test -p postdated-acceptance
 
 That runs the spec's rules, written as tests before the contracts were. It needs only [Rust](https://rustup.rs). To go further:
 
+**On your computer**
+
 | Run this | What it checks | Needs |
 |---|---|---|
-| `cargo test --workspace` | All 239 contract tests, including attacks on each function | Rust |
-| `pnpm install`, then `pnpm -r test` | The SDK, services and app, including the spec's price example, which the contract is tested against too | Node 22, pnpm |
-| `pnpm --filter @postdated/e2e test:testnet` | A whole cheque on testnet with fresh accounts: write, refused cancel, cash now, settle, withdraw | `pnpm install` |
-| `pnpm --filter @postdated/e2e example` | The [SDK example](#use-it-in-your-app): a cheque written, a refused cancel, cash now | `pnpm install` |
-| `TRY_URL=https://postdated-cyan.vercel.app pnpm --filter @postdated/e2e test:request` | Two browsers on the live site: a freelancer sends a request link, the client pays it, the freelancer cashes the cheque | `pnpm install`, Chrome |
-| `pnpm --filter @postdated/e2e test:team` | One signature writes 20 cheques, and the contract refuses 21 | `pnpm install` |
-| `TRY_URL=https://postdated-cyan.vercel.app pnpm --filter @postdated/e2e test:team-page` | A visitor pastes a list on the live site and pays everyone on it | `pnpm install`, Chrome |
-| `pnpm --filter @postdated/e2e test:anchor` | Cash now, then a bank withdrawal through SDF's test anchor | `pnpm install` |
-| `SERVICES_URL=https://api-postdated.hirving.dev just demo-guardian` | Puts our Blend pool on ice and times the Guardian agent's exit | `pnpm install`, [just](https://github.com/casey/just) |
+| `cargo test --workspace` | All 270 contract tests, including attacks on each function | Rust |
+| `pnpm install`, then `pnpm -r test` | The SDK, services, app and agent tools, including the spec's price example, which the contract is tested against too | Node 22, pnpm |
 
-None of these needs a key or an `.env` file. The last seven use the public testnet, so a slow answer from it can fail a run; run it again. [Proofs](#proofs) lists the command for each single claim.
+**On testnet, with fresh accounts.** After `pnpm install`, each of these is `pnpm --filter @postdated/e2e` and the name:
+
+| Name | What it checks |
+|---|---|
+| `test:testnet` | A whole cheque: write, refused cancel, cash now, settle, withdraw |
+| `example` | The [SDK example](#use-it-in-your-app): a cheque written, a refused cancel, cash now |
+| `test:team` | One signature writes 20 cheques, and the contract refuses 21 |
+| `test:refusals` | Every move the contracts must refuse, sent for real, so each lands as a failed transaction with the right error |
+| `test:allowance` | An owner gives an agent a budget. It pays, is refused past each limit, asks for more, and the owner approves or declines |
+| `test:mcp` | Two agents do a whole deal using only the [agent tools](#the-tools-it-gets): ask, pay, check, cash |
+| `test:slow-wallet` | A slow signature still goes through while other people write cheques |
+| `test:anchor` | Cash now, then a bank withdrawal through SDF's test anchor |
+
+**On the live site, in a real browser.** These need Chrome. Put `TRY_URL=https://postdated-cyan.vercel.app` in front:
+
+| Name | What it checks |
+|---|---|
+| `test:request` | Two browsers: a freelancer sends a request link, the client pays it, the freelancer cashes the cheque |
+| `test:team-page` | A visitor pastes a list and pays everyone on it |
+| `test:try-team` | The guided story with three cheques, every test button, and a visitor who reads slowly. About 6 minutes |
+| `test:wallet` | The app with a visitor's own wallet: write, cash, settle, deposit, withdraw. A stand-in signs for the extension |
+| `test:agent-page` | A wallet sets an agent's limits, approves and declines its requests, changes the limits and stops it |
+
+For example, `TRY_URL=https://postdated-cyan.vercel.app pnpm --filter @postdated/e2e test:agent-page`. To time the Guardian agent's exit from our Blend pool, run `SERVICES_URL=https://api-postdated.hirving.dev just demo-guardian` (needs [just](https://github.com/casey/just)).
+
+None of these needs a key or an `.env` file. Everything after the first table uses the public testnet, so a slow answer from it can fail a run; run it again. [Proofs](#proofs) lists the command for each single claim.
+
+### 4. Give your AI agent an allowance
+
+You need a Stellar wallet set to Testnet, [Node 22](https://nodejs.org), [pnpm](https://pnpm.io/installation) and an MCP client. These steps use [Claude Code](https://docs.anthropic.com/en/docs/claude-code).
+
+**Make the agent's key.** From the folder you cloned:
+
+```bash
+pnpm install
+pnpm --filter @postdated/mcp agent:connect
+```
+
+It prints a link and waits. Open the link in the browser that has your wallet, choose the limits and press **Allow this agent**. If the wallet is new, **Set up wallet** on that page gets it test XLM and test USDC. The command finds your approval on chain by itself. The agent's key stays on your computer and yours stays in your wallet.
+
+**Give Claude Code the tools**, then start a new session:
+
+```bash
+claude mcp add postdated -- node "$PWD/packages/mcp/dist/main.mjs"
+```
+
+| Ask it | What to look for |
+|---|---|
+| "What's in my Postdated account?" | Your limits, as the contract holds them |
+| "Write a 20 USDC cheque to *a testnet account*, due in 30 days" | It pays at once: one cheque an hour needs nobody |
+| "Now write another for 15" | **It can't.** It sends you a request and a link, and nothing is written |
+| Open the link and press **Approve request** | One signature in your wallet, and the cheque is written |
+| "Write one for 5,000" | **Refused** by your limit, before it reaches you |
+| Press **Stop agent** on the page | What's left comes back to your wallet, with its transaction |
+
+Would your assistant rather do the setup? Press **Agent** on [the agent page](https://postdated-cyan.vercel.app/agent) and paste what it copies. **CLI** copies the commands above.
 
 ## How it works
 
@@ -188,7 +252,7 @@ The protocol takes **10% of each discount**, when a cheque is cashed early. On 2
 ## The Guardian agent
 
 <p align="center">
-  <img src="docs/images/agent.png" alt="The Guardian agent during a real drill on the pool page. Its heartbeat shows one blip per check. Blend is on ice with 0.00 USDC lent, all 12,064.07 USDC of the pool's cash is back in the pool 5 seconds later, and a timer shows when Blend becomes active again." width="80%">
+  <img src="docs/images/agent.png" alt="The Guardian agent during a real drill on the pool page. Its heartbeat shows one blip per check. Blend is on ice with 0.00 USDC lent, all 46,050.74 USDC of the pool's cash is back in the pool 5 seconds later, and a timer shows when Blend becomes active again." width="80%">
 </p>
 
 <p align="center"><sub>A real drill on testnet: Blend goes on ice, and one ledger later the savers' cash is home.</sub></p>
@@ -212,6 +276,79 @@ An autonomous on-chain agent. Nobody presses a button for it: every few seconds 
 
 **See it work:** the [pool page](https://postdated-cyan.vercel.app/pool#agent) shows its heartbeat, every drill of the last 7 days with its transactions, and a button that puts our Blend pool on ice for real. In the drill we recorded, the cash was back one ledger later ([transaction](https://stellar.expert/explorer/testnet/tx/8e3afaf82ac847e3677f75838c466259a192b396e77cc226f6d6096f09e50bcd)).
 
+## Your AI agent
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/yours-dark.png">
+  <img src="docs/images/yours.png" alt="How an allowance works. 1: you put USDC in the allowance contract from your wallet and set the limits. 2: your AI agent pays by writing one cheque an hour. 3: for a second one within the hour, or a list, it asks, and the request waits for you. 4: you approve or decline in your wallet. The allowance contract writes each cheque into the cheque contract." width="100%">
+</picture>
+
+The Guardian agent is ours and follows fixed rules. This one is yours: Claude, or any assistant that speaks [MCP](https://modelcontextprotocol.io). It can hire, pay and get paid by cheque, and it never holds your money or your key.
+
+1. **You set the limits.** Put USDC in the allowance contract and choose the most for one cheque, the most in any 24 hours, and how many days it runs.
+2. **It pays on its own, slowly.** One cheque an hour, inside those limits.
+3. **For anything more, it asks.** A second cheque within the hour, a list of up to 20, or more to one person than a single cheque allows becomes a request. Asking moves no money.
+4. **You answer in your wallet.** You see every account, amount and memo. One signature writes the whole list, or none of it.
+5. **You can stop it at any time.** What's left comes back to you in the same transaction, and its past activity stays on its page.
+
+<img src="docs/images/approval.jpg" alt="Two screens of the agent page. Left: the agent asks for approval of three cheques, 120.00 USDC in all, with full account ids, and a warning that one account gets 105.00 from the list while the limit for one cheque is 100.00. Right: approved and written, with the three cheque numbers, 820.00 USDC left, and the start of the agent's activity." width="100%">
+
+<sub>Allowance 18 on testnet, from one run on the live site.</sub>
+
+Look at the warning on the left: one payment had been cut in two to fit under the limit, and the page said so before the owner signed.
+
+### What holds the limits
+
+**The contract does, not the assistant's good manners.** An AI can be talked into things, and a key can be copied. So the rules sit where neither matters:
+
+| If this happens | What the contract does |
+|---|---|
+| A web page or memo convinces the agent to pay a stranger | One cheque an hour, up to your limit. The next one waits for your signature |
+| It cuts a large payment into small ones | One person can get at most one cheque's limit in 24 hours without you |
+| It swaps the list while you're reading it | Your signature names one request and its total. The new list doesn't fit it |
+| Someone copies its key and skips our tools | The same limits apply. The key can't withdraw, raise a limit or reopen an allowance |
+| You approve something over a limit | It's still refused. Only a new allowance, signed by you, raises one |
+| You do nothing | A request expires after 7 days, and the allowance on its end date |
+
+The most any owner can set is compiled in: 10,000 USDC a cheque, 50,000 in any 24 hours, 20 cheques a day, 90 days. The contract has no admin, no pause and no upgrade.
+
+### The tools it gets
+
+| Tool | What it does | Moves money |
+|---|---|---|
+| `my_account` | Its address, its USDC, and what you still allow | No |
+| `check_cheque` | Is the money locked, for whom, until when. An agent checks this before it starts work | No |
+| `my_cheques` | Cheques made out to it in about the last day | No |
+| `request_payment` | A link that asks someone to pay it | No |
+| `write_cheque` | Pays one person, or asks you when it isn't the first within the hour | Yes |
+| `write_cheques` | Asks you to approve 2 to 20 cheques at once | Once you approve |
+| `check_request` | Whether you approved or declined | No |
+| `cash_cheque` | Collects a cheque on its date, or slightly less before it | Yes |
+
+There is no tool to raise a limit, approve a request or withdraw, because the agent's key can't.
+
+<details>
+<summary><b>More than one agent, or no browser wallet</b></summary>
+
+Name each agent, and it gets its own key, money, limits and page:
+
+```bash
+pnpm --filter @postdated/mcp agent:connect --name research
+```
+
+Without a browser wallet, the terminal can hold the owner's key too. These run from the repo with `pnpm --filter @postdated/mcp`:
+
+| Command | What it does |
+|---|---|
+| `agent:open` | Makes an owner key, asks for your limits and opens the allowance |
+| `agent:limits` | Changes the limits |
+| `agent:requests` | Shows what the agent asks for, and approves or declines it |
+| `agent:close` | Stops the agent and returns what's left |
+
+The full guide is in [packages/mcp](packages/mcp).
+
+</details>
+
 ## What can't happen
 
 The product's promises, each enforced on chain:
@@ -225,6 +362,8 @@ The product's promises, each enforced on chain:
 | **A stolen agent key can't park cash in a frozen venue** | The pool itself reads the venue's status before every deposit |
 | **Late savers can't skim** | Held cheques are valued by straight-line accrual, not at cost |
 | **A team payment can't half happen, or run away** | One call writes at most 20 cheques, 10,000 USDC each and 50,000 in all, and the total must match what the payer signed. One refusal undoes them all. The limits are compiled in and the contract has no admin |
+| **An AI agent can't outspend its owner** | The allowance contract holds the limits, and its key can only write cheques and ask. Past one cheque an hour, nothing is written without the owner's signature |
+| **An approval can't be swapped** | The owner signs for one request and its total, and every limit is checked again on the yes |
 | **The pool can't grow too big to use** | Settling is capped per call and valuation uses running sums, so there are no unbounded loops |
 
 ## The app
@@ -235,21 +374,26 @@ The product's promises, each enforced on chain:
 |---|---|
 | [`/`](https://postdated-cyan.vercel.app/) | A live cheque from testnet and a quote you can play with |
 | [`/try`](https://postdated-cyan.vercel.app/try) | The guided story in nine steps, paying one person or several |
-| [`/cheques`](https://postdated-cyan.vercel.app/cheques) | Recent cheques. Each has a permanent page with its transactions and what its holder can do |
+| [`/cheques`](https://postdated-cyan.vercel.app/cheques) | Recent cheques, your own, your request links and the latest payments. Each cheque has a permanent page with its transactions and what its holder can do |
 | [`/pool`](https://postdated-cyan.vercel.app/pool) | The pool's cash, its cheques by due date, where spare cash sits, and a saver's deposit and withdraw |
 | [`/write`](https://postdated-cyan.vercel.app/write) | Write a cheque to Ada, or to any Stellar account that can hold USDC. Pick [Several people](https://postdated-cyan.vercel.app/write?pay=many) to pay up to 20 with one signature |
 | [`/request`](https://postdated-cyan.vercel.app/request) | Ask to be paid: make a link that opens a filled-in cheque for your client to sign, then watch it arrive |
+| [`/agent`](https://postdated-cyan.vercel.app/agent) | Let an AI agent pay for you: its limits, what it asks you to approve, and everything it did. Each agent, past ones too, has its own page |
 | [`/proofs`](https://postdated-cyan.vercel.app/proofs) | Every claim below, with its command and evidence |
 
 **Ask to be paid.** Ada makes a link, her client opens a cheque already filled in, and it appears on her page once it's written:
 
-<img src="docs/images/request.jpg" alt="Three screens. Ada asks for 250 USDC and copies a link; her client's phone opens the same request, ready to write; Ada's page shows cheque 786, locked for her." width="100%">
+<img src="docs/images/request.jpg" alt="Three screens. Ada asks for 250 USDC and copies a link; her client's phone opens the same request, ready to write; Ada's page shows cheque 2043, locked for her." width="100%">
 
-<sub>Cheque 786 on testnet, from one run on the live site.</sub>
+<sub>Cheque 2043 on testnet, from one run on the live site.</sub>
+
+Links she sent are kept under Cheques, so she can close the page and come back.
 
 **Pay a team.** On the Write page, pick Several people and paste a list from a spreadsheet. Each line has its own amount and date. Sign once, and each person chooses for themselves: wait for the date, or cash now.
 
 <img src="docs/images/team.jpg" alt="Two screens. A pasted list of three payments of 250, 350 and 450.50 USDC, ready to write; then the three cheques, each with its own number, and one of them shown locked." width="100%">
+
+<sub>Cheques 2039 to 2041 on testnet, written in one transaction.</sub>
 
 The app is in English, Spanish, French, Portuguese and German. Its live figures are read from the chain, or labelled as a specimen when testnet doesn't answer. Every 10 minutes a house bot writes two 100 USDC cheques, cashes one and settles what is due, so there is always something to look at.
 
@@ -271,7 +415,34 @@ const cashed = await pd.cashNow(receiver, written.value, price);
 
 To pay many people at once, pass a list to `pd.writeAll(payer, payments)`: one signature, up to 20 cheques, all or none.
 
-The [whole example](tests/e2e/src/pay-by-cheque.ts) runs on testnet with fresh accounts: `pnpm --filter @postdated/e2e example`. The SDK isn't on npm yet, so use it from this repo.
+To let a program pay within limits, give its key an allowance. `owner` and `agent` are signers too:
+
+```ts
+// 600 USDC for this agent: at most 100 a cheque and 250 in any 24 hours, for 7 days.
+const expires = BigInt((await pd.chainTime()) + 7 * 86_400);
+const { value: id } = await pd.openAllowance(owner, {
+  agent: agent.publicKey(),
+  amount: usdc("600"),
+  perCheque: usdc("100"),
+  perDay: usdc("250"),
+  expires,
+});
+
+// The agent pays by itself, once an hour.
+const in30 = await pd.dueIn(30);
+await pd.writeAsAgent(agent, id, { to, amount: usdc("80"), due: in30, memo: "Research" });
+
+// For more, it asks, and the owner signs for exactly that list.
+const term = BigInt(30 * pd.net.daySeconds);
+await pd.requestAsAgent(agent, id, [
+  { to, amount: usdc("60"), term, memo: "Design" },
+  { to, amount: usdc("40"), term, memo: "Copy" },
+]);
+const request = (await pd.lastRequests([id])).get(id)!;
+await pd.approveRequest(owner, id, request);
+```
+
+The [whole example](tests/e2e/src/pay-by-cheque.ts) runs on testnet with fresh accounts: `pnpm --filter @postdated/e2e example`. The allowance calls are used the same way in [test:allowance](tests/e2e/src/allowance.ts). The SDK isn't on npm yet, so use it from this repo.
 
 ## Proofs
 
@@ -291,7 +462,9 @@ Every public claim, the command that checks it and the evidence. Generated from 
 | Cash now ends in a bank withdrawal through SDF's test anchor (SEP-24) | `pnpm --filter @postdated/e2e test:anchor` | [tx cacb8904…](https://stellar.expert/explorer/testnet/tx/cacb89047a7cb58dc2c52c5671e531205f001ebf00a06b6e26b247b9a16e77c4) · [docs/bank-trace.json](docs/bank-trace.json) |
 | The whole life of a cheque runs on testnet: write, refused cancel, cash now, settle, saver withdraws | `pnpm --filter @postdated/e2e test:testnet` | [docs/demo-trace.json](docs/demo-trace.json) |
 | One signature pays a team: 20 cheques in one transaction, and the contract refuses a 21st | `pnpm --filter @postdated/e2e test:team` | [tx 843a290c…](https://stellar.expert/explorer/testnet/tx/843a290c24e79b37596711d605e2e168a871a63392c8b9d8c1b2225259864fdc) |
-| 239 contract tests: what must work, and what must be refused | `cargo test --workspace -- --list \| grep -c ': test'` | [contracts](contracts) |
+| An AI agent writes one cheque an hour within its owner's limits. Past that, nothing is written until the owner signs, and then the whole list is | `pnpm --filter @postdated/e2e test:allowance` | [tx 4159d128…](https://stellar.expert/explorer/testnet/tx/4159d128dccc20388ba9d4b4b9b53b2af826c54d64821435b8d7b66748c509c0) |
+| Two agents, played by a script, did a whole deal with only the tools we give an AI assistant: ask, pay, check the money is locked, cash early | `pnpm --filter @postdated/e2e test:mcp` | [tx 83e75802…](https://stellar.expert/explorer/testnet/tx/83e75802b6704512efeb118a7c37abeebbc839e9f8575480828ad9e4dde1abac) |
+| 270 contract tests: what must work, and what must be refused | `cargo test --workspace -- --list \| grep -c ': test'` | [contracts](contracts) |
 | On 20 Dec 2026, one account owed 95% of all Blend debt ($11.77M of $12.34M) | `Method and figures in docs/research/blend-2026-12-20.md` | [docs/research/blend-2026-12-20.md](docs/research/blend-2026-12-20.md) |
 <!-- proofs:end -->
 
@@ -318,12 +491,17 @@ flowchart LR
     subgraph Browser
         App["Try page and app<br/>React, Vite"] --> SDK["TypeScript SDK<br/>+ generated bindings"]
     end
+    subgraph Computer["The owner's computer"]
+        AI["AI assistant<br/>Claude or any MCP client"] --> MCP["Agent tools<br/>MCP server"]
+    end
     subgraph Stellar["Stellar testnet (Soroban)"]
         Cheque["Cheque contract<br/>no admin"]
         Pool["Cash now pool"]
         Tap["Test USDC tap"]
         Batch["Batch<br/>pay a team"]
         Batch -->|writes| Cheque
+        Allowance["Allowance<br/>an agent's limits"]
+        Allowance -->|writes| Cheque
         Blend["Blend v2 pool"]
         Pool -->|buys and settles| Cheque
         Pool <-->|spare cash| Blend
@@ -335,6 +513,9 @@ flowchart LR
     end
     Anchor["SDF test anchor<br/>SEP-10, SEP-24"]
     SDK --> Cheque & Pool & Tap & Batch
+    SDK -->|owner signs| Allowance
+    MCP -->|agent signs| Allowance
+    MCP -->|cash a cheque| Pool
     SDK --> Anchor
     App -.->|put on ice| Admin
     Admin --> Blend
@@ -349,11 +530,13 @@ The services are optional. If they are down, cheques still settle, because anyon
 | Cheque contract | [contracts/cheque](contracts/cheque) | Holds every open cheque's USDC. `write`, `transfer`, `settle`, `release` |
 | Pool contract | [contracts/pool](contracts/pool) | Savers' shares, Cash now pricing, held cheques, parking spare cash |
 | Batch contract | [contracts/batch](contracts/batch) | Writes a list of cheques in one call, within fixed limits. Holds no money, has no admin |
+| Allowance contract | [contracts/allowance](contracts/allowance) | An agent's budget and limits, its requests and the owner's answers. Writes cheques, has no admin |
 | Tap contract | [contracts/tap](contracts/tap) | Test USDC for each new try-page account, once per address, with a daily cap |
 | Mock venue | [contracts/mock-venue](contracts/mock-venue) | A stand-in for Blend with a status tests can set. On testnet the pool uses a real Blend v2 pool |
 | Acceptance tests | [tests/acceptance](tests/acceptance) | The spec's rules as tests, written before the contracts |
-| SDK | [packages/sdk](packages/sdk) | Typed errors, pricing, quotes, recent cheques from events, the demo accounts |
+| SDK | [packages/sdk](packages/sdk) | Typed errors, pricing, quotes, cheques, team payments, allowances and their history from events, the demo accounts |
 | Bindings | [packages/bindings](packages/bindings) | Generated from the contracts' wasm; a check fails if they drift |
+| Agent tools | [packages/mcp](packages/mcp) | The MCP server an AI assistant uses, and the `agent:` commands for its owner |
 | Services | [packages/services](packages/services) | The Guardian agent, the keeper that settles due cheques, the house bot and the demo admin |
 | App | [apps/try](apps/try) | The landing page, the try page and the app pages |
 | End to end | [tests/e2e](tests/e2e) | The testnet runs listed under [Run the tests](#3-run-the-tests) |
@@ -390,6 +573,8 @@ Copy `.env.example` to `.env`, fill in the keys, and run `just services`.
 - **The demo clock.** On testnet one day is 4 seconds, so a 30-day cheque settles in two minutes. Each contract takes the day length at deploy (86,400 on mainnet), and prices are identical at either value.
 - **The bank is a test bank.** The last step runs a real SEP-24 withdrawal against SDF's test anchor, which takes at most 10 USDC at a time and pays no real bank. A live product would need an agreement with a licensed anchor.
 - **The keeper is a convenience.** It settles every cheque about a minute after its due date, so visitors still get to press **Settle cheque** themselves. It holds no special right: `settle` is open to anyone and always pays the holder.
+- **An allowance limits an agent; it doesn't make it wise.** A fooled agent can still write one cheque an hour to the wrong person, and a cheque can't be cancelled. Set limits you could lose. With `agent:connect` only the agent's key is on your computer; `agent:open` keeps the owner's there too, in a file an assistant might read, so keep that one to testnet.
+- **An agent's activity goes back 7 days**, because that is as long as testnet's public servers keep events. Its cheques stay on chain, each with its own page.
 - **The tap is restocked by hand.** New accounts get test USDC from our tap, which we refill from testnet liquidity.
 - **One borrower.** Blend's lending on Stellar today is concentrated: on 20 Dec 2026 one account owed 95% of all Blend debt ([our numbers](docs/research/blend-2026-12-20.md)). That is why the pool lends only spare cash, refuses loans that would pass half its value, and leaves as soon as a venue stops being active.
 

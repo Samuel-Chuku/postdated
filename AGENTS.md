@@ -19,6 +19,7 @@ Or open https://postdated-cyan.vercel.app/try. No wallet needed.
 cargo test -p postdated-acceptance        # the promises (Rust only)
 cargo test --workspace                    # every contract test
 pnpm --filter @postdated/e2e test:testnet # a cheque's whole life on testnet
+pnpm --filter @postdated/e2e test:mcp     # two agents pay each other with the tools
 bash scripts/check.sh --fast              # what CI runs (also needs the Stellar CLI and wasm32v1-none)
 ```
 
@@ -31,12 +32,13 @@ bash scripts/check.sh --fast              # what CI runs (also needs the Stellar
 | Contract ids | `deployments/testnet.json` |
 | Claims with evidence | `proofs.json` |
 | SDK, services, app | `packages/sdk`, `packages/services`, `apps/try` |
+| Tools that let you pay by cheque (MCP) | `packages/mcp`, set up in its README |
 
 ## Change
 
 - Never edit `tests/acceptance/`. Change the code to pass it.
 - After changing a contract, run `just build`. After changing `proofs.json` or `deployments/`, run `just gen`. Don't edit what they generate.
-- Testnet only. Never commit a key.
+- Testnet only. Never commit a key, and never open the `.env` files in `packages/mcp`.
 
 ## Not real yet
 
