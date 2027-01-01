@@ -18,6 +18,8 @@
     "test:team": "vite-node src/team.ts",
     "test:team-page": "vite-node src/team-page.ts",
     "test:allowance": "vite-node src/allowance.ts",
+    "test:tab": "vite-node src/tab.ts",
+    "test:tab-page": "pnpm -s --filter @postdated/mcp build && vite-node src/tab-page.ts",
     "test:agent-page": "pnpm --filter @postdated/mcp build && vite-node src/agent-page.ts",
     "test:mcp": "pnpm --filter @postdated/mcp build && vite-node src/mcp.ts",
     "example": "vite-node src/pay-by-cheque.ts",
