@@ -1,6 +1,7 @@
 // /: the landing page. Its job is to show the product working: the cheque crosses from the green field onto
 // the page, the Cash now quote sits right under it, and every hash is real testnet data or marked SPECIMEN.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleCheck, FileSignature, ReceiptText } from "lucide-react";
 import type { Drill, RecentCheque } from "@postdated/sdk";
 import { Button } from "../ui/Button.tsx";
 import { Cheque, type ChequeProps } from "../ui/Cheque.tsx";
@@ -19,6 +20,7 @@ import { useChainNow } from "../lib/hooks.ts";
 import { net } from "../lib/net.ts";
 import costs from "../content/costs.json";
 import sources from "../content/sources.json";
+import claims from "../generated/claims.json";
 import { AgentPulse } from "../agent/AgentPulse.tsx";
 import { DrillReplay } from "../agent/DrillReplay.tsx";
 import { useRecordLine } from "../agent/AgentHistory.tsx";
@@ -33,6 +35,8 @@ const SPECIMEN_FACE = 2000n * USDC;
 const SPECIMEN_PRICE = 19_885_589_757n;
 const SPECIMEN_DAYS = 30;
 const CANCEL_TEST = `${sources.repo}/blob/main/tests/acceptance/tests/cheque.rs#L68`;
+/** The testnet run where one tab paid for 200 requests, from proofs.json. */
+const TAB_TX = claims.find((c) => c.id === "agent-tab")?.evidence.tx;
 const OUT = <span className="pd-out" aria-hidden="true">{" ↗\uFE0E"}</span>;
 const reduce = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -140,6 +144,43 @@ function AgentSection() {
   );
 }
 
+/** What an allowance lets the visitor's own AI agent do, step by step. */
+function YourAgentSection() {
+  const { t } = useI18n();
+  return (
+    <section className="pd-lsec" id="your-agent" data-reveal>
+      <div className="pd-savers">
+        <div className="pd-savers__text">
+          <p className="pd-eyebrow">{t("landing.yours.eyebrow")}</p>
+          <h2 className="pd-lsec__title">{t("landing.yours.title")}</h2>
+          <p className="pd-lsec__body">{t("landing.yours.text")}</p>
+          <Button kind="outline" href="/agent">
+            {t("landing.yours.cta")}
+          </Button>
+        </div>
+        <div className="pd-savers__panel">
+          <ul className="pd-lyours">
+            {([["s1", FileSignature], ["s2", CircleCheck], ["s3", ReceiptText]] as const).map(([k, Icon]) => (
+              <li key={k}>
+                <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+                <div>
+                  <h3 className="pd-lyours__title">{t(`landing.yours.${k}t`)}</h3>
+                  <p className="pd-lyours__text">{t(`landing.yours.${k}`)}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {TAB_TX && (
+            <p className="pd-lsec__note pd-lyours__proof">
+              {t("landing.yours.proof")} <Id value={TAB_TX} kind="tx" copy={false} />
+            </p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function Landing() {
   const { t, lang, setLang } = useI18n();
   const { now } = useChainNow();
@@ -241,6 +282,7 @@ export function Landing() {
             <a href="#how">{t("landing.nav.how")}</a>
             <a href="#savers">{t("landing.nav.savers")}</a>
             <a href="#agent">{t("landing.nav.agent")}</a>
+            <a href="#your-agent">{t("landing.nav.yours")}</a>
             <a href="#proof">{t("landing.nav.proof")}</a>
           </nav>
           <div className="pd-lhead__right">
@@ -400,7 +442,10 @@ export function Landing() {
         {/* 6. The Guardian agent: its live heartbeat and its latest real drill. */}
         <AgentSection />
 
-        {/* 7. Proof: one cheque, receipt by receipt. */}
+        {/* 7. The visitor's own AI agent. */}
+        <YourAgentSection />
+
+        {/* 8. Proof: one cheque, receipt by receipt. */}
         <section className="pd-lsec" id="proof" data-reveal>
           <p className="pd-eyebrow">{t("landing.proof.eyebrow")}</p>
           <h2 className="pd-lsec__title">{r ? t("landing.proof.title", { id: r.cheque.id.toString() }) : t("landing.proof.titleSpecimen")}</h2>
@@ -431,7 +476,7 @@ export function Landing() {
         </section>
       </main>
 
-      {/* 8. Closing: the giant word. */}
+      {/* 9. Closing: the giant word. */}
       <section className="pd-closing pd-field">
         <div className="pd-closing__inner" data-reveal>
           <p className="pd-closing__text">{t("landing.closing.text")}</p>
@@ -457,6 +502,7 @@ export function Landing() {
             <p className="pd-lfoot__strong">{t("landing.footer.product")}</p>
             <a href="/try">{t("landing.footer.tryIt")}</a>
             <a href="/write">{t("write.title")}</a>
+            <a href="/agent">{t("landing.footer.agent")}</a>
             <a href="/pool">{t("landing.footer.savers")}</a>
             <a href="#proof">{t("landing.footer.proof")}</a>
             <a href={sources.repo} target="_blank" rel="noreferrer">

@@ -90,6 +90,13 @@
 .pd-savers__text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pd-5); }
 .pd-savers__panel { padding: 28px; border-radius: var(--pd-r-card); border: var(--pd-hair); background: var(--pd-surface); }
 .pd-lagent { display: flex; flex-direction: column; gap: var(--pd-6); min-width: 0; }
+.pd-lyours { list-style: none; margin: 0; padding: 0; }
+.pd-lyours li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--pd-4); padding: 24px 0; border-top: var(--pd-hair); }
+.pd-lyours li:first-child { padding-top: 0; border-top: 0; }
+.pd-lyours svg { margin-top: 3px; color: var(--pd-accent-text); }
+.pd-lyours__title { margin: 0 0 4px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.01em; }
+.pd-lyours__text { font-size: 16px; line-height: 24px; color: var(--pd-ink-2); }
+.pd-lyours__proof { padding-top: 20px; border-top: var(--pd-hair); }
 
 /* ---- 6. receipts ---- */
 .pd-receipts { list-style: none; display: flex; margin: var(--pd-6) 0 0; padding: 0 0 24px; }
@@ -133,8 +140,11 @@
 .pd-lfoot__theme.is-on { color: var(--pd-on-field); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- breakpoints ---- */
-@media (max-width: 1023px) {
+/* Six links in the longest language need this much. */
+@media (max-width: 1199px) {
   .pd-lhead__nav { display: none; }
+}
+@media (max-width: 1023px) {
   .pd-quote, .pd-savers { grid-template-columns: 1fr; }
 }
 @media (max-width: 719px) {

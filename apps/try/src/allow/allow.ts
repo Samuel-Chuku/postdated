@@ -1,5 +1,5 @@
 // The arithmetic and the link behind the agent page.
-import { isAccountId, type AllowanceEvent, type AskedPayment } from "@postdated/sdk";
+import { isAccountId, type AllowanceEvent, type AskedPayment, type TabEvent } from "@postdated/sdk";
 
 /** Real seconds: an allowance guards a key, so it doesn't run on the demo clock. */
 export const DAY = 86_400;
@@ -54,6 +54,55 @@ export function tell(events: AllowanceEvent[]): Told[] {
     } else out.push(e);
   }
   return out.reverse();
+}
+
+/** A tab as one line of the activity, with its transactions inside. `at` is the newest of them. */
+export interface TabLine {
+  kind: "tab";
+  tab: bigint;
+  to?: string;
+  held?: bigint;
+  paid: bigint;
+  /** Set once it's closed. */
+  back?: bigint;
+  at: number;
+  tx: string;
+  moves: TabEvent[];
+}
+export type Line = Exclude<Told, { kind: "tabOpened" | "tabEnded" }> | TabLine;
+
+/** Everything about one tab becomes one line, newest line first. */
+export function foldTabs(told: readonly Told[], all: readonly TabEvent[]): Line[] {
+  const lines: Line[] = [];
+  const done = new Set<bigint>();
+  for (const e of told) {
+    if (e.kind !== "tabOpened" && e.kind !== "tabEnded") {
+      lines.push(e);
+      continue;
+    }
+    if (done.has(e.tab)) continue;
+    done.add(e.tab);
+    const opened = told.find((x) => x.kind === "tabOpened" && x.tab === e.tab) as Extract<Told, { kind: "tabOpened" }> | undefined;
+    const ended = told.find((x) => x.kind === "tabEnded" && x.tab === e.tab) as Extract<Told, { kind: "tabEnded" }> | undefined;
+    const moves = all.filter((m) => m.tab === e.tab).sort((a, b) => a.at - b.at);
+    const last = moves[moves.length - 1] ?? e;
+    const closed = moves.find((m) => m.kind === "closed") as Extract<TabEvent, { kind: "closed" }> | undefined;
+    const collected = moves.reduce((sum, m) => (m.kind === "collected" ? sum + m.amount : sum), 0n);
+    lines.push({ kind: "tab", tab: e.tab, to: opened?.to, held: opened?.amount, paid: ended?.paid ?? collected, back: closed?.amount ?? ended?.amount, at: last.at, tx: last.tx, moves });
+  }
+  return lines.sort((a, b) => b.at - a.at);
+}
+
+/** A length of time in its two largest units, such as 1 hr 5 min. */
+export function lasting(seconds: number, locale: string): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const parts = ([["day", Math.floor(s / DAY)], ["hour", Math.floor((s % DAY) / 3_600)], ["minute", Math.floor((s % 3_600) / 60)], ["second", s % 60]] as const).map(([unit, n]) => ({ unit, n }));
+  const largest = parts.findIndex((p) => p.n > 0);
+  const first = largest < 0 ? 3 : largest;
+  return parts
+    .slice(first, first + 2)
+    .map((p) => new Intl.NumberFormat(locale, { style: "unit", unit: p.unit, unitDisplay: "short" }).format(p.n))
+    .join(" ");
 }
 
 /** Agents that have no allowance open any more, each once, by its newest one. Takes them newest first. */

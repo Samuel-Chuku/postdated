@@ -80,6 +80,10 @@ export function AgentPage() {
       clearTimeout(again);
     };
   }, [me, rev, read]);
+  // When each tab was opened comes with the activity, and a tab that moved on has a new line there.
+  const [tabsOpened, setTabsOpened] = useState<ReadonlyMap<bigint, number> | undefined>();
+  const [tabMoves, setTabMoves] = useState(0);
+  const tabMoved = useCallback(() => setTabMoves((n) => n + 1), []);
   const [stopped, setStopped] = useState<{ id: bigint; hash: string; back: bigint } | undefined>();
   // A confirmed stop counts at once, even while the node that is read still trails it.
   const all = mine && mine.owner === me ? mine.all.map((a) => (a.id === stopped?.id ? { ...a, closed: true, balance: 0n } : a)) : undefined;
@@ -356,8 +360,8 @@ export function AgentPage() {
             </form>
           ) : null}
 
-          {!!history?.length && !((own || gone) && form) && <TabsCard key={agent} ids={history.flatMap((a) => a.tabs)} now={mine!.now} signer={wallet.signer} />}
-          {!!history?.length && !((own || gone) && form) && <AgentActivity all={history} asked={answers} />}
+          {!!history?.length && !((own || gone) && form) && <TabsCard key={agent} ids={history.flatMap((a) => a.tabs)} now={mine!.now} signer={wallet.signer} opened={tabsOpened} onChange={tabMoved} />}
+          {!!history?.length && !((own || gone) && form) && <AgentActivity key={`${agent}-activity`} all={history} asked={`${answers}/${tabMoves}`} onTabs={setTabsOpened} />}
           {before.length > 0 && <PastAgents all={before} />}
         </>
       )}

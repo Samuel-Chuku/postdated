@@ -1,21 +1,32 @@
 // The tabs one agent has open, for the wallet that owns its money: what each service was given and has collected, and the
 // way to end one. What the agent signed for but nobody collected yet isn't on chain, so it can't be shown.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PostdatedError, TAB_NOTICE_S, type Signer, type Tab } from "@postdated/sdk";
 import { cleanMemo } from "@postdated/sdk/request";
 import { walletError } from "../app/WalletStrip.tsx";
 import { useI18n } from "../i18n/index.tsx";
+import { useChainNow } from "../lib/hooks.ts";
 import { pd } from "../lib/net.ts";
 import { walletMoved } from "../lib/wallet.ts";
 import { Button } from "../ui/Button.tsx";
 import { Id } from "../ui/Id.tsx";
 import { Notice } from "../ui/Notice.tsx";
-import { tabState } from "./allow.ts";
+import { lasting, tabState } from "./allow.ts";
 
 type Act = { tab: bigint; at: "ask" | "sending" | "failed"; name?: string };
 
-/** `now` is the chain's time; it moves on each time the page looks again, and the tabs are read with it. */
-export function TabsCard({ ids, now, signer }: { ids: readonly bigint[]; now: number; signer: Signer }) {
+/** How long a tab has been open, or how long its service still has. */
+function Clock({ since, until }: { since?: number; until?: number }) {
+  const { locale } = useI18n();
+  const { now } = useChainNow();
+  return <>{lasting(until === undefined ? now - since! : until - now, locale)}</>;
+}
+
+/**
+ * `now` is the chain's time; it moves on each time the page looks again, and the tabs are read with it. `opened` says when
+ * each tab was opened, once the week's events are read; an older tab isn't in it. `onChange` runs when a tab moves on.
+ */
+export function TabsCard({ ids, now, signer, opened, onChange }: { ids: readonly bigint[]; now: number; signer: Signer; opened?: ReadonlyMap<bigint, number>; onChange: () => void }) {
   const { t, money, locale } = useI18n();
   const [tabs, setTabs] = useState<Tab[] | undefined>();
   const [failed, setFailed] = useState(false);
@@ -36,6 +47,14 @@ export function TabsCard({ ids, now, signer }: { ids: readonly bigint[]; now: nu
       live = false;
     };
   }, [key, now]);
+
+  const state = tabs?.map((x) => `${x.id}:${x.taken}:${x.leaves}:${x.closed}`).join();
+  const before = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (state === undefined) return;
+    if (before.current !== undefined && before.current !== state) onChange();
+    before.current = state;
+  }, [state, onChange]);
 
   const run = async (tab: bigint, send: () => Promise<void>) => {
     setAct({ tab, at: "sending" });
@@ -99,8 +118,22 @@ export function TabsCard({ ids, now, signer }: { ids: readonly bigint[]; now: nu
                       <dt>{t("allow.tabs.taken")}</dt>
                       <dd>{money(BigInt(x.taken))}</dd>
                     </div>
+                    {state === "open" && opened && (
+                      <div>
+                        <dt>{t("allow.tabs.openFor")}</dt>
+                        <dd>{opened.has(BigInt(x.id)) ? <Clock since={opened.get(BigInt(x.id))!} /> : t("allow.tabs.overWeek")}</dd>
+                      </div>
+                    )}
+                    {state === "closing" && (
+                      <div>
+                        <dt>{t("allow.tabs.timeLeft")}</dt>
+                        <dd>
+                          <Clock until={Number(x.leaves)} />
+                        </dd>
+                      </div>
+                    )}
                   </dl>
-                  {state !== "open" && <p className="pd-allow__sub">{t(`allow.tabs.${state}`, { time })}</p>}
+                  <p className="pd-allow__sub">{state === "open" ? t("allow.tabs.noEnd") : t(`allow.tabs.${state}`, { time })}</p>
                   {mine?.at === "ask" && <p>{t("allow.tabs.endAsk", { s: TAB_NOTICE_S })}</p>}
                   {mine?.at === "failed" && (
                     <Notice kind="failed" title={t("notice.failed")}>

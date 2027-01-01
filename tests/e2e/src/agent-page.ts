@@ -128,7 +128,7 @@ try {
   await page.getByText("It wasn't approved in your wallet. Nothing was sent.").waitFor({ timeout: TX_MS });
   approve = true;
   await button("Allow this agent").click();
-  await page.getByText("Your agent can write cheques now").waitFor({ timeout: TX_MS });
+  await page.getByText("Your agent can pay for you now").waitFor({ timeout: TX_MS });
   await page.getByText("1,000.00 USDC left").waitFor({ timeout: TX_MS });
   await shot("3-allowed");
   expect((await Promise.race([connect.ended, new Promise((r) => setTimeout(() => r("late"), 40_000))])) === 0, "the terminal found the allowance by itself");
@@ -233,7 +233,7 @@ try {
   await page.getByLabel("Most for one cheque").fill("200");
   await shot("4-change");
   await button("Set new limits").click();
-  await page.getByText("Your agent can write cheques now").waitFor({ timeout: 2 * TX_MS });
+  await page.getByText("Your agent can pay for you now").waitFor({ timeout: 2 * TX_MS });
   expect((await call("my_account")).data.allowance.per_cheque === "200.00", "the running assistant follows the new limits, with no restart");
   // Limits are new and nothing was written under them, so one goes through alone, and the next needs the wallet.
   expect((await call("write_cheque", { ...pay, amount: "150" })).data?.cheque !== undefined, "150 is written under the new limits");
@@ -255,7 +255,7 @@ try {
   await page.getByRole("heading", { name: "Past agents" }).waitFor({ timeout: TX_MS });
   await shot("14-past");
   await page.getByRole("link", { name: "See activity" }).click();
-  await page.getByText("Stopped. It can't write cheques.").waitFor({ timeout: TX_MS });
+  await page.getByText("Stopped. It can't pay anyone.").waitFor({ timeout: TX_MS });
   await page.getByText(`Cheque ${paid.data.cheque} to`).waitFor({ timeout: TX_MS });
   expect((await page.getByLabel("USDC it can use in total").count()) === 0, "a stopped agent keeps its page, with everything it did");
   await button("Allow it again").click();

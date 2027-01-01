@@ -1,6 +1,6 @@
-import { Keypair, type AllowanceEvent } from "@postdated/sdk";
+import { Keypair, type AllowanceEvent, type TabEvent } from "@postdated/sdk";
 import { expect, it } from "vitest";
-import { DAY, agentIn, least, leftToday, overOne, past, refundable, tabState, tell } from "./allow.ts";
+import { DAY, agentIn, foldTabs, lasting, least, leftToday, overOne, past, refundable, tabState, tell } from "./allow.ts";
 
 it("reads the agent from a link, and ignores anything that isn't an account", () => {
   const a = Keypair.random().publicKey();
@@ -67,4 +67,33 @@ it("a tab can be brought back once its service's time is over, and not a second 
   expect(tabState({ closed: false, leaves: 101n }, 100)).toBe("closing");
   expect(tabState({ closed: false, leaves: 100n }, 100)).toBe("over");
   expect(tabState({ closed: true, leaves: 101n }, 100)).toBe("closed");
+});
+
+it("tells a tab as one line with every transaction in it, where its newest one belongs", () => {
+  const base = { allowance: 1n, tx: "" };
+  const told = tell([
+    { ...base, at: 1, kind: "tabOpened", tab: 8n, to: "G", amount: 100n },
+    { ...base, at: 2, kind: "wrote", cheque: 3n, to: "G", amount: 5n },
+    { ...base, at: 3, kind: "tabOpened", tab: 9n, to: "H", amount: 50n },
+    { ...base, at: 9, kind: "tabEnded", tab: 8n, paid: 30n, amount: 70n },
+  ]);
+  const move = (tab: bigint, at: number, rest: object) => ({ tab, at, tx: `t${at}`, ...rest }) as TabEvent;
+  const lines = foldTabs(told, [
+    move(8n, 1, { kind: "opened", amount: 100n }),
+    move(9n, 3, { kind: "opened", amount: 50n }),
+    move(8n, 4, { kind: "collected", amount: 10n }),
+    move(9n, 5, { kind: "collected", amount: 2n }),
+    move(8n, 6, { kind: "leaving", leaves: 8 }),
+    move(8n, 7, { kind: "collected", amount: 20n }),
+    move(8n, 9, { kind: "closed", amount: 70n }),
+  ]);
+  expect(lines.map((e) => (e.kind === "tab" ? [e.tab, e.held, e.paid, e.back, e.moves.map((m) => m.kind).join()] : e.kind))).toEqual([
+    [8n, 100n, 30n, 70n, "opened,collected,leaving,collected,closed"],
+    [9n, 50n, 2n, undefined, "opened,collected"],
+    "wrote",
+  ]);
+});
+
+it("says how long in the two largest units", () => {
+  expect([0, 59, 125, 3_600, 100_000, -5].map((s) => lasting(s, "en"))).toEqual(["0 sec", "59 sec", "2 min 5 sec", "1 hr 0 min", "1 day 3 hr", "0 sec"]);
 });

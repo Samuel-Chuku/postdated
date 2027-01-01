@@ -24,7 +24,7 @@ claude mcp add ${server} -- node "$PWD/packages/mcp/dist/main.mjs"
 export function instructions(more: boolean): string {
   const name = more ? "Ask me for a short name for this agent, such as research. Use it wherever these steps say NAME.\n" : "";
   const [connect, server] = more ? [" --name NAME", "postdated-NAME --env POSTDATED_AGENT=NAME"] : ["", "postdated"];
-  return `Set up the Postdated tools on this computer, so you can write cheques for me on Stellar testnet within limits I choose. It uses test money only.
+  return `Set up the Postdated tools on this computer, so you can pay for me by cheque or tab on Stellar testnet within limits I choose. It uses test money only.
 ${name}
 1. If this computer has no copy of ${REPO}, clone it. It needs Node 22 and pnpm. Then run "pnpm install" in it.
 2. In that folder, run "pnpm --filter @postdated/mcp agent:connect${connect}" in the background. It makes your key, prints a link and waits up to 15 minutes.
