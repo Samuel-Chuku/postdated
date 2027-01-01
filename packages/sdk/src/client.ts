@@ -64,6 +64,14 @@ export type AllowanceEvent = { allowance: bigint; tx: string; at: number; amount
   | { kind: "closed" }
 );
 
+/** One transaction of a tab. Payments signed but not collected yet aren't on chain, so they aren't here. */
+export type TabEvent = { tab: bigint; tx: string; at: number } & (
+  | { kind: "opened" | "collected"; amount: bigint }
+  | { kind: "leaving"; leaves: number }
+  /** `amount` is what came back. */
+  | { kind: "closed"; amount: bigint }
+);
+
 type Unwrapped<T> = T extends sc.Result<infer V> ? V : T;
 
 export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
@@ -742,11 +750,21 @@ export class Postdated {
 
   /** What happened to these allowances in the week testnet remembers, oldest first. Takes some seconds. */
   async allowanceEvents(ids: bigint[]): Promise<AllowanceEvent[]> {
+    return (await this.allowanceHistory(ids)).events;
+  }
+
+  /** The same, with every transaction of the tabs these allowances opened, oldest first. */
+  async allowanceHistory(ids: bigint[]): Promise<{ events: AllowanceEvent[]; tabs: TabEvent[] }> {
     try {
       // The RPC takes at most five topics a filter.
       const topics = [["opened", "topped_up", "agent_wrote", "closed"], ["requested", "approved", "declined", "tab_opened", "tab_ended"]].map((names) => names.map((name) => [topic(name), "*"]));
-      const events = await this.weekOfEvents(topics.map((t) => ({ type: "contract" as const, contractIds: [this.net.contracts.allowance], topics: t })));
-      return events.flatMap((e): AllowanceEvent[] => {
+      const { allowance: limits, tab } = this.net.contracts;
+      const all = await this.weekOfEvents([
+        ...topics.map((t) => ({ type: "contract" as const, contractIds: [limits], topics: t })),
+        { type: "contract" as const, contractIds: [tab], topics: ["opened", "collected", "leaving", "closed"].map((name) => [topic(name), "*"]) },
+      ]);
+      const from = (contract: string) => all.filter((e) => e.contractId?.contractId() === contract);
+      const events = from(limits).flatMap((e): AllowanceEvent[] => {
         const allowance = BigInt(scValToNative(e.topic[1]!) as bigint);
         if (!ids.includes(allowance)) return [];
         const v = scValToNative(e.value) as Record<string, bigint | string>;
@@ -771,6 +789,24 @@ export class Postdated {
             return [{ ...at, kind: "closed", amount: BigInt(v.returned!) }];
         }
       });
+      const mine = new Set(events.flatMap((e) => (e.kind === "tabOpened" || e.kind === "tabEnded" ? [e.tab] : [])));
+      const tabs = from(tab).flatMap((e): TabEvent[] => {
+        const id = BigInt(scValToNative(e.topic[1]!) as bigint);
+        if (!mine.has(id)) return [];
+        const v = scValToNative(e.value) as Record<string, bigint>;
+        const at = { tab: id, tx: e.txHash, at: Math.floor(Date.parse(e.ledgerClosedAt) / 1000) };
+        switch (String(scValToNative(e.topic[0]!))) {
+          case "opened":
+            return [{ ...at, kind: "opened", amount: BigInt(v.amount!) }];
+          case "collected":
+            return [{ ...at, kind: "collected", amount: BigInt(v.paid!) }];
+          case "leaving":
+            return [{ ...at, kind: "leaving", leaves: Number(v.leaves!) }];
+          default:
+            return [{ ...at, kind: "closed", amount: BigInt(v.returned!) }];
+        }
+      });
+      return { events, tabs };
     } catch (e) {
       throw toPostdatedError("allowance", e);
     }
