@@ -17,6 +17,8 @@ export function agentEnv(name?: string): string {
   if (!/^[a-z0-9][a-z0-9-]{0,23}$/.test(name)) throw new Error("an agent's name is up to 24 small letters, digits and dashes, such as research");
   return join(home, `agent-${name}.env`);
 }
+/** The last totals of this agent's tabs. No secret in it. */
+export const tabsFile = (agent: string) => join(home, `tabs-${agent.slice(0, 12)}.json`);
 /** The owner's key, kept apart: the server never opens it. */
 export const OWNER_ENV = join(home, "owner.env");
 export const SERVER = join(home, "dist", "main.mjs");

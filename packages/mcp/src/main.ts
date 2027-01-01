@@ -1,7 +1,8 @@
 // The MCP server over stdio. stdout belongs to the protocol, so anything for people goes to stderr.
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Keypair } from "@postdated/sdk";
-import { SITE, agentEnv, client, readEnv } from "./config.ts";
+import { fileBook } from "./book.ts";
+import { SITE, agentEnv, tabsFile, client, readEnv } from "./config.ts";
 import { follow } from "./follow.ts";
 import { createServer } from "./server.ts";
 
@@ -36,5 +37,6 @@ if (id && !/^\d{1,19}$/.test(id)) stop("POSTDATED_ALLOWANCE_ID must be a whole n
 const pd = client();
 const fixed = id ? BigInt(id) : undefined;
 const allowance = agent && owner ? follow(pd, agent.publicKey(), owner, fixed) : fixed;
-await createServer({ pd, site: SITE, agent, allowance }).connect(new StdioServerTransport());
+const book = agent && fileBook(tabsFile(agent.publicKey()), pd.net.contracts.tab);
+await createServer({ pd, site: SITE, agent, allowance, book, watchMs: 15_000 }).connect(new StdioServerTransport());
 console.error(`postdated: ready on testnet, ${agent ? `as ${agent.publicKey()}` : "read-only, no key"}`);

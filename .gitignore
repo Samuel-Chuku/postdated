@@ -4,3 +4,4 @@ test_snapshots/
 dist/
 mutants.out*/
 *.env
+/packages/mcp/tabs-*.json*

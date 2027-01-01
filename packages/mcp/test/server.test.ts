@@ -20,7 +20,7 @@ function fake(over: Record<string, unknown> = {}) {
     dueIn: async (d: number) => BigInt(NOW + d * net.daySeconds),
     usdcBalance: async () => usdc("5"),
     canReceiveUsdc: vi.fn(async () => true),
-    getAllowance: async () => ({ balance: usdc("900"), per_cheque: usdc("100"), per_day: usdc("250"), expires: BigInt(NOW + 86_400), closed: false, recent: [] as { at: bigint; amount: bigint }[] }),
+    getAllowance: async () => ({ balance: usdc("900"), per_cheque: usdc("100"), per_day: usdc("250"), expires: BigInt(NOW + 86_400), closed: false, recent: [] as { at: bigint; amount: bigint }[], tabs: [] as bigint[] }),
     availableTo: async () => usdc("100"),
     getCheque: vi.fn(async () => cheque()),
     quote: vi.fn(async () => ({ price: usdc("98"), fee: 1n, face: usdc("100"), due: BigInt(NOW + 120) })),
@@ -52,7 +52,7 @@ async function connect(pd: ReturnType<typeof fake>, o: { agent?: Keypair; allowa
 const pay = { to: other, amount: "12.50", due_in_days: 30, memo: "Translate" };
 
 describe("tools", () => {
-  it("offers eight, and marks the ones that move money", async () => {
+  it("offers thirteen, and marks the ones that move money", async () => {
     const { tools } = await (await connect(fake())).client.listTools();
     expect(tools.map((t) => [t.name, t.annotations?.readOnlyHint])).toEqual([
       ["my_account", true],
@@ -62,6 +62,11 @@ describe("tools", () => {
       ["write_cheque", false],
       ["write_cheques", false],
       ["check_request", true],
+      ["open_tab", false],
+      ["pay_from_tab", false],
+      ["take_tab_payment", false],
+      ["my_tabs", true],
+      ["end_tab", false],
       ["cash_cheque", false],
     ]);
   });
@@ -181,9 +186,9 @@ describe("write_cheque", () => {
 describe("the owner's approval", () => {
   const refuse = (name: string, code: number, message = "no") => vi.fn(async () => Promise.reject(new PostdatedError(message, "contract", "allowance", code, name)));
   const lines = [pay, { ...pay, amount: "20", memo: "Design" }];
-  const asked = lines.map((l) => ({ to: other, amount: usdc(l.amount), term: 120n, memo: l.memo }));
+  const asked = lines.map((l) => ({ to: other, amount: usdc(l.amount), term: 120n, memo: l.memo, tab: false }));
   const wallet = { agent, allowance: async () => 1n };
-  const request = (o: object = {}) => ({ id: 5n, at: BigInt(NOW - 60), payments: asked, total: usdc("32.50"), answer: Answer.Waiting, cheques: [], ...o });
+  const request = (o: object = {}) => ({ id: 5n, at: BigInt(NOW - 60), payments: asked, total: usdc("32.50"), answer: Answer.Waiting, written: [], ...o });
   const withRequest = (o: object = {}, over: object = {}) => fake({ lastRequests: vi.fn(async () => new Map([[1n, request(o)]])), ...over });
   const link = `https://x.test/agent#agent=${me}`;
 
@@ -227,13 +232,13 @@ describe("the owner's approval", () => {
     const pd = withRequest();
     const { call } = await connect(pd, wallet);
     const next = { payments: [pay, pay] };
-    expect((await call("write_cheques", next)).text).toMatch(/Request 5 is still waiting.*2 cheques, 32\.50 USDC/);
+    expect((await call("write_cheques", next)).text).toMatch(/Request 5 is still waiting.*2 payments, 32\.50 USDC/);
     expect(pd.requestAsAgent).not.toHaveBeenCalled();
     expect((await call("write_cheques", { ...next, replace_request: true })).data.written).toBe(false);
     expect(pd.requestAsAgent).toHaveBeenCalledTimes(1);
   });
   it("is final: an approved list isn't paid twice, and a declined one isn't pressed", async () => {
-    for (const [o, says] of [[{ answer: Answer.Approved, cheques: [21n, 22n] }, /already approved.*21, 22/], [{ answer: Answer.Declined }, /declined exactly this/]] as const) {
+    for (const [o, says] of [[{ answer: Answer.Approved, written: [21n, 22n] }, /already approved.*cheque 21, cheque 22/], [{ answer: Answer.Declined }, /declined exactly this/]] as const) {
       const pd = withRequest(o);
       const { call } = await connect(pd, wallet);
       expect((await call("write_cheques", { payments: lines })).text).toMatch(says);
@@ -247,7 +252,7 @@ describe("the owner's approval", () => {
     const of = async (pd: ReturnType<typeof fake>) => (await (await connect(pd, wallet)).call("check_request")).data;
     expect((await of(fake())).request).toMatch(/^none/);
     expect(await of(withRequest())).toMatchObject({ written: false, request: "5", approve_or_decline_at: link });
-    expect(await of(withRequest({ answer: Answer.Approved, cheques: [21n, 22n] }))).toMatchObject({ answer: "approved", written: [{ cheque: "21", amount_usdc: "12.50" }, { cheque: "22", amount_usdc: "20.00" }] });
+    expect(await of(withRequest({ answer: Answer.Approved, written: [21n, 22n] }))).toMatchObject({ answer: "approved", written: [{ cheque: "21", amount_usdc: "12.50" }, { cheque: "22", amount_usdc: "20.00" }] });
     expect(await of(withRequest({ answer: Answer.Declined }))).toMatchObject({ answer: "declined", written: false });
     expect((await of(withRequest({ at: BigInt(NOW - 7 * 86_400) }))).answer).toMatch(/none in 7 days/);
   });

@@ -3,7 +3,7 @@
 // Or with an owner key kept on this computer:
 //   pnpm --filter @postdated/mcp agent:open    [--deposit 1000] [--per-cheque 100] [--per-day 250] [--days 30]
 //   pnpm --filter @postdated/mcp agent:limits  the same options: only what you name changes
-//   pnpm --filter @postdated/mcp agent:requests  shows the cheques the agent asked for, and approves or declines them
+//   pnpm --filter @postdated/mcp agent:requests  shows the cheques and tabs the agent asked for, and approves or declines them
 //   pnpm --filter @postdated/mcp agent:close
 // With no options, open and limits ask. open makes a key for the owner and one for the agent, funds the owner with
 // test USDC, and opens the allowance. An allowance's limits are fixed on chain, so limits closes it and opens another.
@@ -231,15 +231,15 @@ async function requests() {
   const owner = Keypair.fromSecret(secret);
   const [r, now] = await Promise.all([pd.lastRequests([BigInt(id)]).then((all) => all.get(BigInt(id))), pd.chainTime()]);
   if (!isWaiting(r, now)) return console.log("Nothing is waiting for your approval.");
-  console.log(`Your agent wants to write ${r.payments.length === 1 ? "1 cheque" : `${r.payments.length} cheques`}, ${formatUsdc(BigInt(r.total))} USDC in all:`);
-  for (const [i, p] of r.payments.entries()) console.log(`  ${i + 1}. ${formatUsdc(BigInt(p.amount))} USDC to ${p.to}, due in ${Math.round(Number(p.term) / pd.net.daySeconds)} days${p.memo ? `, memo "${cleanMemo(p.memo)}"` : ""}`);
+  console.log(`Your agent asks for ${r.payments.length === 1 ? "1 payment" : `${r.payments.length} payments`}, ${formatUsdc(BigInt(r.total))} USDC in all:`);
+  for (const [i, p] of r.payments.entries()) console.log(`  ${i + 1}. ${formatUsdc(BigInt(p.amount))} USDC ${p.tab ? "in a tab for" : "to"} ${p.to}${p.tab ? "" : `, due in ${Math.round(Number(p.term) / pd.net.daySeconds)} days`}${p.memo ? `, memo "${cleanMemo(p.memo)}"` : ""}`);
   if (!canAsk()) throw new Error("run this in a terminal to answer");
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = (await rl.question("Cheques can't be cancelled once written. Approve all of them? Type yes or no: ")).trim().toLowerCase();
+  const answer = (await rl.question("A cheque can't be cancelled once written. What a tab's service doesn't earn comes back. Approve all of it? Type yes or no: ")).trim().toLowerCase();
   rl.close();
   if (answer === "yes") {
     const done = await pd.approveRequest(owner, BigInt(id), r);
-    console.log(`Approved. Written: cheque ${done.value.join(", ")}. ${txUrl(pd.net, done.hash)}`);
+    console.log(`Approved: ${done.value.map((n, i) => `${r.payments[i]?.tab ? "tab" : "cheque"} ${n}`).join(", ")}. ${txUrl(pd.net, done.hash)}`);
   } else if (answer === "no") {
     await pd.declineRequest(owner, BigInt(id), r.id);
     console.log("Declined. Nothing was written.");
